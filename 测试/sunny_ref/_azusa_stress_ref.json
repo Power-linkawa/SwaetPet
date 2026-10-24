@@ -1,0 +1,2282 @@
+[
+ {
+  "file": "st_079_taps.osu",
+  "azusaNoHo": {
+   "star": null,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "Invalid: Insufficient notes for stable estimate (79)",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "TooShort",
+   "rawNumericDifficulty": null,
+   "debug": {
+    "code": "TooShort"
+   }
+  },
+  "azusaHo": {
+   "star": null,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "Invalid: Insufficient notes for stable estimate (79)",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "TooShort",
+   "rawNumericDifficulty": null,
+   "debug": {
+    "code": "TooShort"
+   }
+  },
+  "daniel": {
+   "star": 1.3353007477647463,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "< Alpha Low",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "N/A",
+   "debug": null
+  }
+ },
+ {
+  "file": "st_080_taps.osu",
+  "azusaNoHo": {
+   "star": 4.3867,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "Reform 3 low",
+   "numericDifficulty": 2.6,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 1.5942,
+   "debug": {
+    "primaryNumeric": 1.5942,
+    "blendNumeric": 1.3788,
+    "danielNumeric": -1.12,
+    "danielNumericForBlend": 0,
+    "sunnyNumeric": 4.66,
+    "notes": 80,
+    "calibratedNumeric": 1,
+    "curveStats": {
+     "anchorImbalance": 0.0833,
+     "chordRate": 0,
+     "jackQ95": 1.1074
+    },
+    "curveGapResidual": 1.2,
+    "outputNumeric": 2.5965,
+    "postCurveGapResidual": 0,
+    "finalNumeric": 2.5965,
+    "blend": {
+     "lowGateSource": "0.0000",
+     "lowGate": "1.0000",
+     "highGate": "0.0000",
+     "lowBase": "1.3788",
+     "highBase": "1.0428"
+    }
+   }
+  },
+  "azusaHo": {
+   "star": 4.3867,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "Reform 3 low",
+   "numericDifficulty": 2.6,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 1.5942,
+   "debug": {
+    "primaryNumeric": 1.5942,
+    "blendNumeric": 1.3788,
+    "danielNumeric": -1.12,
+    "danielNumericForBlend": 0,
+    "sunnyNumeric": 4.66,
+    "notes": 80,
+    "calibratedNumeric": 1,
+    "curveStats": {
+     "anchorImbalance": 0.0833,
+     "chordRate": 0,
+     "jackQ95": 1.1074
+    },
+    "curveGapResidual": 1.2,
+    "outputNumeric": 2.5965,
+    "postCurveGapResidual": 0,
+    "finalNumeric": 2.5965,
+    "blend": {
+     "lowGateSource": "0.0000",
+     "lowGate": "1.0000",
+     "highGate": "0.0000",
+     "lowBase": "1.3788",
+     "highBase": "1.0428"
+    }
+   }
+  },
+  "daniel": {
+   "star": 1.372709615084704,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "< Alpha Low",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "N/A",
+   "debug": null
+  }
+ },
+ {
+  "file": "st_100_taps.osu",
+  "azusaNoHo": {
+   "star": 4.3829,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "Reform 3 low",
+   "numericDifficulty": 2.59,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 1.6096,
+   "debug": {
+    "primaryNumeric": 1.6096,
+    "blendNumeric": 1.405,
+    "danielNumeric": -0.82,
+    "danielNumericForBlend": 0,
+    "sunnyNumeric": 5,
+    "notes": 100,
+    "calibratedNumeric": 1,
+    "curveStats": {
+     "anchorImbalance": 0.0667,
+     "chordRate": 0,
+     "jackQ95": 1.1074
+    },
+    "curveGapResidual": 1.0682,
+    "outputNumeric": 2.5864,
+    "postCurveGapResidual": 0,
+    "finalNumeric": 2.5864,
+    "blend": {
+     "lowGateSource": "0.0000",
+     "lowGate": "1.0000",
+     "highGate": "0.0000",
+     "lowBase": "1.4050",
+     "highBase": "1.0997"
+    }
+   }
+  },
+  "azusaHo": {
+   "star": 4.3829,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "Reform 3 low",
+   "numericDifficulty": 2.59,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 1.6096,
+   "debug": {
+    "primaryNumeric": 1.6096,
+    "blendNumeric": 1.405,
+    "danielNumeric": -0.82,
+    "danielNumericForBlend": 0,
+    "sunnyNumeric": 5,
+    "notes": 100,
+    "calibratedNumeric": 1,
+    "curveStats": {
+     "anchorImbalance": 0.0667,
+     "chordRate": 0,
+     "jackQ95": 1.1074
+    },
+    "curveGapResidual": 1.0682,
+    "outputNumeric": 2.5864,
+    "postCurveGapResidual": 0,
+    "finalNumeric": 2.5864,
+    "blend": {
+     "lowGateSource": "0.0000",
+     "lowGate": "1.0000",
+     "highGate": "0.0000",
+     "lowBase": "1.4050",
+     "highBase": "1.0997"
+    }
+   }
+  },
+  "daniel": {
+   "star": 1.6235965995832635,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "< Alpha Low",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "N/A",
+   "debug": null
+  }
+ },
+ {
+  "file": "st_10k.osu",
+  "azusaNoHo": {
+   "star": null,
+   "lnRatio": 0.12428571428571429,
+   "columnCount": 10,
+   "estDiff": "Invalid: Azusa only supports 4K",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "UnsupportedKeys",
+   "rawNumericDifficulty": null,
+   "debug": {
+    "code": "UnsupportedKeys"
+   }
+  },
+  "azusaHo": {
+   "star": null,
+   "lnRatio": 0.12428571428571429,
+   "columnCount": 10,
+   "estDiff": "Invalid: Azusa only supports 4K",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "UnsupportedKeys",
+   "rawNumericDifficulty": null,
+   "debug": {
+    "code": "UnsupportedKeys"
+   }
+  },
+  "daniel": {
+   "star": 7.994247384352394,
+   "lnRatio": 0.12428571428571429,
+   "columnCount": 10,
+   "estDiff": "Level XI mid/high",
+   "numericDifficulty": null,
+   "numericDifficultyHint": null,
+   "debug": null
+  }
+ },
+ {
+  "file": "st_10k_dense.osu",
+  "azusaNoHo": {
+   "star": null,
+   "lnRatio": 0,
+   "columnCount": 10,
+   "estDiff": "Invalid: Azusa only supports 4K",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "UnsupportedKeys",
+   "rawNumericDifficulty": null,
+   "debug": {
+    "code": "UnsupportedKeys"
+   }
+  },
+  "azusaHo": {
+   "star": null,
+   "lnRatio": 0,
+   "columnCount": 10,
+   "estDiff": "Invalid: Azusa only supports 4K",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "UnsupportedKeys",
+   "rawNumericDifficulty": null,
+   "debug": {
+    "code": "UnsupportedKeys"
+   }
+  },
+  "daniel": {
+   "star": 30.301390224232655,
+   "lnRatio": 0,
+   "columnCount": 10,
+   "estDiff": "> Level V high",
+   "numericDifficulty": null,
+   "numericDifficultyHint": null,
+   "debug": null
+  }
+ },
+ {
+  "file": "st_1200_taps.osu",
+  "azusaNoHo": {
+   "star": 5.3865,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "Reform 5 mid/high",
+   "numericDifficulty": 5.23,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 2.8834,
+   "debug": {
+    "primaryNumeric": 2.8834,
+    "blendNumeric": 5.6309,
+    "danielNumeric": 5.5,
+    "danielNumericForBlend": 0,
+    "sunnyNumeric": 9.06,
+    "notes": 1200,
+    "calibratedNumeric": 5.0667,
+    "curveStats": {
+     "anchorImbalance": 0.0278,
+     "chordRate": 0,
+     "jackQ95": 1.7904
+    },
+    "curveGapResidual": -0.0672,
+    "outputNumeric": 5.2277,
+    "postCurveGapResidual": 0,
+    "finalNumeric": 5.2277,
+    "blend": {
+     "lowGateSource": "0.0000",
+     "lowGate": "1.0000",
+     "highGate": "0.0000",
+     "lowBase": "5.6309",
+     "highBase": "1.8423"
+    }
+   }
+  },
+  "azusaHo": {
+   "star": 5.3865,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "Reform 5 mid/high",
+   "numericDifficulty": 5.23,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 2.8834,
+   "debug": {
+    "primaryNumeric": 2.8834,
+    "blendNumeric": 5.6309,
+    "danielNumeric": 5.5,
+    "danielNumericForBlend": 0,
+    "sunnyNumeric": 9.06,
+    "notes": 1200,
+    "calibratedNumeric": 5.0667,
+    "curveStats": {
+     "anchorImbalance": 0.0278,
+     "chordRate": 0,
+     "jackQ95": 1.7904
+    },
+    "curveGapResidual": -0.0672,
+    "outputNumeric": 5.2277,
+    "postCurveGapResidual": 0,
+    "finalNumeric": 5.2277,
+    "blend": {
+     "lowGateSource": "0.0000",
+     "lowGate": "1.0000",
+     "highGate": "0.0000",
+     "lowBase": "5.6309",
+     "highBase": "1.8423"
+    }
+   }
+  },
+  "daniel": {
+   "star": 4.7634206137781625,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "< Alpha Low",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "N/A",
+   "debug": null
+  }
+ },
+ {
+  "file": "st_300_taps.osu",
+  "azusaNoHo": {
+   "star": 5.5822,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "Reform 6 mid/low",
+   "numericDifficulty": 5.74,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 3.0937,
+   "debug": {
+    "primaryNumeric": 3.0937,
+    "blendNumeric": 5.4028,
+    "danielNumeric": 5.17,
+    "danielNumericForBlend": 0,
+    "sunnyNumeric": 8.91,
+    "notes": 300,
+    "calibratedNumeric": 5.0667,
+    "curveStats": {
+     "anchorImbalance": 0.0711,
+     "chordRate": 0,
+     "jackQ95": 1.8851
+    },
+    "curveGapResidual": 0.3422,
+    "outputNumeric": 5.7425,
+    "postCurveGapResidual": 0,
+    "finalNumeric": 5.7425,
+    "blend": {
+     "lowGateSource": "0.0000",
+     "lowGate": "1.0000",
+     "highGate": "0.0000",
+     "lowBase": "5.4028",
+     "highBase": "1.8295"
+    }
+   }
+  },
+  "azusaHo": {
+   "star": 5.5822,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "Reform 6 mid/low",
+   "numericDifficulty": 5.74,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 3.0937,
+   "debug": {
+    "primaryNumeric": 3.0937,
+    "blendNumeric": 5.4028,
+    "danielNumeric": 5.17,
+    "danielNumericForBlend": 0,
+    "sunnyNumeric": 8.91,
+    "notes": 300,
+    "calibratedNumeric": 5.0667,
+    "curveStats": {
+     "anchorImbalance": 0.0711,
+     "chordRate": 0,
+     "jackQ95": 1.8851
+    },
+    "curveGapResidual": 0.3422,
+    "outputNumeric": 5.7425,
+    "postCurveGapResidual": 0,
+    "finalNumeric": 5.7425,
+    "blend": {
+     "lowGateSource": "0.0000",
+     "lowGate": "1.0000",
+     "highGate": "0.0000",
+     "lowBase": "5.4028",
+     "highBase": "1.8295"
+    }
+   }
+  },
+  "daniel": {
+   "star": 4.640067636559292,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "< Alpha Low",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "N/A",
+   "debug": null
+  }
+ },
+ {
+  "file": "st_5k.osu",
+  "azusaNoHo": {
+   "star": null,
+   "lnRatio": 0.10571428571428572,
+   "columnCount": 5,
+   "estDiff": "Invalid: Azusa only supports 4K",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "UnsupportedKeys",
+   "rawNumericDifficulty": null,
+   "debug": {
+    "code": "UnsupportedKeys"
+   }
+  },
+  "azusaHo": {
+   "star": null,
+   "lnRatio": 0.10571428571428572,
+   "columnCount": 5,
+   "estDiff": "Invalid: Azusa only supports 4K",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "UnsupportedKeys",
+   "rawNumericDifficulty": null,
+   "debug": {
+    "code": "UnsupportedKeys"
+   }
+  },
+  "daniel": {
+   "star": 8.309852260830178,
+   "lnRatio": 0.10571428571428572,
+   "columnCount": 5,
+   "estDiff": "Unknown difficulty",
+   "numericDifficulty": null,
+   "numericDifficultyHint": null,
+   "debug": null
+  }
+ },
+ {
+  "file": "st_6k.osu",
+  "azusaNoHo": {
+   "star": null,
+   "lnRatio": 0.1457142857142857,
+   "columnCount": 6,
+   "estDiff": "Invalid: Azusa only supports 4K",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "UnsupportedKeys",
+   "rawNumericDifficulty": null,
+   "debug": {
+    "code": "UnsupportedKeys"
+   }
+  },
+  "azusaHo": {
+   "star": null,
+   "lnRatio": 0.1457142857142857,
+   "columnCount": 6,
+   "estDiff": "Invalid: Azusa only supports 4K",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "UnsupportedKeys",
+   "rawNumericDifficulty": null,
+   "debug": {
+    "code": "UnsupportedKeys"
+   }
+  },
+  "daniel": {
+   "star": 8.336294553976245,
+   "lnRatio": 0.1457142857142857,
+   "columnCount": 6,
+   "estDiff": "> Regular 9 high",
+   "numericDifficulty": null,
+   "numericDifficultyHint": null,
+   "debug": null
+  }
+ },
+ {
+  "file": "st_6k_dense.osu",
+  "azusaNoHo": {
+   "star": null,
+   "lnRatio": 0,
+   "columnCount": 6,
+   "estDiff": "Invalid: Azusa only supports 4K",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "UnsupportedKeys",
+   "rawNumericDifficulty": null,
+   "debug": {
+    "code": "UnsupportedKeys"
+   }
+  },
+  "azusaHo": {
+   "star": null,
+   "lnRatio": 0,
+   "columnCount": 6,
+   "estDiff": "Invalid: Azusa only supports 4K",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "UnsupportedKeys",
+   "rawNumericDifficulty": null,
+   "debug": {
+    "code": "UnsupportedKeys"
+   }
+  },
+  "daniel": {
+   "star": 22.901777618416087,
+   "lnRatio": 0,
+   "columnCount": 6,
+   "estDiff": "> Regular 9 high",
+   "numericDifficulty": null,
+   "numericDifficultyHint": null,
+   "debug": null
+  }
+ },
+ {
+  "file": "st_7k.osu",
+  "azusaNoHo": {
+   "star": null,
+   "lnRatio": 0.10142857142857142,
+   "columnCount": 7,
+   "estDiff": "Invalid: Azusa only supports 4K",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "UnsupportedKeys",
+   "rawNumericDifficulty": null,
+   "debug": {
+    "code": "UnsupportedKeys"
+   }
+  },
+  "azusaHo": {
+   "star": null,
+   "lnRatio": 0.10142857142857142,
+   "columnCount": 7,
+   "estDiff": "Invalid: Azusa only supports 4K",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "UnsupportedKeys",
+   "rawNumericDifficulty": null,
+   "debug": {
+    "code": "UnsupportedKeys"
+   }
+  },
+  "daniel": {
+   "star": 7.6867469538397994,
+   "lnRatio": 0.10142857142857142,
+   "columnCount": 7,
+   "estDiff": "Regular 9 mid/low",
+   "numericDifficulty": null,
+   "numericDifficultyHint": null,
+   "debug": null
+  }
+ },
+ {
+  "file": "st_7k_dense.osu",
+  "azusaNoHo": {
+   "star": null,
+   "lnRatio": 0.09111111111111111,
+   "columnCount": 7,
+   "estDiff": "Invalid: Azusa only supports 4K",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "UnsupportedKeys",
+   "rawNumericDifficulty": null,
+   "debug": {
+    "code": "UnsupportedKeys"
+   }
+  },
+  "azusaHo": {
+   "star": null,
+   "lnRatio": 0.09111111111111111,
+   "columnCount": 7,
+   "estDiff": "Invalid: Azusa only supports 4K",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "UnsupportedKeys",
+   "rawNumericDifficulty": null,
+   "debug": {
+    "code": "UnsupportedKeys"
+   }
+  },
+  "daniel": {
+   "star": 23.004506773091155,
+   "lnRatio": 0.09111111111111111,
+   "columnCount": 7,
+   "estDiff": "> Regular Stellium high",
+   "numericDifficulty": null,
+   "numericDifficultyHint": null,
+   "debug": null
+  }
+ },
+ {
+  "file": "st_8k.osu",
+  "azusaNoHo": {
+   "star": null,
+   "lnRatio": 0.12428571428571429,
+   "columnCount": 8,
+   "estDiff": "Invalid: Azusa only supports 4K",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "UnsupportedKeys",
+   "rawNumericDifficulty": null,
+   "debug": {
+    "code": "UnsupportedKeys"
+   }
+  },
+  "azusaHo": {
+   "star": null,
+   "lnRatio": 0.12428571428571429,
+   "columnCount": 8,
+   "estDiff": "Invalid: Azusa only supports 4K",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "UnsupportedKeys",
+   "rawNumericDifficulty": null,
+   "debug": {
+    "code": "UnsupportedKeys"
+   }
+  },
+  "daniel": {
+   "star": 8.017998741702764,
+   "lnRatio": 0.12428571428571429,
+   "columnCount": 8,
+   "estDiff": "Unknown difficulty",
+   "numericDifficulty": null,
+   "numericDifficultyHint": null,
+   "debug": null
+  }
+ },
+ {
+  "file": "st_9k.osu",
+  "azusaNoHo": {
+   "star": null,
+   "lnRatio": 0.12142857142857143,
+   "columnCount": 9,
+   "estDiff": "Invalid: Azusa only supports 4K",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "UnsupportedKeys",
+   "rawNumericDifficulty": null,
+   "debug": {
+    "code": "UnsupportedKeys"
+   }
+  },
+  "azusaHo": {
+   "star": null,
+   "lnRatio": 0.12142857142857143,
+   "columnCount": 9,
+   "estDiff": "Invalid: Azusa only supports 4K",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "UnsupportedKeys",
+   "rawNumericDifficulty": null,
+   "debug": {
+    "code": "UnsupportedKeys"
+   }
+  },
+  "daniel": {
+   "star": 7.963841520261655,
+   "lnRatio": 0.12142857142857143,
+   "columnCount": 9,
+   "estDiff": "Unknown difficulty",
+   "numericDifficulty": null,
+   "numericDifficultyHint": null,
+   "debug": null
+  }
+ },
+ {
+  "file": "st_chord_full.osu",
+  "azusaNoHo": {
+   "star": 8.5547,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "Delta low",
+   "numericDifficulty": 13.56,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 15.898,
+   "debug": {
+    "primaryNumeric": 15.898,
+    "blendNumeric": 14.2813,
+    "danielNumeric": 13.69,
+    "danielNumericForBlend": 13.69,
+    "sunnyNumeric": 12.83,
+    "notes": 600,
+    "calibratedNumeric": 13.9451,
+    "curveStats": {
+     "anchorImbalance": 0.0133,
+     "chordRate": 0.96,
+     "jackQ95": 1.4865
+    },
+    "curveGapResidual": 0.0109,
+    "outputNumeric": 13.9471,
+    "postCurveGapResidual": -0.3821,
+    "finalNumeric": 13.565,
+    "blend": {
+     "lowGateSource": "13.6900",
+     "lowGate": "0.0000",
+     "highGate": "1.0000",
+     "lowBase": "12.2356",
+     "highBase": "14.2813"
+    }
+   }
+  },
+  "azusaHo": {
+   "star": 8.5547,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "Delta low",
+   "numericDifficulty": 13.56,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 15.898,
+   "debug": {
+    "primaryNumeric": 15.898,
+    "blendNumeric": 14.2813,
+    "danielNumeric": 13.69,
+    "danielNumericForBlend": 13.69,
+    "sunnyNumeric": 12.83,
+    "notes": 600,
+    "calibratedNumeric": 13.9451,
+    "curveStats": {
+     "anchorImbalance": 0.0133,
+     "chordRate": 0.96,
+     "jackQ95": 1.4865
+    },
+    "curveGapResidual": 0.0109,
+    "outputNumeric": 13.9471,
+    "postCurveGapResidual": -0.3821,
+    "finalNumeric": 13.565,
+    "blend": {
+     "lowGateSource": "13.6900",
+     "lowGate": "0.0000",
+     "highGate": "1.0000",
+     "lowBase": "12.2356",
+     "highBase": "14.2813"
+    }
+   }
+  },
+  "daniel": {
+   "star": 7.549237875832345,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "Gamma High",
+   "numericDifficulty": 13.69,
+   "numericDifficultyHint": null,
+   "debug": null
+  }
+ },
+ {
+  "file": "st_chord_hard.osu",
+  "azusaNoHo": {
+   "star": 4.2996,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "Reform 2 high",
+   "numericDifficulty": 2.37,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 8.0445,
+   "debug": {
+    "primaryNumeric": 8.0445,
+    "blendNumeric": 2.9339,
+    "danielNumeric": 1.97,
+    "danielNumericForBlend": 0,
+    "sunnyNumeric": 7.18,
+    "notes": 800,
+    "calibratedNumeric": 2.3333,
+    "curveStats": {
+     "anchorImbalance": 0.0083,
+     "chordRate": 0.9487,
+     "jackQ95": 0.7815
+    },
+    "curveGapResidual": -0.4192,
+    "outputNumeric": 2.3673,
+    "postCurveGapResidual": 0,
+    "finalNumeric": 2.3673,
+    "blend": {
+     "lowGateSource": "0.0000",
+     "lowGate": "1.0000",
+     "highGate": "0.0000",
+     "lowBase": "2.9339",
+     "highBase": "1.8262"
+    }
+   }
+  },
+  "azusaHo": {
+   "star": 4.2996,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "Reform 2 high",
+   "numericDifficulty": 2.37,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 8.0445,
+   "debug": {
+    "primaryNumeric": 8.0445,
+    "blendNumeric": 2.9339,
+    "danielNumeric": 1.97,
+    "danielNumericForBlend": 0,
+    "sunnyNumeric": 7.18,
+    "notes": 800,
+    "calibratedNumeric": 2.3333,
+    "curveStats": {
+     "anchorImbalance": 0.0083,
+     "chordRate": 0.9487,
+     "jackQ95": 0.7815
+    },
+    "curveGapResidual": -0.4192,
+    "outputNumeric": 2.3673,
+    "postCurveGapResidual": 0,
+    "finalNumeric": 2.3673,
+    "blend": {
+     "lowGateSource": "0.0000",
+     "lowGate": "1.0000",
+     "highGate": "0.0000",
+     "lowBase": "2.9339",
+     "highBase": "1.8262"
+    }
+   }
+  },
+  "daniel": {
+   "star": 3.2915005610534473,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "< Alpha Low",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "N/A",
+   "debug": null
+  }
+ },
+ {
+  "file": "st_fast.osu",
+  "azusaNoHo": {
+   "star": 10.6485,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "Iota mid",
+   "numericDifficulty": 19.07,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 20,
+   "debug": {
+    "primaryNumeric": 20,
+    "blendNumeric": 21.6039,
+    "danielNumeric": 20.99,
+    "danielNumericForBlend": 20.99,
+    "sunnyNumeric": 20,
+    "notes": 1400,
+    "calibratedNumeric": 18.6,
+    "curveStats": {
+     "anchorImbalance": 0.0162,
+     "chordRate": 0.8029,
+     "jackQ95": 4.7049
+    },
+    "curveGapResidual": 1.2,
+    "outputNumeric": 19.075,
+    "postCurveGapResidual": 0,
+    "finalNumeric": 19.075,
+    "blend": {
+     "lowGateSource": "20.9900",
+     "lowGate": "0.0000",
+     "highGate": "1.0000",
+     "lowBase": "23.6515",
+     "highBase": "21.6039"
+    }
+   }
+  },
+  "azusaHo": {
+   "star": 10.6485,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "Iota mid",
+   "numericDifficulty": 19.07,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 20,
+   "debug": {
+    "primaryNumeric": 20,
+    "blendNumeric": 21.6039,
+    "danielNumeric": 20.99,
+    "danielNumericForBlend": 20.99,
+    "sunnyNumeric": 20,
+    "notes": 1400,
+    "calibratedNumeric": 18.6,
+    "curveStats": {
+     "anchorImbalance": 0.0162,
+     "chordRate": 0.8029,
+     "jackQ95": 4.7049
+    },
+    "curveGapResidual": 1.2,
+    "outputNumeric": 19.075,
+    "postCurveGapResidual": 0,
+    "finalNumeric": 19.075,
+    "blend": {
+     "lowGateSource": "20.9900",
+     "lowGate": "0.0000",
+     "highGate": "1.0000",
+     "lowBase": "23.6515",
+     "highBase": "21.6039"
+    }
+   }
+  },
+  "daniel": {
+   "star": 31.95116143552939,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "> CloverWisp Theta High",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "N/A",
+   "debug": null
+  }
+ },
+ {
+  "file": "st_gaps.osu",
+  "azusaNoHo": {
+   "star": 8.1381,
+   "lnRatio": 0.116,
+   "columnCount": 4,
+   "estDiff": "Beta high",
+   "numericDifficulty": 12.47,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 9.4001,
+   "debug": {
+    "primaryNumeric": 9.4001,
+    "blendNumeric": 12.848,
+    "danielNumeric": 12.37,
+    "danielNumericForBlend": 12.37,
+    "sunnyNumeric": 12.86,
+    "notes": 1000,
+    "calibratedNumeric": 12.2168,
+    "curveStats": {
+     "anchorImbalance": 0.0093,
+     "chordRate": 0.792,
+     "jackQ95": 1.9896
+    },
+    "curveGapResidual": 0.1721,
+    "outputNumeric": 12.4221,
+    "postCurveGapResidual": 0.0465,
+    "finalNumeric": 12.4686,
+    "blend": {
+     "lowGateSource": "12.3700",
+     "lowGate": "0.0000",
+     "highGate": "1.0000",
+     "lowBase": "12.1455",
+     "highBase": "12.8480"
+    }
+   }
+  },
+  "azusaHo": {
+   "star": 8.0911,
+   "lnRatio": 0.116,
+   "columnCount": 4,
+   "estDiff": "Beta high",
+   "numericDifficulty": 12.34,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 9.4001,
+   "debug": {
+    "primaryNumeric": 9.4001,
+    "blendNumeric": 12.688,
+    "danielNumeric": 12.37,
+    "danielNumericForBlend": 12.37,
+    "sunnyNumeric": 11.89,
+    "notes": 1000,
+    "calibratedNumeric": 12.14,
+    "curveStats": {
+     "anchorImbalance": 0.0093,
+     "chordRate": 0.792,
+     "jackQ95": 1.9896
+    },
+    "curveGapResidual": 0.2962,
+    "outputNumeric": 12.4257,
+    "postCurveGapResidual": -0.0808,
+    "finalNumeric": 12.3449,
+    "blend": {
+     "lowGateSource": "12.3700",
+     "lowGate": "0.0000",
+     "highGate": "1.0000",
+     "lowBase": "10.6556",
+     "highBase": "12.6880"
+    }
+   }
+  },
+  "daniel": {
+   "star": 6.924553169818159,
+   "lnRatio": 0.116,
+   "columnCount": 4,
+   "estDiff": "Beta Mid",
+   "numericDifficulty": 12.37,
+   "numericDifficultyHint": null,
+   "debug": null
+  }
+ },
+ {
+  "file": "st_imbalance.osu",
+  "azusaNoHo": {
+   "star": 10.6464,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "Iota mid",
+   "numericDifficulty": 19.07,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 10.9246,
+   "debug": {
+    "primaryNumeric": 10.9246,
+    "blendNumeric": 21.0866,
+    "danielNumeric": 20.99,
+    "danielNumericForBlend": 20.99,
+    "sunnyNumeric": 20,
+    "notes": 700,
+    "calibratedNumeric": 18.6,
+    "curveStats": {
+     "anchorImbalance": 0.3467,
+     "chordRate": 0.8,
+     "jackQ95": 2.2346
+    },
+    "curveGapResidual": 1.1913,
+    "outputNumeric": 19.0695,
+    "postCurveGapResidual": 0,
+    "finalNumeric": 19.0695,
+    "blend": {
+     "lowGateSource": "20.9900",
+     "lowGate": "0.0000",
+     "highGate": "1.0000",
+     "lowBase": "23.5517",
+     "highBase": "21.0866"
+    }
+   }
+  },
+  "azusaHo": {
+   "star": 10.6464,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "Iota mid",
+   "numericDifficulty": 19.07,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 10.9246,
+   "debug": {
+    "primaryNumeric": 10.9246,
+    "blendNumeric": 21.0866,
+    "danielNumeric": 20.99,
+    "danielNumericForBlend": 20.99,
+    "sunnyNumeric": 20,
+    "notes": 700,
+    "calibratedNumeric": 18.6,
+    "curveStats": {
+     "anchorImbalance": 0.3467,
+     "chordRate": 0.8,
+     "jackQ95": 2.2346
+    },
+    "curveGapResidual": 1.1913,
+    "outputNumeric": 19.0695,
+    "postCurveGapResidual": 0,
+    "finalNumeric": 19.0695,
+    "blend": {
+     "lowGateSource": "20.9900",
+     "lowGate": "0.0000",
+     "highGate": "1.0000",
+     "lowBase": "23.5517",
+     "highBase": "21.0866"
+    }
+   }
+  },
+  "daniel": {
+   "star": 13.85313907365481,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "> CloverWisp Theta High",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "N/A",
+   "debug": null
+  }
+ },
+ {
+  "file": "st_imbalance2.osu",
+  "azusaNoHo": {
+   "star": 10.5457,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "Iota mid/low",
+   "numericDifficulty": 18.8,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 11.3172,
+   "debug": {
+    "primaryNumeric": 11.3172,
+    "blendNumeric": 20.8479,
+    "danielNumeric": 20.91,
+    "danielNumericForBlend": 20.91,
+    "sunnyNumeric": 18.81,
+    "notes": 700,
+    "calibratedNumeric": 18.6,
+    "curveStats": {
+     "anchorImbalance": 0.2495,
+     "chordRate": 0.7943,
+     "jackQ95": 2.2346
+    },
+    "curveGapResidual": 0.7673,
+    "outputNumeric": 18.8046,
+    "postCurveGapResidual": 0,
+    "finalNumeric": 18.8046,
+    "blend": {
+     "lowGateSource": "20.9100",
+     "lowGate": "0.0000",
+     "highGate": "1.0000",
+     "lowBase": "21.7242",
+     "highBase": "20.8479"
+    }
+   }
+  },
+  "azusaHo": {
+   "star": 10.5457,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "Iota mid/low",
+   "numericDifficulty": 18.8,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 11.3172,
+   "debug": {
+    "primaryNumeric": 11.3172,
+    "blendNumeric": 20.8479,
+    "danielNumeric": 20.91,
+    "danielNumericForBlend": 20.91,
+    "sunnyNumeric": 18.81,
+    "notes": 700,
+    "calibratedNumeric": 18.6,
+    "curveStats": {
+     "anchorImbalance": 0.2495,
+     "chordRate": 0.7943,
+     "jackQ95": 2.2346
+    },
+    "curveGapResidual": 0.7673,
+    "outputNumeric": 18.8046,
+    "postCurveGapResidual": 0,
+    "finalNumeric": 18.8046,
+    "blend": {
+     "lowGateSource": "20.9100",
+     "lowGate": "0.0000",
+     "highGate": "1.0000",
+     "lowBase": "21.7242",
+     "highBase": "20.8479"
+    }
+   }
+  },
+  "daniel": {
+   "star": 12.309732807207894,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "> CloverWisp Theta High",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "N/A",
+   "debug": null
+  }
+ },
+ {
+  "file": "st_jack.osu",
+  "azusaNoHo": {
+   "star": 6.2429,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "Reform 7 high",
+   "numericDifficulty": 7.48,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 2.5302,
+   "debug": {
+    "primaryNumeric": 2.5302,
+    "blendNumeric": 6.4872,
+    "danielNumeric": 6.48,
+    "danielNumericForBlend": 0,
+    "sunnyNumeric": 9.62,
+    "notes": 900,
+    "calibratedNumeric": 6,
+    "curveStats": {
+     "anchorImbalance": 0.1837,
+     "chordRate": 0,
+     "jackQ95": 1.6253
+    },
+    "curveGapResidual": 1.106,
+    "outputNumeric": 7.4814,
+    "postCurveGapResidual": 0,
+    "finalNumeric": 7.4814,
+    "blend": {
+     "lowGateSource": "0.0000",
+     "lowGate": "1.0000",
+     "highGate": "0.0000",
+     "lowBase": "6.4872",
+     "highBase": "1.9145"
+    }
+   }
+  },
+  "azusaHo": {
+   "star": 6.2429,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "Reform 7 high",
+   "numericDifficulty": 7.48,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 2.5302,
+   "debug": {
+    "primaryNumeric": 2.5302,
+    "blendNumeric": 6.4872,
+    "danielNumeric": 6.48,
+    "danielNumericForBlend": 0,
+    "sunnyNumeric": 9.62,
+    "notes": 900,
+    "calibratedNumeric": 6,
+    "curveStats": {
+     "anchorImbalance": 0.1837,
+     "chordRate": 0,
+     "jackQ95": 1.6253
+    },
+    "curveGapResidual": 1.106,
+    "outputNumeric": 7.4814,
+    "postCurveGapResidual": 0,
+    "finalNumeric": 7.4814,
+    "blend": {
+     "lowGateSource": "0.0000",
+     "lowGate": "1.0000",
+     "highGate": "0.0000",
+     "lowBase": "6.4872",
+     "highBase": "1.9145"
+    }
+   }
+  },
+  "daniel": {
+   "star": 5.118384732559997,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "< Alpha Low",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "N/A",
+   "debug": null
+  }
+ },
+ {
+  "file": "st_ln_005.osu",
+  "azusaNoHo": {
+   "star": 8.7513,
+   "lnRatio": 0.044444444444444446,
+   "columnCount": 4,
+   "estDiff": "Delta mid",
+   "numericDifficulty": 14.08,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 10.323,
+   "debug": {
+    "primaryNumeric": 10.323,
+    "blendNumeric": 14.6235,
+    "danielNumeric": 14.31,
+    "danielNumericForBlend": 14.31,
+    "sunnyNumeric": 13.79,
+    "notes": 900,
+    "calibratedNumeric": 14.1333,
+    "curveStats": {
+     "anchorImbalance": 0.0267,
+     "chordRate": 0.7911,
+     "jackQ95": 1.8851
+    },
+    "curveGapResidual": 0.0173,
+    "outputNumeric": 14.0308,
+    "postCurveGapResidual": 0.0515,
+    "finalNumeric": 14.0823,
+    "blend": {
+     "lowGateSource": "14.3100",
+     "lowGate": "0.0000",
+     "highGate": "1.0000",
+     "lowBase": "13.6792",
+     "highBase": "14.6235"
+    }
+   }
+  },
+  "azusaHo": {
+   "star": 8.7041,
+   "lnRatio": 0.044444444444444446,
+   "columnCount": 4,
+   "estDiff": "Delta mid",
+   "numericDifficulty": 13.96,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 10.323,
+   "debug": {
+    "primaryNumeric": 10.323,
+    "blendNumeric": 14.5295,
+    "danielNumeric": 14.31,
+    "danielNumericForBlend": 14.31,
+    "sunnyNumeric": 13.22,
+    "notes": 900,
+    "calibratedNumeric": 14.1318,
+    "curveStats": {
+     "anchorImbalance": 0.0267,
+     "chordRate": 0.7911,
+     "jackQ95": 1.8851
+    },
+    "curveGapResidual": 0.1036,
+    "outputNumeric": 14.083,
+    "postCurveGapResidual": -0.125,
+    "finalNumeric": 13.9581,
+    "blend": {
+     "lowGateSource": "14.3100",
+     "lowGate": "0.0000",
+     "highGate": "1.0000",
+     "lowBase": "12.8037",
+     "highBase": "14.5295"
+    }
+   }
+  },
+  "daniel": {
+   "star": 7.95454686640646,
+   "lnRatio": 0.044444444444444446,
+   "columnCount": 4,
+   "estDiff": "Delta Low",
+   "numericDifficulty": 14.31,
+   "numericDifficultyHint": null,
+   "debug": null
+  }
+ },
+ {
+  "file": "st_ln_012.osu",
+  "azusaNoHo": {
+   "star": 8.8204,
+   "lnRatio": 0.1111111111111111,
+   "columnCount": 4,
+   "estDiff": "Delta mid/high",
+   "numericDifficulty": 14.26,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 10.2949,
+   "debug": {
+    "primaryNumeric": 10.2949,
+    "blendNumeric": 14.7637,
+    "danielNumeric": 14.32,
+    "danielNumericForBlend": 14.32,
+    "sunnyNumeric": 14.6,
+    "notes": 900,
+    "calibratedNumeric": 14.1333,
+    "curveStats": {
+     "anchorImbalance": 0.0207,
+     "chordRate": 0.7978,
+     "jackQ95": 1.8851
+    },
+    "curveGapResidual": -0.1478,
+    "outputNumeric": 13.9602,
+    "postCurveGapResidual": 0.3039,
+    "finalNumeric": 14.2641,
+    "blend": {
+     "lowGateSource": "14.3200",
+     "lowGate": "0.0000",
+     "highGate": "1.0000",
+     "lowBase": "14.9235",
+     "highBase": "14.7637"
+    }
+   }
+  },
+  "azusaHo": {
+   "star": 8.7039,
+   "lnRatio": 0.1111111111111111,
+   "columnCount": 4,
+   "estDiff": "Delta mid",
+   "numericDifficulty": 13.96,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 10.2949,
+   "debug": {
+    "primaryNumeric": 10.2949,
+    "blendNumeric": 14.5393,
+    "danielNumeric": 14.32,
+    "danielNumericForBlend": 14.32,
+    "sunnyNumeric": 13.24,
+    "notes": 900,
+    "calibratedNumeric": 14.1333,
+    "curveStats": {
+     "anchorImbalance": 0.0207,
+     "chordRate": 0.7978,
+     "jackQ95": 1.8851
+    },
+    "curveGapResidual": 0.0573,
+    "outputNumeric": 14.056,
+    "postCurveGapResidual": -0.0984,
+    "finalNumeric": 13.9576,
+    "blend": {
+     "lowGateSource": "14.3200",
+     "lowGate": "0.0000",
+     "highGate": "1.0000",
+     "lowBase": "12.8346",
+     "highBase": "14.5393"
+    }
+   }
+  },
+  "daniel": {
+   "star": 7.962583265933527,
+   "lnRatio": 0.1111111111111111,
+   "columnCount": 4,
+   "estDiff": "Delta Low",
+   "numericDifficulty": 14.32,
+   "numericDifficultyHint": null,
+   "debug": null
+  }
+ },
+ {
+  "file": "st_ln_018.osu",
+  "azusaNoHo": {
+   "star": 8.9173,
+   "lnRatio": 0.18,
+   "columnCount": 4,
+   "estDiff": "Epsilon low",
+   "numericDifficulty": 14.52,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 10.6901,
+   "debug": {
+    "primaryNumeric": 10.6901,
+    "blendNumeric": 15.0488,
+    "danielNumeric": 14.51,
+    "danielNumericForBlend": 14.51,
+    "sunnyNumeric": 15.26,
+    "notes": 900,
+    "calibratedNumeric": 14.4,
+    "curveStats": {
+     "anchorImbalance": 0.0119,
+     "chordRate": 0.8333,
+     "jackQ95": 1.8851
+    },
+    "curveGapResidual": -0.3168,
+    "outputNumeric": 14.0008,
+    "postCurveGapResidual": 0.5185,
+    "finalNumeric": 14.5193,
+    "blend": {
+     "lowGateSource": "14.5100",
+     "lowGate": "0.0000",
+     "highGate": "1.0000",
+     "lowBase": "15.9509",
+     "highBase": "15.0488"
+    }
+   }
+  },
+  "azusaHo": {
+   "star": 8.7474,
+   "lnRatio": 0.18,
+   "columnCount": 4,
+   "estDiff": "Delta mid",
+   "numericDifficulty": 14.07,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 10.6901,
+   "debug": {
+    "primaryNumeric": 10.6901,
+    "blendNumeric": 14.7485,
+    "danielNumeric": 14.51,
+    "danielNumericForBlend": 14.51,
+    "sunnyNumeric": 13.44,
+    "notes": 900,
+    "calibratedNumeric": 14.1333,
+    "curveStats": {
+     "anchorImbalance": 0.0119,
+     "chordRate": 0.8333,
+     "jackQ95": 1.8851
+    },
+    "curveGapResidual": 0.0031,
+    "outputNumeric": 14.0229,
+    "postCurveGapResidual": 0.0491,
+    "finalNumeric": 14.072,
+    "blend": {
+     "lowGateSource": "14.5100",
+     "lowGate": "0.0000",
+     "highGate": "1.0000",
+     "lowBase": "13.1554",
+     "highBase": "14.7485"
+    }
+   }
+  },
+  "daniel": {
+   "star": 8.119831331839766,
+   "lnRatio": 0.18,
+   "columnCount": 4,
+   "estDiff": "Delta Mid",
+   "numericDifficulty": 14.51,
+   "numericDifficultyHint": null,
+   "debug": null
+  }
+ },
+ {
+  "file": "st_ln_035.osu",
+  "azusaNoHo": {
+   "star": 8.9773,
+   "lnRatio": 0.3211111111111111,
+   "columnCount": 4,
+   "estDiff": "Epsilon low",
+   "numericDifficulty": 14.68,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 10.3658,
+   "debug": {
+    "primaryNumeric": 10.3658,
+    "blendNumeric": 15.1026,
+    "danielNumeric": 14.43,
+    "danielNumericForBlend": 14.43,
+    "sunnyNumeric": 16.09,
+    "notes": 900,
+    "calibratedNumeric": 14.4,
+    "curveStats": {
+     "anchorImbalance": 0.0119,
+     "chordRate": 0.7733,
+     "jackQ95": 1.8851
+    },
+    "curveGapResidual": -0.439,
+    "outputNumeric": 13.95,
+    "postCurveGapResidual": 0.727,
+    "finalNumeric": 14.677,
+    "blend": {
+     "lowGateSource": "14.4300",
+     "lowGate": "0.0000",
+     "highGate": "1.0000",
+     "lowBase": "17.2183",
+     "highBase": "15.1026"
+    }
+   }
+  },
+  "azusaHo": {
+   "star": 8.7279,
+   "lnRatio": 0.3211111111111111,
+   "columnCount": 4,
+   "estDiff": "Delta mid",
+   "numericDifficulty": 14.02,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 10.3658,
+   "debug": {
+    "primaryNumeric": 10.3658,
+    "blendNumeric": 14.6505,
+    "danielNumeric": 14.43,
+    "danielNumericForBlend": 14.43,
+    "sunnyNumeric": 13.35,
+    "notes": 900,
+    "calibratedNumeric": 14.1333,
+    "curveStats": {
+     "anchorImbalance": 0.0119,
+     "chordRate": 0.7733,
+     "jackQ95": 1.8851
+    },
+    "curveGapResidual": 0.0196,
+    "outputNumeric": 14.0323,
+    "postCurveGapResidual": -0.0115,
+    "finalNumeric": 14.0208,
+    "blend": {
+     "lowGateSource": "14.4300",
+     "lowGate": "0.0000",
+     "highGate": "1.0000",
+     "lowBase": "13.0097",
+     "highBase": "14.6505"
+    }
+   }
+  },
+  "daniel": {
+   "star": 8.052032980008935,
+   "lnRatio": 0.3211111111111111,
+   "columnCount": 4,
+   "estDiff": "Delta Mid",
+   "numericDifficulty": 14.43,
+   "numericDifficultyHint": null,
+   "debug": null
+  }
+ },
+ {
+  "file": "st_ln_06.osu",
+  "azusaNoHo": {
+   "star": 9.158,
+   "lnRatio": 0.5988888888888889,
+   "columnCount": 4,
+   "estDiff": "Epsilon mid/high",
+   "numericDifficulty": 15.15,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 10.4519,
+   "debug": {
+    "primaryNumeric": 10.4519,
+    "blendNumeric": 15.5306,
+    "danielNumeric": 14.59,
+    "danielNumericForBlend": 14.59,
+    "sunnyNumeric": 17.87,
+    "notes": 900,
+    "calibratedNumeric": 14.7385,
+    "curveStats": {
+     "anchorImbalance": 0.0119,
+     "chordRate": 0.8,
+     "jackQ95": 1.8851
+    },
+    "curveGapResidual": -0.7713,
+    "outputNumeric": 13.9526,
+    "postCurveGapResidual": 1.2,
+    "finalNumeric": 15.1526,
+    "blend": {
+     "lowGateSource": "14.5900",
+     "lowGate": "0.0000",
+     "highGate": "1.0000",
+     "lowBase": "19.9612",
+     "highBase": "15.5306"
+    }
+   }
+  },
+  "azusaHo": {
+   "star": 8.7654,
+   "lnRatio": 0.5988888888888889,
+   "columnCount": 4,
+   "estDiff": "Delta mid/high",
+   "numericDifficulty": 14.12,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 10.4519,
+   "debug": {
+    "primaryNumeric": 10.4519,
+    "blendNumeric": 14.8112,
+    "danielNumeric": 14.59,
+    "danielNumericForBlend": 14.59,
+    "sunnyNumeric": 13.51,
+    "notes": 900,
+    "calibratedNumeric": 14.1333,
+    "curveStats": {
+     "anchorImbalance": 0.0119,
+     "chordRate": 0.8,
+     "jackQ95": 1.8851
+    },
+    "curveGapResidual": -0.0106,
+    "outputNumeric": 14.0172,
+    "postCurveGapResidual": 0.1023,
+    "finalNumeric": 14.1195,
+    "blend": {
+     "lowGateSource": "14.5900",
+     "lowGate": "0.0000",
+     "highGate": "1.0000",
+     "lowBase": "13.2642",
+     "highBase": "14.8112"
+    }
+   }
+  },
+  "daniel": {
+   "star": 8.17875584055141,
+   "lnRatio": 0.5988888888888889,
+   "columnCount": 4,
+   "estDiff": "Delta Mid",
+   "numericDifficulty": 14.59,
+   "numericDifficultyHint": null,
+   "debug": null
+  }
+ },
+ {
+  "file": "st_ln_09.osu",
+  "azusaNoHo": {
+   "star": 9.161,
+   "lnRatio": 0.8911111111111111,
+   "columnCount": 4,
+   "estDiff": "Epsilon mid/high",
+   "numericDifficulty": 15.16,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 10.6907,
+   "debug": {
+    "primaryNumeric": 10.6907,
+    "blendNumeric": 15.8237,
+    "danielNumeric": 14.55,
+    "danielNumericForBlend": 14.55,
+    "sunnyNumeric": 19.76,
+    "notes": 900,
+    "calibratedNumeric": 15.0667,
+    "curveStats": {
+     "anchorImbalance": 0.0133,
+     "chordRate": 0.8089,
+     "jackQ95": 1.8851
+    },
+    "curveGapResidual": -1.0806,
+    "outputNumeric": 13.9605,
+    "postCurveGapResidual": 1.2,
+    "finalNumeric": 15.1605,
+    "blend": {
+     "lowGateSource": "14.5500",
+     "lowGate": "0.0000",
+     "highGate": "1.0000",
+     "lowBase": "22.8649",
+     "highBase": "15.8237"
+    }
+   }
+  },
+  "azusaHo": {
+   "star": 8.759,
+   "lnRatio": 0.8911111111111111,
+   "columnCount": 4,
+   "estDiff": "Delta mid/high",
+   "numericDifficulty": 14.1,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 10.6907,
+   "debug": {
+    "primaryNumeric": 10.6907,
+    "blendNumeric": 14.7875,
+    "danielNumeric": 14.55,
+    "danielNumericForBlend": 14.55,
+    "sunnyNumeric": 13.48,
+    "notes": 900,
+    "calibratedNumeric": 14.1333,
+    "curveStats": {
+     "anchorImbalance": 0.0133,
+     "chordRate": 0.8089,
+     "jackQ95": 1.8851
+    },
+    "curveGapResidual": 0.0256,
+    "outputNumeric": 14.036,
+    "postCurveGapResidual": 0.0666,
+    "finalNumeric": 14.1026,
+    "blend": {
+     "lowGateSource": "14.5500",
+     "lowGate": "0.0000",
+     "highGate": "1.0000",
+     "lowBase": "13.2188",
+     "highBase": "14.7875"
+    }
+   }
+  },
+  "daniel": {
+   "star": 8.146335041937789,
+   "lnRatio": 0.8911111111111111,
+   "columnCount": 4,
+   "estDiff": "Delta Mid",
+   "numericDifficulty": 14.55,
+   "numericDifficultyHint": null,
+   "debug": null
+  }
+ },
+ {
+  "file": "st_long.osu",
+  "azusaNoHo": {
+   "star": 8.8791,
+   "lnRatio": 0.057666666666666665,
+   "columnCount": 4,
+   "estDiff": "Delta high",
+   "numericDifficulty": 14.42,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 10.1365,
+   "debug": {
+    "primaryNumeric": 10.1365,
+    "blendNumeric": 15.0436,
+    "danielNumeric": 14.72,
+    "danielNumericForBlend": 14.72,
+    "sunnyNumeric": 14.39,
+    "notes": 3000,
+    "calibratedNumeric": 14.4,
+    "curveStats": {
+     "anchorImbalance": 0.0249,
+     "chordRate": 0.79,
+     "jackQ95": 1.8851
+    },
+    "curveGapResidual": -0.1432,
+    "outputNumeric": 14.0945,
+    "postCurveGapResidual": 0.324,
+    "finalNumeric": 14.4186,
+    "blend": {
+     "lowGateSource": "14.7200",
+     "lowGate": "0.0000",
+     "highGate": "1.0000",
+     "lowBase": "14.6188",
+     "highBase": "15.0436"
+    }
+   }
+  },
+  "azusaHo": {
+   "star": 8.8079,
+   "lnRatio": 0.057666666666666665,
+   "columnCount": 4,
+   "estDiff": "Delta mid/high",
+   "numericDifficulty": 14.23,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 10.1365,
+   "debug": {
+    "primaryNumeric": 10.1365,
+    "blendNumeric": 14.9232,
+    "danielNumeric": 14.72,
+    "danielNumericForBlend": 14.72,
+    "sunnyNumeric": 13.66,
+    "notes": 3000,
+    "calibratedNumeric": 14.2365,
+    "curveStats": {
+     "anchorImbalance": 0.0249,
+     "chordRate": 0.79,
+     "jackQ95": 1.8851
+    },
+    "curveGapResidual": -0.0053,
+    "outputNumeric": 14.0808,
+    "postCurveGapResidual": 0.1504,
+    "finalNumeric": 14.2313,
+    "blend": {
+     "lowGateSource": "14.7200",
+     "lowGate": "0.0000",
+     "highGate": "1.0000",
+     "lowBase": "13.4975",
+     "highBase": "14.9232"
+    }
+   }
+  },
+  "daniel": {
+   "star": 8.285894522835372,
+   "lnRatio": 0.057666666666666665,
+   "columnCount": 4,
+   "estDiff": "Delta High",
+   "numericDifficulty": 14.72,
+   "numericDifficultyHint": null,
+   "debug": null
+  }
+ },
+ {
+  "file": "st_od_0.osu",
+  "azusaNoHo": {
+   "star": 8.8017,
+   "lnRatio": 0.09285714285714286,
+   "columnCount": 4,
+   "estDiff": "Delta mid/high",
+   "numericDifficulty": 14.22,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 10.0484,
+   "debug": {
+    "primaryNumeric": 10.0484,
+    "blendNumeric": 14.846,
+    "danielNumeric": 14.59,
+    "danielNumericForBlend": 14.59,
+    "sunnyNumeric": 13.86,
+    "notes": 700,
+    "calibratedNumeric": 14.1333,
+    "curveStats": {
+     "anchorImbalance": 0.0381,
+     "chordRate": 0.8057,
+     "jackQ95": 1.8851
+    },
+    "curveGapResidual": 0.0324,
+    "outputNumeric": 14.0403,
+    "postCurveGapResidual": 0.1748,
+    "finalNumeric": 14.2151,
+    "blend": {
+     "lowGateSource": "14.5900",
+     "lowGate": "0.0000",
+     "highGate": "1.0000",
+     "lowBase": "13.7974",
+     "highBase": "14.8460"
+    }
+   }
+  },
+  "azusaHo": {
+   "star": 8.7108,
+   "lnRatio": 0.09285714285714286,
+   "columnCount": 4,
+   "estDiff": "Delta mid",
+   "numericDifficulty": 13.98,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 10.0484,
+   "debug": {
+    "primaryNumeric": 10.0484,
+    "blendNumeric": 14.6661,
+    "danielNumeric": 14.59,
+    "danielNumericForBlend": 14.59,
+    "sunnyNumeric": 12.77,
+    "notes": 700,
+    "calibratedNumeric": 14.1333,
+    "curveStats": {
+     "anchorImbalance": 0.0381,
+     "chordRate": 0.8057,
+     "jackQ95": 1.8851
+    },
+    "curveGapResidual": 0.1968,
+    "outputNumeric": 14.1348,
+    "postCurveGapResidual": -0.1591,
+    "finalNumeric": 13.9757,
+    "blend": {
+     "lowGateSource": "14.5900",
+     "lowGate": "0.0000",
+     "highGate": "1.0000",
+     "lowBase": "12.1232",
+     "highBase": "14.6661"
+    }
+   }
+  },
+  "daniel": {
+   "star": 8.181998485939609,
+   "lnRatio": 0.09285714285714286,
+   "columnCount": 4,
+   "estDiff": "Delta Mid",
+   "numericDifficulty": 14.59,
+   "numericDifficultyHint": null,
+   "debug": null
+  }
+ },
+ {
+  "file": "st_od_10.osu",
+  "azusaNoHo": {
+   "star": 8.9231,
+   "lnRatio": 0.09857142857142857,
+   "columnCount": 4,
+   "estDiff": "Epsilon low",
+   "numericDifficulty": 14.53,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 10.5618,
+   "debug": {
+    "primaryNumeric": 10.5618,
+    "blendNumeric": 15.1376,
+    "danielNumeric": 14.69,
+    "danielNumericForBlend": 14.69,
+    "sunnyNumeric": 14.96,
+    "notes": 700,
+    "calibratedNumeric": 14.4,
+    "curveStats": {
+     "anchorImbalance": 0.0229,
+     "chordRate": 0.8257,
+     "jackQ95": 1.8851
+    },
+    "curveGapResidual": -0.2144,
+    "outputNumeric": 14.0528,
+    "postCurveGapResidual": 0.4816,
+    "finalNumeric": 14.5345,
+    "blend": {
+     "lowGateSource": "14.6900",
+     "lowGate": "0.0000",
+     "highGate": "1.0000",
+     "lowBase": "15.4975",
+     "highBase": "15.1376"
+    }
+   }
+  },
+  "azusaHo": {
+   "star": 8.8469,
+   "lnRatio": 0.09857142857142857,
+   "columnCount": 4,
+   "estDiff": "Delta high",
+   "numericDifficulty": 14.33,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 10.5618,
+   "debug": {
+    "primaryNumeric": 10.5618,
+    "blendNumeric": 14.9908,
+    "danielNumeric": 14.69,
+    "danielNumericForBlend": 14.69,
+    "sunnyNumeric": 14.07,
+    "notes": 700,
+    "calibratedNumeric": 14.3719,
+    "curveStats": {
+     "anchorImbalance": 0.0229,
+     "chordRate": 0.8257,
+     "jackQ95": 1.8851
+    },
+    "curveGapResidual": -0.0754,
+    "outputNumeric": 14.1159,
+    "postCurveGapResidual": 0.2182,
+    "finalNumeric": 14.3341,
+    "blend": {
+     "lowGateSource": "14.6900",
+     "lowGate": "0.0000",
+     "highGate": "1.0000",
+     "lowBase": "14.1305",
+     "highBase": "14.9908"
+    }
+   }
+  },
+  "daniel": {
+   "star": 8.26722433431312,
+   "lnRatio": 0.09857142857142857,
+   "columnCount": 4,
+   "estDiff": "Delta High",
+   "numericDifficulty": 14.69,
+   "numericDifficultyHint": null,
+   "debug": null
+  }
+ },
+ {
+  "file": "st_od_109.osu",
+  "azusaNoHo": {
+   "star": 8.8813,
+   "lnRatio": 0.10571428571428572,
+   "columnCount": 4,
+   "estDiff": "Delta high",
+   "numericDifficulty": 14.42,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 10.2204,
+   "debug": {
+    "primaryNumeric": 10.2204,
+    "blendNumeric": 14.8779,
+    "danielNumeric": 14.34,
+    "danielNumericForBlend": 14.34,
+    "sunnyNumeric": 15.22,
+    "notes": 700,
+    "calibratedNumeric": 14.146,
+    "curveStats": {
+     "anchorImbalance": 0.0324,
+     "chordRate": 0.7886,
+     "jackQ95": 1.8851
+    },
+    "curveGapResidual": -0.1779,
+    "outputNumeric": 13.953,
+    "postCurveGapResidual": 0.4716,
+    "finalNumeric": 14.4245,
+    "blend": {
+     "lowGateSource": "14.3400",
+     "lowGate": "0.0000",
+     "highGate": "1.0000",
+     "lowBase": "15.8760",
+     "highBase": "14.8779"
+    }
+   }
+  },
+  "azusaHo": {
+   "star": 8.7709,
+   "lnRatio": 0.10571428571428572,
+   "columnCount": 4,
+   "estDiff": "Delta mid/high",
+   "numericDifficulty": 14.13,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 10.2204,
+   "debug": {
+    "primaryNumeric": 10.2204,
+    "blendNumeric": 14.6684,
+    "danielNumeric": 14.34,
+    "danielNumericForBlend": 14.34,
+    "sunnyNumeric": 13.95,
+    "notes": 700,
+    "calibratedNumeric": 14.1333,
+    "curveStats": {
+     "anchorImbalance": 0.0324,
+     "chordRate": 0.7886,
+     "jackQ95": 1.8851
+    },
+    "curveGapResidual": 0.0158,
+    "outputNumeric": 14.0298,
+    "postCurveGapResidual": 0.1041,
+    "finalNumeric": 14.1339,
+    "blend": {
+     "lowGateSource": "14.3400",
+     "lowGate": "0.0000",
+     "highGate": "1.0000",
+     "lowBase": "13.9253",
+     "highBase": "14.6684"
+    }
+   }
+  },
+  "daniel": {
+   "star": 7.977290835990353,
+   "lnRatio": 0.10571428571428572,
+   "columnCount": 4,
+   "estDiff": "Delta Mid",
+   "numericDifficulty": 14.34,
+   "numericDifficultyHint": null,
+   "debug": null
+  }
+ },
+ {
+  "file": "st_od_5.osu",
+  "azusaNoHo": {
+   "star": 8.6875,
+   "lnRatio": 0.09,
+   "columnCount": 4,
+   "estDiff": "Delta mid",
+   "numericDifficulty": 13.91,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 10.33,
+   "debug": {
+    "primaryNumeric": 10.33,
+    "blendNumeric": 14.3611,
+    "danielNumeric": 14.03,
+    "danielNumericForBlend": 14.03,
+    "sunnyNumeric": 13.57,
+    "notes": 700,
+    "calibratedNumeric": 14.12,
+    "curveStats": {
+     "anchorImbalance": 0.0229,
+     "chordRate": 0.7886,
+     "jackQ95": 1.8851
+    },
+    "curveGapResidual": 0.0275,
+    "outputNumeric": 14.0288,
+    "postCurveGapResidual": -0.1142,
+    "finalNumeric": 13.9146,
+    "blend": {
+     "lowGateSource": "14.0300",
+     "lowGate": "0.0000",
+     "highGate": "1.0000",
+     "lowBase": "13.3276",
+     "highBase": "14.3611"
+    }
+   }
+  },
+  "azusaHo": {
+   "star": 8.5612,
+   "lnRatio": 0.09,
+   "columnCount": 4,
+   "estDiff": "Delta low",
+   "numericDifficulty": 13.58,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 10.33,
+   "debug": {
+    "primaryNumeric": 10.33,
+    "blendNumeric": 14.1912,
+    "danielNumeric": 14.03,
+    "danielNumericForBlend": 14.03,
+    "sunnyNumeric": 12.54,
+    "notes": 700,
+    "calibratedNumeric": 13.46,
+    "curveStats": {
+     "anchorImbalance": 0.0229,
+     "chordRate": 0.7886,
+     "jackQ95": 1.8851
+    },
+    "curveGapResidual": 0.2722,
+    "outputNumeric": 13.8147,
+    "postCurveGapResidual": -0.2326,
+    "finalNumeric": 13.5822,
+    "blend": {
+     "lowGateSource": "14.0300",
+     "lowGate": "0.0000",
+     "highGate": "1.0000",
+     "lowBase": "11.7455",
+     "highBase": "14.1912"
+    }
+   }
+  },
+  "daniel": {
+   "star": 7.7264448678749105,
+   "lnRatio": 0.09,
+   "columnCount": 4,
+   "estDiff": "Delta Low",
+   "numericDifficulty": 14.03,
+   "numericDifficultyHint": null,
+   "debug": null
+  }
+ },
+ {
+  "file": "st_od_9.osu",
+  "azusaNoHo": {
+   "star": 8.6164,
+   "lnRatio": 0.08857142857142856,
+   "columnCount": 4,
+   "estDiff": "Delta mid/low",
+   "numericDifficulty": 13.73,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 9.9183,
+   "debug": {
+    "primaryNumeric": 9.9183,
+    "blendNumeric": 14.2098,
+    "danielNumeric": 13.77,
+    "danielNumericForBlend": 13.77,
+    "sunnyNumeric": 14.07,
+    "notes": 700,
+    "calibratedNumeric": 13.46,
+    "curveStats": {
+     "anchorImbalance": 0.021,
+     "chordRate": 0.76,
+     "jackQ95": 1.8851
+    },
+    "curveGapResidual": -0.0062,
+    "outputNumeric": 13.4337,
+    "postCurveGapResidual": 0.2936,
+    "finalNumeric": 13.7273,
+    "blend": {
+     "lowGateSource": "13.7700",
+     "lowGate": "0.0000",
+     "highGate": "1.0000",
+     "lowBase": "14.0784",
+     "highBase": "14.2098"
+    }
+   }
+  },
+  "azusaHo": {
+   "star": 8.5234,
+   "lnRatio": 0.08857142857142856,
+   "columnCount": 4,
+   "estDiff": "Gamma high",
+   "numericDifficulty": 13.48,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 9.9183,
+   "debug": {
+    "primaryNumeric": 9.9183,
+    "blendNumeric": 14.0234,
+    "danielNumeric": 13.77,
+    "danielNumericForBlend": 13.77,
+    "sunnyNumeric": 12.94,
+    "notes": 700,
+    "calibratedNumeric": 13.3824,
+    "curveStats": {
+     "anchorImbalance": 0.021,
+     "chordRate": 0.76,
+     "jackQ95": 1.8851
+    },
+    "curveGapResidual": 0.1741,
+    "outputNumeric": 13.5421,
+    "postCurveGapResidual": -0.0594,
+    "finalNumeric": 13.4827,
+    "blend": {
+     "lowGateSource": "13.7700",
+     "lowGate": "0.0000",
+     "highGate": "1.0000",
+     "lowBase": "12.3427",
+     "highBase": "14.0234"
+    }
+   }
+  },
+  "daniel": {
+   "star": 7.588271742572747,
+   "lnRatio": 0.08857142857142856,
+   "columnCount": 4,
+   "estDiff": "Gamma High",
+   "numericDifficulty": 13.77,
+   "numericDifficultyHint": null,
+   "debug": null
+  }
+ },
+ {
+  "file": "st_slow.osu",
+  "azusaNoHo": {
+   "star": 3.78,
+   "lnRatio": 0.18333333333333332,
+   "columnCount": 4,
+   "estDiff": "Reform 1 mid",
+   "numericDifficulty": 1,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 2.3753,
+   "debug": {
+    "primaryNumeric": 2.3753,
+    "blendNumeric": 1.8369,
+    "danielNumeric": -1.56,
+    "danielNumericForBlend": 0,
+    "sunnyNumeric": 6.05,
+    "notes": 600,
+    "calibratedNumeric": 1,
+    "curveStats": {
+     "anchorImbalance": 0.0267,
+     "chordRate": 0.7967,
+     "jackQ95": 0.3826
+    },
+    "curveGapResidual": -0.4172,
+    "outputNumeric": 1,
+    "postCurveGapResidual": 0,
+    "finalNumeric": 1,
+    "blend": {
+     "lowGateSource": "0.0000",
+     "lowGate": "1.0000",
+     "highGate": "0.0000",
+     "lowBase": "1.8369",
+     "highBase": "1.3166"
+    }
+   }
+  },
+  "azusaHo": {
+   "star": 3.78,
+   "lnRatio": 0.18333333333333332,
+   "columnCount": 4,
+   "estDiff": "Reform 1 mid",
+   "numericDifficulty": 1,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 2.3753,
+   "debug": {
+    "primaryNumeric": 2.3753,
+    "blendNumeric": 1.4768,
+    "danielNumeric": -1.56,
+    "danielNumericForBlend": 0,
+    "sunnyNumeric": 4.05,
+    "notes": 600,
+    "calibratedNumeric": 1,
+    "curveStats": {
+     "anchorImbalance": 0.0267,
+     "chordRate": 0.7967,
+     "jackQ95": 0.3826
+    },
+    "curveGapResidual": 0.3205,
+    "outputNumeric": 1,
+    "postCurveGapResidual": 0,
+    "finalNumeric": 1,
+    "blend": {
+     "lowGateSource": "0.0000",
+     "lowGate": "1.0000",
+     "highGate": "0.0000",
+     "lowBase": "1.4768",
+     "highBase": "0.9866"
+    }
+   }
+  },
+  "daniel": {
+   "star": 0.913517279691292,
+   "lnRatio": 0.18333333333333332,
+   "columnCount": 4,
+   "estDiff": "< Alpha Low",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "N/A",
+   "debug": null
+  }
+ }
+]

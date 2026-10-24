@@ -1,0 +1,1130 @@
+[
+ {
+  "dir": "charts",
+  "file": "01_stream4k.osu",
+  "report": {
+   "Category": "Rolls",
+   "ModeTag": "RC",
+   "LNPercent": 0,
+   "HBRowRatio": 0,
+   "SVAmount": 0,
+   "Duration": 74917,
+   "Clusters": [
+    {
+     "Pattern": "Stream",
+     "SpecificTypes": [
+      [
+       "Rolls",
+       0.25048923679060664
+      ]
+     ],
+     "Amount": 212917,
+     "BPM": 180,
+     "Mixed": false,
+     "RatingMultiplier": 0.3333333333333333
+    }
+   ]
+  },
+  "topFive": [
+   "Stream"
+  ],
+  "merged": [
+   {
+    "Pattern": "Stream",
+    "Amount": 212917,
+    "BPM": 180,
+    "SpecificTypes": [
+     [
+      "Rolls",
+      0.25048923679060664
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "dir": "charts",
+  "file": "02_jacks4k.osu",
+  "report": {
+   "Category": "Uncategorised",
+   "ModeTag": "RC",
+   "LNPercent": 0,
+   "HBRowRatio": 0,
+   "SVAmount": 0,
+   "Duration": 59100,
+   "Clusters": []
+  },
+  "topFive": [],
+  "merged": []
+ },
+ {
+  "dir": "charts",
+  "file": "03_chords4k.osu",
+  "report": {
+   "Category": "Split Trill",
+   "ModeTag": "RC",
+   "LNPercent": 0,
+   "HBRowRatio": 0,
+   "SVAmount": 0,
+   "Duration": 68824,
+   "Clusters": [
+    {
+     "Pattern": "Chordstream",
+     "SpecificTypes": [
+      [
+       "Split Trill",
+       1
+      ]
+     ],
+     "Amount": 272472,
+     "BPM": 85,
+     "Mixed": false,
+     "RatingMultiplier": 0.65
+    }
+   ]
+  },
+  "topFive": [
+   "Chordstream"
+  ],
+  "merged": [
+   {
+    "Pattern": "Chordstream",
+    "Amount": 272472,
+    "BPM": 85,
+    "SpecificTypes": [
+     [
+      "Split Trill",
+      1
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "dir": "charts",
+  "file": "04_ln4k.osu",
+  "error": "Error: Stacked note at 1938, column 4, coincides with 3\n    at addNote (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/parser/patternOsuParser.js:91:19)\n    at convertHitObjects (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/parser/patternOsuParser.js:117:13)\n    at parseOsuManiaFromText (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/parser/patternOsuParser.js:261:19)\n    at analyzePatternFromText (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/patterns/service.js:6:19)\n    at file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/_pattern_dump.mjs:65:45\n    at ModuleJob.run (node:internal/modules/esm/module_job:377:25)\n    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:671:26)\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)"
+ },
+ {
+  "dir": "charts",
+  "file": "05_mixed4k.osu",
+  "error": "Error: Stacked note at 3004, column 1, coincides with 3\n    at addNote (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/parser/patternOsuParser.js:91:19)\n    at convertHitObjects (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/parser/patternOsuParser.js:117:13)\n    at parseOsuManiaFromText (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/parser/patternOsuParser.js:261:19)\n    at analyzePatternFromText (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/patterns/service.js:6:19)\n    at file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/_pattern_dump.mjs:65:45\n    at ModuleJob.run (node:internal/modules/esm/module_job:377:25)\n    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:671:26)\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)"
+ },
+ {
+  "dir": "charts",
+  "file": "06_stream7k.osu",
+  "report": {
+   "Category": "Uncategorised",
+   "ModeTag": "RC",
+   "LNPercent": 0,
+   "HBRowRatio": 0,
+   "SVAmount": 0,
+   "Duration": 69000,
+   "Clusters": []
+  },
+  "topFive": [],
+  "merged": []
+ },
+ {
+  "dir": "charts",
+  "file": "07_sparse4k.osu",
+  "report": {
+   "Category": "Uncategorised",
+   "ModeTag": "RC",
+   "LNPercent": 0,
+   "HBRowRatio": 0,
+   "SVAmount": 0,
+   "Duration": 49750,
+   "Clusters": []
+  },
+  "topFive": [],
+  "merged": []
+ },
+ {
+  "dir": "charts",
+  "file": "08_random0_4k.osu",
+  "error": "Error: Stacked note at 2015, column 1, coincides with 3\n    at addNote (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/parser/patternOsuParser.js:91:19)\n    at convertHitObjects (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/parser/patternOsuParser.js:117:13)\n    at parseOsuManiaFromText (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/parser/patternOsuParser.js:261:19)\n    at analyzePatternFromText (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/patterns/service.js:6:19)\n    at file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/_pattern_dump.mjs:65:45\n    at ModuleJob.run (node:internal/modules/esm/module_job:377:25)\n    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:671:26)\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)"
+ },
+ {
+  "dir": "charts",
+  "file": "08_random1_4k.osu",
+  "error": "Error: Stacked note at 1938, column 1, coincides with 3\n    at addNote (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/parser/patternOsuParser.js:91:19)\n    at convertHitObjects (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/parser/patternOsuParser.js:117:13)\n    at parseOsuManiaFromText (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/parser/patternOsuParser.js:261:19)\n    at analyzePatternFromText (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/patterns/service.js:6:19)\n    at file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/_pattern_dump.mjs:65:45\n    at ModuleJob.run (node:internal/modules/esm/module_job:377:25)\n    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:671:26)\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)"
+ },
+ {
+  "dir": "charts",
+  "file": "08_random2_5k.osu",
+  "error": "Error: Stacked note at 1040, column 5, coincides with 3\n    at addNote (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/parser/patternOsuParser.js:91:19)\n    at convertHitObjects (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/parser/patternOsuParser.js:117:13)\n    at parseOsuManiaFromText (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/parser/patternOsuParser.js:261:19)\n    at analyzePatternFromText (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/patterns/service.js:6:19)\n    at file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/_pattern_dump.mjs:65:45\n    at ModuleJob.run (node:internal/modules/esm/module_job:377:25)\n    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:671:26)\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)"
+ },
+ {
+  "dir": "charts",
+  "file": "08_random3_6k.osu",
+  "error": "Error: Stacked note at 2963, column 3, coincides with 3\n    at addNote (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/parser/patternOsuParser.js:91:19)\n    at convertHitObjects (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/parser/patternOsuParser.js:117:13)\n    at parseOsuManiaFromText (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/parser/patternOsuParser.js:261:19)\n    at analyzePatternFromText (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/patterns/service.js:6:19)\n    at file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/_pattern_dump.mjs:65:45\n    at ModuleJob.run (node:internal/modules/esm/module_job:377:25)\n    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:671:26)\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)"
+ },
+ {
+  "dir": "charts",
+  "file": "08_random4_10k.osu",
+  "error": "Error: Stacked note at 4484, column 5, coincides with 3\n    at addNote (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/parser/patternOsuParser.js:91:19)\n    at convertHitObjects (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/parser/patternOsuParser.js:117:13)\n    at parseOsuManiaFromText (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/parser/patternOsuParser.js:261:19)\n    at analyzePatternFromText (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/patterns/service.js:6:19)\n    at file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/_pattern_dump.mjs:65:45\n    at ModuleJob.run (node:internal/modules/esm/module_job:377:25)\n    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:671:26)\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)"
+ },
+ {
+  "dir": "real",
+  "file": "badapple_REBIRTHED_LunaticReflection.osu",
+  "report": {
+   "Category": "Minitrills Tech",
+   "ModeTag": "RC",
+   "LNPercent": 0.07916796026078858,
+   "HBRowRatio": 0.0173235166738848,
+   "SVAmount": 0,
+   "Duration": 306086,
+   "Clusters": [
+    {
+     "Pattern": "Stream",
+     "SpecificTypes": [
+      [
+       "Minitrills",
+       0.1553398058252427
+      ],
+      [
+       "Rolls",
+       0.03398058252427184
+      ],
+      [
+       "Trills",
+       0.009708737864077669
+      ]
+     ],
+     "Amount": 126159,
+     "BPM": 121,
+     "Mixed": true,
+     "RatingMultiplier": 0.3333333333333333
+    },
+    {
+     "Pattern": "Chordstream",
+     "SpecificTypes": [
+      [
+       "Jumpstream",
+       0.573170731707317
+      ],
+      [
+       "Handstream",
+       0.12195121951219512
+      ],
+      [
+       "Jumptrill",
+       0.06097560975609756
+      ]
+     ],
+     "Amount": 50141,
+     "BPM": 108,
+     "Mixed": true,
+     "RatingMultiplier": 0.65
+    },
+    {
+     "Pattern": "Stream",
+     "SpecificTypes": [
+      [
+       "Minitrills",
+       0.18627450980392157
+      ],
+      [
+       "Trills",
+       0.00980392156862745
+      ]
+     ],
+     "Amount": 55653,
+     "BPM": 138,
+     "Mixed": false,
+     "RatingMultiplier": 0.3333333333333333
+    },
+    {
+     "Pattern": "Jacks",
+     "SpecificTypes": [
+      [
+       "Chordjacks",
+       0.34328358208955223
+      ],
+      [
+       "Gluts",
+       0.23880597014925373
+      ],
+      [
+       "Minijacks",
+       0.1044776119402985
+      ],
+      [
+       "Longjacks",
+       0.014925373134328358
+      ]
+     ],
+     "Amount": 29902,
+     "BPM": 69,
+     "Mixed": false,
+     "RatingMultiplier": 0.9
+    },
+    {
+     "Pattern": "Chordstream",
+     "SpecificTypes": [
+      [
+       "Jumptrill",
+       0.4
+      ],
+      [
+       "Jumpstream",
+       0.4
+      ]
+     ],
+     "Amount": 14349,
+     "BPM": 138,
+     "Mixed": false,
+     "RatingMultiplier": 0.65
+    },
+    {
+     "Pattern": "Stream",
+     "SpecificTypes": [],
+     "Amount": 5705,
+     "BPM": 276,
+     "Mixed": false,
+     "RatingMultiplier": 0.3333333333333333
+    },
+    {
+     "Pattern": "Jacks",
+     "SpecificTypes": [
+      [
+       "Minijacks",
+       0.7692307692307693
+      ],
+      [
+       "Gluts",
+       0.15384615384615385
+      ],
+      [
+       "Chordjacks",
+       0.07692307692307693
+      ]
+     ],
+     "Amount": 5946,
+     "BPM": 74,
+     "Mixed": true,
+     "RatingMultiplier": 0.9
+    },
+    {
+     "Pattern": "Jacks",
+     "SpecificTypes": [
+      [
+       "Minijacks",
+       0.5
+      ]
+     ],
+     "Amount": 4060,
+     "BPM": 103,
+     "Mixed": false,
+     "RatingMultiplier": 0.9
+    }
+   ]
+  },
+  "topFive": [
+   "Stream",
+   "Chordstream",
+   "Stream",
+   "Jacks",
+   "Chordstream"
+  ],
+  "merged": [
+   {
+    "Pattern": "Stream",
+    "Amount": 187517,
+    "BPM": 276,
+    "SpecificTypes": [
+     [
+      "Minitrills",
+      0.15979484450596182
+     ],
+     [
+      "Rolls",
+      0.022861694196684094
+     ],
+     [
+      "Trills",
+      0.00944160959941231
+     ]
+    ]
+   },
+   {
+    "Pattern": "Chordstream",
+    "Amount": 64490,
+    "BPM": 138,
+    "SpecificTypes": [
+     [
+      "Jumpstream",
+      0.5346403110332856
+     ],
+     [
+      "Jumptrill",
+      0.13640840516018746
+     ],
+     [
+      "Handstream",
+      0.09481712044597575
+     ]
+    ]
+   },
+   {
+    "Pattern": "Jacks",
+    "Amount": 39908,
+    "BPM": 103,
+    "SpecificTypes": [
+     [
+      "Chordjacks",
+      0.2686742078537237
+     ],
+     [
+      "Minijacks",
+      0.24375903844053723
+     ],
+     [
+      "Gluts",
+      0.20185289541375703
+     ],
+     [
+      "Longjacks",
+      0.011183184009789682
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "dir": "real",
+  "file": "finixe_summer.osu",
+  "report": {
+   "Category": "Jumpstream",
+   "ModeTag": "RC",
+   "LNPercent": 0.12829457364341085,
+   "HBRowRatio": 0.10047562425683709,
+   "SVAmount": 0,
+   "Duration": 152297,
+   "Clusters": [
+    {
+     "Pattern": "Chordstream",
+     "SpecificTypes": [
+      [
+       "Jumpstream",
+       0.37995337995337997
+      ],
+      [
+       "Jumptrill",
+       0.1958041958041958
+      ],
+      [
+       "Handstream",
+       0.16783216783216784
+      ],
+      [
+       "Split Trill",
+       0.006993006993006993
+      ]
+     ],
+     "Amount": 118042,
+     "BPM": 222,
+     "Mixed": false,
+     "RatingMultiplier": 0.65
+    },
+    {
+     "Pattern": "Stream",
+     "SpecificTypes": [
+      [
+       "Rolls",
+       0.01639344262295082
+      ]
+     ],
+     "Amount": 20608,
+     "BPM": 222,
+     "Mixed": false,
+     "RatingMultiplier": 0.3333333333333333
+    },
+    {
+     "Pattern": "Jacks",
+     "SpecificTypes": [
+      [
+       "Chordjacks",
+       0.5238095238095238
+      ],
+      [
+       "Minijacks",
+       0.38095238095238093
+      ],
+      [
+       "Longjacks",
+       0.047619047619047616
+      ]
+     ],
+     "Amount": 5307,
+     "BPM": 111,
+     "Mixed": false,
+     "RatingMultiplier": 0.9
+    },
+    {
+     "Pattern": "Jacks",
+     "SpecificTypes": [
+      [
+       "Minijacks",
+       0.875
+      ],
+      [
+       "Chordjacks",
+       0.125
+      ]
+     ],
+     "Amount": 2565,
+     "BPM": 120,
+     "Mixed": true,
+     "RatingMultiplier": 0.9
+    },
+    {
+     "Pattern": "Stream",
+     "SpecificTypes": [
+      [
+       "Rolls",
+       0.25
+      ]
+     ],
+     "Amount": 676,
+     "BPM": 444,
+     "Mixed": false,
+     "RatingMultiplier": 0.3333333333333333
+    }
+   ]
+  },
+  "topFive": [
+   "Chordstream",
+   "Stream",
+   "Jacks",
+   "Jacks",
+   "Stream"
+  ],
+  "merged": [
+   {
+    "Pattern": "Chordstream",
+    "Amount": 118042,
+    "BPM": 222,
+    "SpecificTypes": [
+     [
+      "Jumpstream",
+      0.37995337995337997
+     ],
+     [
+      "Jumptrill",
+      0.1958041958041958
+     ],
+     [
+      "Handstream",
+      0.16783216783216784
+     ],
+     [
+      "Split Trill",
+      0.006993006993006994
+     ]
+    ]
+   },
+   {
+    "Pattern": "Stream",
+    "Amount": 21284,
+    "BPM": 444,
+    "SpecificTypes": [
+     [
+      "Rolls",
+      0.02381300815512923
+     ]
+    ]
+   },
+   {
+    "Pattern": "Jacks",
+    "Amount": 7872,
+    "BPM": 120,
+    "SpecificTypes": [
+     [
+      "Minijacks",
+      0.5419320738966318
+     ],
+     [
+      "Chordjacks",
+      0.39386206083042974
+     ],
+     [
+      "Longjacks",
+      0.03210293263646922
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "dir": "real",
+  "file": "reend_of_a_dream_Another.osu",
+  "report": {
+   "Category": "Jumpstream Tech",
+   "ModeTag": "RC",
+   "LNPercent": 0.030427150380339378,
+   "HBRowRatio": 0.029649595687331536,
+   "SVAmount": 0,
+   "Duration": 139386,
+   "Clusters": [
+    {
+     "Pattern": "Chordstream",
+     "SpecificTypes": [
+      [
+       "Jumpstream",
+       0.40350877192982454
+      ],
+      [
+       "Handstream",
+       0.22807017543859648
+      ],
+      [
+       "Split Trill",
+       0.03508771929824561
+      ],
+      [
+       "Jumptrill",
+       0.017543859649122806
+      ]
+     ],
+     "Amount": 25729,
+     "BPM": 137,
+     "Mixed": true,
+     "RatingMultiplier": 0.65
+    },
+    {
+     "Pattern": "Stream",
+     "SpecificTypes": [
+      [
+       "Minitrills",
+       0.17777777777777778
+      ],
+      [
+       "Trills",
+       0.08888888888888889
+      ],
+      [
+       "Rolls",
+       0.022222222222222223
+      ]
+     ],
+     "Amount": 70140,
+     "BPM": 93,
+     "Mixed": true,
+     "RatingMultiplier": 0.3333333333333333
+    },
+    {
+     "Pattern": "Chordstream",
+     "SpecificTypes": [
+      [
+       "Jumpstream",
+       0.7380952380952381
+      ],
+      [
+       "Split Trill",
+       0.023809523809523808
+      ]
+     ],
+     "Amount": 12028,
+     "BPM": 212,
+     "Mixed": false,
+     "RatingMultiplier": 0.65
+    },
+    {
+     "Pattern": "Jacks",
+     "SpecificTypes": [
+      [
+       "Chordjacks",
+       0.5
+      ],
+      [
+       "Minijacks",
+       0.2692307692307692
+      ],
+      [
+       "Longjacks",
+       0.15384615384615385
+      ],
+      [
+       "Gluts",
+       0.07692307692307693
+      ]
+     ],
+     "Amount": 15261,
+     "BPM": 61,
+     "Mixed": true,
+     "RatingMultiplier": 0.9
+    },
+    {
+     "Pattern": "Stream",
+     "SpecificTypes": [
+      [
+       "Minitrills",
+       0.25
+      ],
+      [
+       "Trills",
+       0.2
+      ],
+      [
+       "Rolls",
+       0.05
+      ]
+     ],
+     "Amount": 14578,
+     "BPM": 106,
+     "Mixed": false,
+     "RatingMultiplier": 0.3333333333333333
+    },
+    {
+     "Pattern": "Jacks",
+     "SpecificTypes": [
+      [
+       "Chordjacks",
+       0.8235294117647058
+      ],
+      [
+       "Longjacks",
+       0.11764705882352941
+      ]
+     ],
+     "Amount": 4852,
+     "BPM": 79,
+     "Mixed": false,
+     "RatingMultiplier": 0.9
+    },
+    {
+     "Pattern": "Jacks",
+     "SpecificTypes": [
+      [
+       "Minijacks",
+       0.6363636363636364
+      ],
+      [
+       "Chordjacks",
+       0.18181818181818182
+      ],
+      [
+       "Gluts",
+       0.09090909090909091
+      ]
+     ],
+     "Amount": 3404,
+     "BPM": 106,
+     "Mixed": false,
+     "RatingMultiplier": 0.9
+    },
+    {
+     "Pattern": "Stream",
+     "SpecificTypes": [
+      [
+       "Minitrills",
+       0.1
+      ]
+     ],
+     "Amount": 3609,
+     "BPM": 212,
+     "Mixed": false,
+     "RatingMultiplier": 0.3333333333333333
+    }
+   ]
+  },
+  "topFive": [
+   "Chordstream",
+   "Stream",
+   "Chordstream",
+   "Jacks",
+   "Stream"
+  ],
+  "merged": [
+   {
+    "Pattern": "Chordstream",
+    "Amount": 37757,
+    "BPM": 212,
+    "SpecificTypes": [
+     [
+      "Jumpstream",
+      0.510095789305082
+     ],
+     [
+      "Handstream",
+      0.15541535460602401
+     ],
+     [
+      "Split Trill",
+      0.031494898487843676
+     ],
+     [
+      "Jumptrill",
+      0.011955027277386463
+     ]
+    ]
+   },
+   {
+    "Pattern": "Stream",
+    "Amount": 88327,
+    "BPM": 212,
+    "SpecificTypes": [
+     [
+      "Minitrills",
+      0.18651978821123025
+     ],
+     [
+      "Trills",
+      0.10359535211958593
+     ],
+     [
+      "Rolls",
+      0.02589883802989648
+     ]
+    ]
+   },
+   {
+    "Pattern": "Jacks",
+    "Amount": 23517,
+    "BPM": 106,
+    "SpecificTypes": [
+     [
+      "Chordjacks",
+      0.5206945527402068
+     ],
+     [
+      "Minijacks",
+      0.2668245349071985
+     ],
+     [
+      "Longjacks",
+      0.12410892899850826
+     ],
+     [
+      "Gluts",
+      0.06307682197464058
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "dir": "real",
+  "file": "say_it_back.osu",
+  "report": {
+   "Category": "Jacky WC Tech",
+   "ModeTag": "HB",
+   "LNPercent": 0.40760295670538543,
+   "HBRowRatio": 0.13978494623655913,
+   "SVAmount": 34027,
+   "Duration": 161000,
+   "Clusters": [
+    {
+     "Pattern": "Wildcard",
+     "SpecificTypes": [
+      [
+       "Jacky WC",
+       0.6746987951807228
+      ],
+      [
+       "Speedy WC",
+       0.3253012048192771
+      ]
+     ],
+     "Amount": 73306,
+     "BPM": 173,
+     "Mixed": true,
+     "RatingMultiplier": 0.65
+    },
+    {
+     "Pattern": "Coordination",
+     "SpecificTypes": [
+      [
+       "Shield",
+       0.03925619834710744
+      ]
+     ],
+     "Amount": 39917,
+     "BPM": 239,
+     "Mixed": false,
+     "RatingMultiplier": 0.8
+    },
+    {
+     "Pattern": "Coordination",
+     "SpecificTypes": [
+      [
+       "Shield",
+       0.09124087591240876
+      ],
+      [
+       "Release",
+       0.0036496350364963502
+      ]
+     ],
+     "Amount": 63750,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.6400000000000001
+    },
+    {
+     "Pattern": "Density",
+     "SpecificTypes": [],
+     "Amount": 21615,
+     "BPM": 239,
+     "Mixed": false,
+     "RatingMultiplier": 0.9
+    },
+    {
+     "Pattern": "Density",
+     "SpecificTypes": [
+      [
+       "HS Density",
+       0.038910505836575876
+      ]
+     ],
+     "Amount": 28150,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.9
+    },
+    {
+     "Pattern": "Wildcard",
+     "SpecificTypes": [
+      [
+       "Jacky WC",
+       0.09202453987730061
+      ]
+     ],
+     "Amount": 16018,
+     "BPM": 239,
+     "Mixed": false,
+     "RatingMultiplier": 0.65
+    },
+    {
+     "Pattern": "Coordination",
+     "SpecificTypes": [],
+     "Amount": 8465,
+     "BPM": 362,
+     "Mixed": false,
+     "RatingMultiplier": 0.75
+    },
+    {
+     "Pattern": "Chordstream",
+     "SpecificTypes": [
+      [
+       "Jumpstream",
+       0.5517241379310345
+      ],
+      [
+       "Handstream",
+       0.15517241379310345
+      ],
+      [
+       "Jumptrill",
+       0.017241379310344827
+      ]
+     ],
+     "Amount": 24307,
+     "BPM": 144,
+     "Mixed": true,
+     "RatingMultiplier": 0.65
+    },
+    {
+     "Pattern": "Stream",
+     "SpecificTypes": [
+      [
+       "Minitrills",
+       0.1
+      ]
+     ],
+     "Amount": 7893,
+     "BPM": 179,
+     "Mixed": true,
+     "RatingMultiplier": 0.3333333333333333
+    },
+    {
+     "Pattern": "Jacks",
+     "SpecificTypes": [
+      [
+       "Minijacks",
+       0.45454545454545453
+      ]
+     ],
+     "Amount": 3000,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.9
+    },
+    {
+     "Pattern": "Wildcard",
+     "SpecificTypes": [
+      [
+       "Speedy WC",
+       1
+      ]
+     ],
+     "Amount": 1984,
+     "BPM": 362,
+     "Mixed": false,
+     "RatingMultiplier": 0.45
+    },
+    {
+     "Pattern": "Jacks",
+     "SpecificTypes": [
+      [
+       "Minijacks",
+       1
+      ]
+     ],
+     "Amount": 1437,
+     "BPM": 160,
+     "Mixed": true,
+     "RatingMultiplier": 0.9
+    },
+    {
+     "Pattern": "Chordstream",
+     "SpecificTypes": [
+      [
+       "Jumpstream",
+       0.75
+      ]
+     ],
+     "Amount": 1000,
+     "BPM": 239,
+     "Mixed": false,
+     "RatingMultiplier": 0.65
+    },
+    {
+     "Pattern": "Stream",
+     "SpecificTypes": [
+      [
+       "Minitrills",
+       1
+      ]
+     ],
+     "Amount": 313,
+     "BPM": 239,
+     "Mixed": false,
+     "RatingMultiplier": 0.3333333333333333
+    },
+    {
+     "Pattern": "Density",
+     "SpecificTypes": [
+      [
+       "Inverse",
+       0.6666666666666666
+      ],
+      [
+       "JS Density",
+       0.2
+      ],
+      [
+       "HS Density",
+       0.13333333333333333
+      ]
+     ],
+     "Amount": 23907,
+     "BPM": 377,
+     "Mixed": true,
+     "RatingMultiplier": 0
+    }
+   ]
+  },
+  "topFive": [
+   "Wildcard",
+   "Coordination",
+   "Coordination",
+   "Density",
+   "Density"
+  ],
+  "merged": [
+   {
+    "Pattern": "Wildcard",
+    "Amount": 91308,
+    "BPM": 362,
+    "SpecificTypes": [
+     [
+      "Jacky WC",
+      0.5578209900476702
+     ],
+     [
+      "Speedy WC",
+      0.28289449030185665
+     ]
+    ]
+   },
+   {
+    "Pattern": "Coordination",
+    "Amount": 112132,
+    "BPM": 362,
+    "SpecificTypes": [
+     [
+      "Shield",
+      0.06584735409015754
+     ],
+     [
+      "Release",
+      0.0020749137942482282
+     ]
+    ]
+   },
+   {
+    "Pattern": "Density",
+    "Amount": 73672,
+    "BPM": 377,
+    "SpecificTypes": [
+     [
+      "Inverse",
+      0.21633727874904984
+     ],
+     [
+      "JS Density",
+      0.06490118362471496
+     ],
+     [
+      "HS Density",
+      0.05813512242506801
+     ]
+    ]
+   },
+   {
+    "Pattern": "Chordstream",
+    "Amount": 25307,
+    "BPM": 239,
+    "SpecificTypes": [
+     [
+      "Jumpstream",
+      0.5595589607890962
+     ],
+     [
+      "Handstream",
+      0.14904081329549002
+     ],
+     [
+      "Jumptrill",
+      0.016560090366165556
+     ]
+    ]
+   },
+   {
+    "Pattern": "Stream",
+    "Amount": 8206,
+    "BPM": 239,
+    "SpecificTypes": [
+     [
+      "Minitrills",
+      0.1343285400926152
+     ]
+    ]
+   },
+   {
+    "Pattern": "Jacks",
+    "Amount": 4437,
+    "BPM": 160,
+    "SpecificTypes": [
+     [
+      "Minijacks",
+      0.6312004425594689
+     ]
+    ]
+   }
+  ]
+ }
+]

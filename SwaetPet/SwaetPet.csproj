@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <OutputType>Library</OutputType>
+    <!-- ★ 关键：lazer 只加载文件名以 osu.Game.Rulesets. 开头的 DLL，名字不对就完全不会被读取 -->
+    <AssemblyName>osu.Game.Rulesets.SwaetPet</AssemblyName>
+    <!-- 注意：RootNamespace 保持 SwaetPet，这样嵌入资源名仍是 SwaetPet.Assets.*.png -->
+    <RootNamespace>SwaetPet</RootNamespace>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <!-- 插件只是被 lazer 反射加载，不需要把依赖复制到输出目录 -->
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <Version>0.1.0</Version>
+    <AssemblyVersion>0.1.0.0</AssemblyVersion>
+    <FileVersion>0.1.0.0</FileVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 与你的 osu!lazer 本体版本保持一致的官方包 -->
+    <PackageReference Include="ppy.osu.Game" Version="2026.916.0" />
+  </ItemGroup>
+
+  <!--
+    ★ 发布出去给别人用的 DLL 里**不能带本机路径**。两处来源：
+      1) Sentry 的构建目标会写一条 [AssemblyMetadata("Sentry.ProjectDirectory", $(ProjectDir))]
+         —— 我们根本没用 Sentry，用**同名空目标**把它覆盖掉即可（MSBuild 取最后一次定义）。
+      2) PDB 的调试目录里会记着 obj 下那个 .pdb 的绝对路径 —— Release 关掉调试信息就没这条
+         （Debug 配置保持原样，自己排查时仍然有行号）。
+  -->
+  <Target Name="WriteSentryAttributes" />
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 立绘直接嵌进 DLL，安装时只需要拷一个文件 -->
+    <EmbeddedResource Include="Assets\**\*.png" />
+  </ItemGroup>
+
+</Project>

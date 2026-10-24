@@ -1,0 +1,20 @@
+osu file format v14
+
+[General]
+AudioFilename: audio.mp3
+Mode: 3
+
+[Metadata]
+Title:pattern_extra
+Artist:swaet
+Creator:swaet
+Version:test
+
+[Difficulty]
+CircleSize:4
+OverallDifficulty:8
+
+[TimingPoints]
+0,500,4,2,1,100,1,0
+
+[HitObjects]

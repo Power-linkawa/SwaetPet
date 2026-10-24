@@ -1,0 +1,35 @@
+# Build output
+bin/
+obj/
+publish/
+
+# Release artifacts
+发布/
+发布.zip
+
+# Unrelated legacy tool kept outside this repository
+Hikariii/
+
+# Test runtime / compiled helper applications
+测试/headless/
+测试/_verify_*/
+测试/bin/
+测试/obj/
+测试/_chat_run.txt
+测试/_logic_run.txt
+测试/_screen_selfask.png
+
+# Logs
+*.log
+*.runtime.log
+
+# Local settings / secrets / memory (never commit)
+config.json
+memory.json
+*.pfx
+*.pem
+.env
+
+# OS
+Thumbs.db
+.DS_Store

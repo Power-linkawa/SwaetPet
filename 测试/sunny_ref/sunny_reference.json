@@ -1,0 +1,74 @@
+[
+ {
+  "file": "01_stream4k.osu",
+  "star": 3.4543062006617182,
+  "lnRatio": 0,
+  "columns": 4
+ },
+ {
+  "file": "02_jacks4k.osu",
+  "star": 4.674244973117401,
+  "lnRatio": 0,
+  "columns": 4
+ },
+ {
+  "file": "03_chords4k.osu",
+  "star": 2.9450523823545893,
+  "lnRatio": 0,
+  "columns": 4
+ },
+ {
+  "file": "04_ln4k.osu",
+  "star": 3.5241805945304874,
+  "lnRatio": 0.22274881516587677,
+  "columns": 4
+ },
+ {
+  "file": "05_mixed4k.osu",
+  "star": 6.509152390093753,
+  "lnRatio": 0.18260188087774296,
+  "columns": 4
+ },
+ {
+  "file": "06_stream7k.osu",
+  "star": 4.108201951486927,
+  "lnRatio": 0,
+  "columns": 7
+ },
+ {
+  "file": "07_sparse4k.osu",
+  "star": 0.5987030863552034,
+  "lnRatio": 0,
+  "columns": 4
+ },
+ {
+  "file": "08_random0_4k.osu",
+  "star": 4.976501869107451,
+  "lnRatio": 0.1504237288135593,
+  "columns": 4
+ },
+ {
+  "file": "08_random1_4k.osu",
+  "star": 4.6299644564266815,
+  "lnRatio": 0.14761904761904762,
+  "columns": 4
+ },
+ {
+  "file": "08_random2_5k.osu",
+  "star": 4.778912455996687,
+  "lnRatio": 0.14634146341463414,
+  "columns": 5
+ },
+ {
+  "file": "08_random3_6k.osu",
+  "star": 4.575822738005023,
+  "lnRatio": 0.14870689655172414,
+  "columns": 6
+ },
+ {
+  "file": "08_random4_10k.osu",
+  "star": 3.8072839131516525,
+  "lnRatio": 0.14541387024608501,
+  "columns": 10
+ }
+]

@@ -1,0 +1,3347 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Reflection;
+using System.Threading.Tasks;
+using osu.Framework.Platform;
+using SwaetPet;
+using SwaetTest;
+
+class TestMain
+{
+    static int pass, fail;
+
+    static void Check(string name, bool ok, string detail = "")
+    {
+        Console.WriteLine($"{(ok ? "  [OK]  " : "  [FAIL]")} {name}{(detail.Length > 0 ? "  -> " + detail : "")}");
+        if (ok) pass++; else fail++;
+    }
+
+    /// <summary>
+    /// 测试用的**假 mod**（形状和真 mod 一样：`Acronym` 属性 + `SpeedChange` 绑定值）——
+    /// <see cref="SwaetMods.Read"/> 就是靠反射读这两样，所以这样就能验 mod 口径。
+    /// </summary>
+    class FakeMod : osu.Game.Rulesets.Mods.Mod
+    {
+        private readonly string acronym;
+
+        public FakeMod(string acronym, double? speedChange = null)
+        {
+            this.acronym = acronym;
+
+            if (speedChange != null)
+                SpeedChange = new osu.Framework.Bindables.BindableDouble(speedChange.Value);
+        }
+
+        public override string Acronym => acronym;
+
+        public override string Name => acronym;
+
+        public override osu.Framework.Localisation.LocalisableString Description => "test";
+
+        public osu.Framework.Bindables.BindableDouble? SpeedChange { get; }
+    }
+
+    /// <summary>DT 的 rework 难度必须比 NM 高（说明 rate 真的进了算法）。</summary>
+    static bool DtHigherThanNm()
+    {
+        var notes = new List<SunnyDiff.Note>();
+
+        for (int i = 0; i < 800; i++)
+            notes.Add(new SunnyDiff.Note(i % 4, i * 60, -1));
+
+        var nm = SunnyDiff.Calculate(notes, 4, 8, 1.0);
+        var dt = SunnyDiff.Calculate(notes, 4, 8, 1.5);
+
+        return nm != null && dt != null && dt.Value.Star > nm.Value.Star + 1e-6;
+    }
+
+    /// <summary>从可执行文件所在目录往上找 <c>sunny_ref</c>（照抄 SunnyCheck 的写法）。</summary>
+    static string findRefDir()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+
+        while (dir != null)
+        {
+            string candidate = Path.Combine(dir.FullName, "sunny_ref");
+
+            if (Directory.Exists(candidate))
+                return candidate;
+
+            dir = dir.Parent;
+        }
+
+        return Path.Combine(AppContext.BaseDirectory, "sunny_ref");
+    }
+
+    /// <summary>
+    /// **加 mod 的口径**对照：拿原版 JS（`_sunny_rate.mjs` → `_sunny_rate_ref.json`）当基准，
+    /// 逐个谱面 × 6 种 mod 组合（NM / DT / HT / HR / EZ / HRDT）比 star。
+    ///
+    /// 这是用户 2026-10-03 第 3 条（"加了 mod 要按加完 mod 的数据算"）最硬的证据：
+    /// 我们只把 `speedRate` 和**换算后的 OD** 喂给算法，和计数器喂的是同一组输入。
+    /// </summary>
+    static (double MaxError, int Count, string Detail) CompareSunnyRates()
+    {
+        string refFile = Path.Combine(findRefDir(), "_sunny_rate_ref.json");
+        string chartDir = Path.Combine(findRefDir(), "charts");
+
+        if (!File.Exists(refFile) || !Directory.Exists(chartDir))
+            return (0, 0, "");
+
+        double max = 0;
+        int count = 0;
+        string worst = "";
+
+        var cases = new (string Name, double Rate, string OdFlag)[]
+        {
+            ("nm", 1.0, null), ("dt", 1.5, null), ("ht", 0.75, null),
+            ("hr", 1.0, "HR"), ("ez", 1.0, "EZ"), ("hrdt", 1.5, "HR"),
+        };
+
+        using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(refFile));
+
+        foreach (var chart in doc.RootElement.EnumerateObject())
+        {
+            string path = Path.Combine(chartDir, chart.Name);
+
+            if (!File.Exists(path))
+                continue;
+
+            var parser = new OsuTextParser(File.ReadAllText(path));
+            parser.Process();
+            var parsed = parser.GetParsedData();
+
+            if (parsed.ColumnCount <= 0)
+                continue;
+
+            var notes = new List<SunnyDiff.Note>(parsed.Columns.Count);
+
+            for (int i = 0; i < parsed.Columns.Count; i++)
+            {
+                bool isLn = (parsed.NoteTypes[i] & 128) != 0;
+                notes.Add(new SunnyDiff.Note(parsed.Columns[i], parsed.NoteStarts[i], isLn ? parsed.NoteEnds[i] : -1));
+            }
+
+            foreach (var c in cases)
+            {
+                if (!chart.Value.TryGetProperty(c.Name, out var expect) || !expect.TryGetProperty("star", out var starEl))
+                    continue;
+
+                double expected = starEl.GetDouble();
+                double od = SwaetMods.OdWithFlag(parsed.Od, c.OdFlag);
+                var got = SunnyDiff.Calculate(notes, parsed.ColumnCount, od, c.Rate);
+
+                if (got == null)
+                    continue;
+
+                double err = Math.Abs(got.Value.Star - expected);
+                count++;
+
+                if (err > max)
+                {
+                    max = err;
+                    worst = $"{chart.Name}/{c.Name}: 我们 {got.Value.Star:F9} vs JS {expected:F9}";
+                }
+            }
+        }
+
+        return (max, count, worst);
+    }
+
+    /// <summary>
+    /// **加 mod 的另外三条路**对照（用户 2026-10-03：「rework 也要算上 DT 或其他 mod 情况下
+    /// LN 的数据；如果有其他数据没有按照加 mod 数据算，也要修理」）。
+    ///
+    /// 基准是原版 JS（`_mods_ref.mjs` → `_mods_ref.json`）：
+    ///   • LN 窗口 `calculateLN(text, speedRate, odFlag, null, …)` → star / typePercentages
+    ///   • Azusa `runAzusaEstimatorFromText(text, {speedRate, odFlag, forceSunnyReferenceHo:false})`
+    ///   • Daniel `runDanielEstimatorFromText(text, {speedRate, odFlag})`
+    /// 每个谱面 × 5 种 mod 组合（NM / DT / HT / HR / HRDT）。
+    /// </summary>
+    static (double MaxError, int Count, string Detail) CompareModdedModels()
+    {
+        string refFile = Path.Combine(findRefDir(), "_mods_ref.json");
+
+        if (!File.Exists(refFile))
+            return (0, 0, "");
+
+        double max = 0;
+        int count = 0;
+        string worst = "";
+
+        using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(refFile));
+
+        foreach (var chart in doc.RootElement.EnumerateArray())
+        {
+            string dir = chart.GetProperty("dir").GetString() ?? "charts";
+            string name = chart.GetProperty("name").GetString() ?? "";
+            string path = Path.Combine(findRefDir(), dir, name);
+
+            if (!File.Exists(path))
+                continue;
+
+            string text = File.ReadAllText(path);
+
+            foreach (var c in chart.GetProperty("cases").EnumerateObject())
+            {
+                double rate = c.Name switch { "dt" => 1.5, "ht" => 0.75, "hrdt" => 1.5, _ => 1.0 };
+                string? odFlag = c.Name is "hr" or "hrdt" ? "HR" : null;
+
+                void Track(double ours, double? expected, string what)
+                {
+                    if (expected == null || double.IsNaN(expected.Value))
+                        return;
+
+                    double err = Math.Abs(ours - expected.Value);
+                    count++;
+
+                    if (err > max)
+                    {
+                        max = err;
+                        worst = $"{name}/{c.Name}/{what}: 我们 {ours:F9} vs JS {expected.Value:F9}";
+                    }
+                }
+
+                // ---- LN 窗口 ----
+                var lnRef = c.Value.GetProperty("ln");
+
+                if (lnRef.TryGetProperty("error", out _))
+                {
+                    // JS 报错 → 我们这边也必须是 null
+                    count++;
+                    if (SunnyLnDiff.Calculate(text, true, rate, odFlag) != null)
+                    {
+                        max = Math.Max(max, 1);
+                        worst = $"{name}/{c.Name}/LN: JS 报错，我们却算出了结果";
+                    }
+                }
+                else
+                {
+                    bool refNoLn = lnRef.TryGetProperty("noLn", out var noLnEl) && noLnEl.GetBoolean();
+                    var ln = SunnyLnDiff.Calculate(text, true, rate, odFlag);
+
+                    if (ln == null)
+                    {
+                        count++;
+                        max = Math.Max(max, 1);
+                        worst = $"{name}/{c.Name}/LN: JS 有结果，我们是 null";
+                    }
+                    else if (refNoLn)
+                    {
+                        count++;
+                        if (!ln.Value.NoLn)
+                        {
+                            max = Math.Max(max, 1);
+                            worst = $"{name}/{c.Name}/LN: JS 是 NoLN，我们不是";
+                        }
+                    }
+                    else
+                    {
+                        if (lnRef.TryGetProperty("star", out var starEl) && starEl.ValueKind == System.Text.Json.JsonValueKind.Number)
+                            Track(ln.Value.LnStar, starEl.GetDouble(), "LN star");
+
+                        if (lnRef.TryGetProperty("lnPartsRatio", out var partsEl) && partsEl.ValueKind == System.Text.Json.JsonValueKind.Number)
+                            Track(ln.Value.LnPartsRatio, partsEl.GetDouble(), "LN parts");
+
+                        // 键型占比（typePercentageData：All/RC/Mix/HB/LN 的**计数**）
+                        if (lnRef.TryGetProperty("types", out var typesEl) && typesEl.ValueKind == System.Text.Json.JsonValueKind.Array
+                            && ln.Value.TypePercentages.Count == typesEl.GetArrayLength())
+                        {
+                            int idx = 0;
+
+                            foreach (var pair in typesEl.EnumerateArray())
+                            {
+                                if (pair.ValueKind == System.Text.Json.JsonValueKind.Array && pair.GetArrayLength() >= 2
+                                    && pair[1].ValueKind == System.Text.Json.JsonValueKind.Number)
+                                {
+                                    double expected = pair[1].GetDouble();
+                                    double ours = ln.Value.TypePercentages[idx].Value;
+                                    Track(ours, expected, $"LN types[{idx}]");
+                                }
+
+                                idx++;
+                            }
+                        }
+                    }
+                }
+
+                // ---- Azusa / Daniel ----
+                void CompareModel(string key, double? ours)
+                {
+                    var modelRef = c.Value.GetProperty(key);
+
+                    if (modelRef.TryGetProperty("error", out _))
+                        return;
+
+                    double? expected = modelRef.TryGetProperty("numeric", out var numEl)
+                                       && numEl.ValueKind == System.Text.Json.JsonValueKind.Number
+                        ? numEl.GetDouble() : null;
+
+                    count++;
+
+                    if (expected == null && ours != null)
+                    {
+                        max = Math.Max(max, 1);
+                        worst = $"{name}/{c.Name}/{key}: JS 没有数值，我们给了 {ours.Value:F6}";
+                    }
+                    else if (expected != null && ours == null)
+                    {
+                        max = Math.Max(max, 1);
+                        worst = $"{name}/{c.Name}/{key}: JS {expected.Value:F6}，我们是 null";
+                    }
+                    else if (expected != null)
+                    {
+                        Track(ours!.Value, expected, key);
+                    }
+                }
+
+                CompareModel("azusa", AzusaDiff.Calculate(text, rate, odFlag)?.Numeric);
+                CompareModel("daniel", AzusaDiff.CalculateDaniel(text, rate, odFlag)?.Numeric);
+            }
+        }
+
+        return (max, count, worst);
+    }
+
+    static async Task Main(string[] args)
+    {
+        Console.OutputEncoding = System.Text.Encoding.UTF8;
+
+        if (args.Length > 0 && args[0] == "sunny")
+        {
+            Environment.Exit(SunnyCheck.Run(args));
+        }
+
+        if (args.Length > 0 && args[0] == "ln")
+        {
+            Environment.Exit(SwaetTest.LnCheck.Run(args));
+        }
+
+        if (args.Length > 0 && args[0] == "azusa")
+        {
+            Environment.Exit(SwaetTest.AzusaCheck.Run(args));
+        }
+
+        if (args.Length > 0 && args[0] == "map")
+        {
+            SwaetTest.MapCheck.DumpAll();
+            return;
+        }
+
+        if (args.Length > 0 && args[0] == "pattern")
+        {
+            Environment.Exit(SwaetTest.PatternCheck.Run(args));
+        }
+
+        if (args.Length > 0 && args[0] == "api")
+        {
+            SwaetTest.ApiDump.Run(args);
+            return;
+        }
+
+        if (args.Length > 0 && args[0] == "frame")
+        {
+            SwaetTest.FrameTest.Run();
+            return;
+        }
+
+        // 直播弹幕：SwaetTest.exe live [房间号] [秒数]
+        if (args.Length > 0 && args[0] == "live")
+        {
+            Environment.Exit(SwaetTest.LiveCheck.Run(args));
+        }
+
+        // 思考强度：SwaetTest.exe think [模型]
+        if (args.Length > 0 && args[0] == "think")
+        {
+            Environment.Exit(await SwaetTest.ThinkCheck.Run(args));
+        }
+
+        // 导出她这一轮真的会收到的提示词：SwaetTest.exe prompt [输出.md]
+        if (args.Length > 0 && args[0] == "prompt")
+        {
+            Environment.Exit(SwaetTest.PromptDump.Run(args));
+        }
+
+        // 用脚本和她真聊一轮：SwaetTest.exe sim [剧本.txt] [模型]
+        if (args.Length > 0 && args[0] == "sim")
+        {
+            Environment.Exit(await SwaetTest.SimChat.Run(args));
+        }
+
+        if (args.Length > 1 && args[0] == "res")
+        {
+            ResCheck.Run(args[1]);
+            return;
+        }
+
+        if (args.Length > 0 && args[0] == "quality")
+        {
+            Environment.Exit(await SwaetTest.QualityTest.Run(args));
+        }
+
+        if (args.Length > 0 && args[0] == "chat")
+        {
+            Environment.Exit(await SwaetTest.ChatTest.Run(args));
+        }
+
+        if (args.Length > 0 && args[0] == "model")
+        {
+            Environment.Exit(await SwaetTest.ModelTest.Run(args));
+        }
+
+        if (args.Length > 1 && args[0] == "audio")
+        {
+            Environment.Exit(SwaetTest.AudioTest.Run(args[1]));
+            return;
+        }
+
+        Console.WriteLine("================ swaet 插件逻辑测试 ================");
+        Console.WriteLine();
+
+        // ---------- 1. 配置存取（真实 Storage 实现）----------
+        Console.WriteLine("[1] 配置 JSON 存取");
+        string dir = Path.Combine(Path.GetTempPath(), "swaet_cfg_test_" + Guid.NewGuid().ToString("N")[..6]);
+        var storage = new NativeStorage(dir);
+
+        var cfg = SwaetConfig.Load(storage);
+        Check("首次加载生成默认配置", cfg != null && cfg.Enabled);
+        Check("配置文件已落盘", File.Exists(Path.Combine(dir, "swaet", "config.json")));
+
+        cfg.ApiKey = "测试KEY";
+        cfg.PetScale = 0.66;
+        cfg.Favor = 321;
+        cfg.Save(storage);
+
+        var cfg2 = SwaetConfig.Load(storage);
+        Check("重新读取保持数值", cfg2.ApiKey == "测试KEY" && Math.Abs(cfg2.PetScale - 0.66) < 1e-6 && cfg2.Favor == 321,
+              $"key={cfg2.ApiKey} scale={cfg2.PetScale} favor={cfg2.Favor}");
+        Check("连击里程碑解析", string.Join(",", cfg2.ParseComboMilestones()) == "50,100,200,300,500",
+              string.Join(",", cfg2.ParseComboMilestones()));
+
+        // ---------- 2. 标记解析 ----------
+        Console.WriteLine();
+        Console.WriteLine("[2] AI 回复标记解析");
+        var r1 = DeepSeekClient.Parse("这才 50 连就飘了？（叉腰）\n[[emotion:laugh]]\n[[favor:+5]]");
+        Check("剥掉标记只留正文", r1.Text == "这才 50 连就飘了？（叉腰）", r1.Text);
+        Check("解析情绪", r1.Emotion == "laugh", r1.Emotion ?? "null");
+        Check("解析好感度", r1.FavorDelta == 5, r1.FavorDelta.ToString());
+
+        var r2 = DeepSeekClient.Parse("哼，笨蛋。[[favor:-999]]");
+        Check("好感度被夹在 -20", r2.FavorDelta == -20, r2.FavorDelta.ToString());
+
+        var r3 = DeepSeekClient.Parse("（歪头）你在干嘛呢");
+        Check("没有标记时正文完整", r3.Text == "（歪头）你在干嘛呢" && r3.Emotion == null && r3.FavorDelta == 0);
+
+        // ---------- 3. 提示词 ----------
+        Console.WriteLine();
+        Console.WriteLine("[3] 提示词生成");
+        string sys = Persona.BuildSystem(200, "说话带点东北口音");
+        Check("系统提示含人格与好感阶段", sys.Contains("swaet") && sys.Contains("熟悉") && sys.Contains("东北口音"));
+        Check("系统提示含标记说明", sys.Contains("[[favor:"));
+
+        var scene = new SwaetScene
+        {
+            Type = "combo", Song = "xi - Freedom Dive", Difficulty = "Four Dimensions",
+            Mapper = "Nakagawa-Kanon", Stars = 6.4, Bpm = 222, Length = "3:58",
+            Mode = "mania", Mods = "4K", Combo = 200, Acc = 98.7, Miss = 2, Milestone = 200
+        };
+        string usr = Persona.BuildScene(scene);
+        Check("场景提示含曲目/难度/连击", usr.Contains("Freedom Dive") && usr.Contains("6.40") && usr.Contains("200"),
+              usr[..Math.Min(90, usr.Length)] + "…");
+
+        // ⚠️ 回归：准度读不到时**不许编一个数字给她**。
+        //    以前 SwaetScene.Acc 默认 100，选歌/读图/闲聊都带着「100.00%」进对话历史，
+        //    她就拿这个不存在的准度编（用户抓到的胡话「纯手打分一挤就是98.9」）。
+        var noAcc = new SwaetScene
+        {
+            Type = "combo", Song = "xi - Freedom Dive", Stars = 6.4, Bpm = 222,
+            Mode = "mania", Mods = "4K", Combo = 200, Acc = 0, Milestone = 200
+        };
+        string noAccUsr = Persona.BuildScene(noAcc);
+        Check("准度读不到时提示里不提准度", !noAccUsr.Contains("准度") && noAccUsr.Contains("连击刚刚达到"),
+              noAccUsr[..Math.Min(90, noAccUsr.Length)] + "…");
+
+        var selectScene = new SwaetScene
+        {
+            Type = "select", Song = "BlackY - Mirrorwall", Difficulty = "LNpai's MAXIMUM",
+            Stars = 4.40, Bpm = 158, Mode = "mania", Mods = "4K"
+        };
+        string selectRecord = Persona.BuildSceneRecord(selectScene);
+        Check("选歌记录里没有假准度 100.00%", !selectRecord.Contains("100.00") && !selectRecord.Contains("%"),
+              selectRecord);
+        Check("默认 Acc 是 0（= 没有这项数据）", Math.Abs(new SwaetScene().Acc) < 1e-9,
+              new SwaetScene().Acc.ToString("F2"));
+
+        Console.WriteLine();
+        Console.WriteLine("  —— 开局场景提示示例 ——");
+        Console.WriteLine("  " + Persona.BuildScene(new SwaetScene
+        {
+            Type = "start", Song = "xi - Freedom Dive", Difficulty = "Four Dimensions",
+            Stars = 6.4, Mapper = "Nakagawa-Kanon", Bpm = 222, Mode = "mania", Mods = "4K"
+        }));
+
+        // ---------- 4. 真实 AI 调用 ----------
+        Console.WriteLine();
+        Console.WriteLine("[4] 真实 AI 接口调用");
+        string key = ReadKeyFromOcPy();
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            Check("从 oc.py 读取 API Key", false, "没读到");
+        }
+        else
+        {
+            bool placeholder = key.Contains("KEY") || key.StartsWith("sk-xxx") || key.Length < 20;
+            Check("从 oc.py 读取 API Key", true, placeholder ? "读到的是占位符，跳过真实调用" : key[..6] + "…（长度 " + key.Length + "）");
+
+            if (placeholder)
+            {
+                Console.WriteLine("  [SKIP] oc.py 里是占位符 Key，跳过真实 AI 调用（HTTP 链路已由 401 响应验证）");
+            }
+            else
+            {
+                cfg2.ApiKey = key;
+                var client = new DeepSeekClient(cfg2);
+
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var reply = await client.AskAsync(sys, usr, CancellationToken.None);
+                sw.Stop();
+
+                if (reply == null)
+                {
+                    Check("接口返回内容", false, "返回 null（看上面的错误信息）");
+                }
+                else
+                {
+                    Check("接口返回内容", !string.IsNullOrWhiteSpace(reply.Text), $"{sw.ElapsedMilliseconds} ms");
+                    Console.WriteLine();
+                    Console.WriteLine("  ★ 她的回复：" + reply.Text);
+                    Console.WriteLine($"    （情绪={reply.Emotion ?? "无"}  好感度变动={reply.FavorDelta:+#;-#;0}）");
+                }
+            }
+        }
+
+        // ---------- 谱面读取的两个坑（真机踩到的，回归测试）----------
+        Console.WriteLine();
+        Console.WriteLine("[N] 打图场景的数据正确性");
+
+        var unwrap = typeof(GameplayWatcher).GetMethod("unwrapBindable", BindingFlags.Static | BindingFlags.NonPublic);
+        Check("找得到 unwrapBindable", unwrap != null);
+
+        if (unwrap != null)
+        {
+            // ⚠️ 真机日志：Player.Beatmap 是 LeasedBindable<WorkingBeatmap>，
+            //    而旧实现只认名字以 "Bindable" 开头的类型 —— 于是谱面信息永远是「未知谱面」。
+            var source = new osu.Framework.Bindables.Bindable<string>("hello");
+            object leased = source.BeginLease(true);
+
+            Check("LeasedBindable 的类型名确实不以 Bindable 开头（旧逻辑就是不认它）",
+                  !leased.GetType().Name.StartsWith("Bindable", StringComparison.Ordinal),
+                  leased.GetType().Name);
+
+            object? plain = unwrap.Invoke(null, new object[] { new osu.Framework.Bindables.Bindable<string>("abc") });
+            Check("普通 Bindable 能解包", plain as string == "abc", plain?.ToString() ?? "null");
+
+            object? unwrapped = unwrap.Invoke(null, new object[] { leased });
+            Check("LeasedBindable 也能解包（这次的修复）", unwrapped as string == "hello", unwrapped?.ToString() ?? "null");
+
+            object? notBindable = unwrap.Invoke(null, new object[] { "直接就是值" });
+            Check("不是 Bindable 就原样返回", notBindable as string == "直接就是值");
+        }
+
+        var normalise = typeof(GameplayWatcher).GetMethod("normaliseAcc", BindingFlags.Static | BindingFlags.NonPublic);
+        Check("找得到 normaliseAcc", normalise != null);
+
+        if (normalise != null)
+        {
+            // ⚠️ 真机 bug：ScoreProcessor.Accuracy 是 0~1，直接当百分比用会告诉她「acc 0.97%」
+            double a1 = (double)normalise.Invoke(null, new object[] { 0.9792 })!;
+            Check("0.9792 → 97.92%", Math.Abs(a1 - 97.92) < 0.01, a1.ToString("F2"));
+
+            double a2 = (double)normalise.Invoke(null, new object[] { 97.92 })!;
+            Check("已经是百分比的 97.92 保持不变", Math.Abs(a2 - 97.92) < 0.01, a2.ToString("F2"));
+
+            double a3 = (double)normalise.Invoke(null, new object[] { 1.0 })!;
+            Check("满分 1.0 → 100%", Math.Abs(a3 - 100) < 0.01, a3.ToString("F2"));
+        }
+
+        // 记忆：打图记录要被优先丢弃，真实聊天要留住
+        Console.WriteLine();
+        Console.WriteLine("[M] 记忆修剪：优先丢打图记录");
+
+        var mem = new SwaetMemory();
+        SwaetMemory.MaxMessages = 8;
+
+        mem.AddPlayer("主人在跟她聊天：今天好累");
+        mem.AddSwaet("那早点睡啦，笨蛋。");
+        for (int i = 0; i < 10; i++)
+        {
+            mem.AddScene($"[连击 {100 + i}] {200 + i}x 97.{i}%");
+            mem.AddSwaetScene($"第 {i} 句打图吐槽。");
+        }
+
+        // 上限 = MaxMessages + CompressionThreshold（多留一批给"压缩进长期记忆"用，见 SwaetMemory.trim）
+        Check("总量被压到上限内", mem.History.Count <= SwaetMemory.MaxMessages + SwaetMemory.CompressionThreshold,
+              $"{mem.History.Count} / 上限 {SwaetMemory.MaxMessages + SwaetMemory.CompressionThreshold}");
+        Check("真实聊天还在（没被一局图挤掉）",
+              mem.History.Exists(m => m.Content.Contains("今天好累")),
+              $"剩 {mem.History.Count} 条，其中聊天 {mem.History.FindAll(m => !m.IsScene).Count} 条");
+        Check("剩下的都是打图记录（聊天被优先保留）",
+              mem.History.FindAll(m => !m.IsScene).Count >= 2);
+
+        Check("连续两条 assistant 不会被粘成一条",
+              !mem.History.Exists(m => m.Content.Contains("第 0 句打图吐槽。\n")));
+
+        // ---------- 标记容错（模型常只打一层方括号）----------
+        Console.WriteLine();
+        Console.WriteLine("[B] 单层方括号的标记也要认");
+
+        var oneLayer = DeepSeekClient.Parse("两百连了，acc 还挺稳的。[emotion:laugh]\n[favor:+4]");
+        Check("单层 [emotion:x] 能解析出情绪", oneLayer.Emotion == "laugh", oneLayer.Emotion ?? "null");
+        Check("单层 [favor:+N] 能解析出好感度", oneLayer.FavorDelta == 4, $"{oneLayer.FavorDelta:+#;-#;0}");
+        Check("单层标记不会留在正文里", !oneLayer.Text.Contains("emotion") && !oneLayer.Text.Contains("favor"), oneLayer.Text);
+        Console.WriteLine("  ★ 正文：" + oneLayer.Text);
+
+        var twoLayer = DeepSeekClient.Parse("哼，别得意。\n[[emotion:angry]]\n[[nota:随便什么]]");
+        Check("双层标记照样能用", twoLayer.Emotion == "angry", twoLayer.Emotion ?? "null");
+        Check("双层未知标记也会被清掉", !twoLayer.Text.Contains("nota"), twoLayer.Text);
+
+        // ---------- 接口截断（max_tokens 用尽）----------
+        Console.WriteLine();
+        Console.WriteLine("[T] 接口把回复截断时的处理");
+
+        var cut = DeepSeekClient.Parse("两百连了，acc 还挺稳。这段多押要小心，别掉链子，后面还有个很长的段落等着你，然后就没有");
+        Check("没有句号结尾的长文本不做句末截断（那是 trimRambling 的活）", cut.Text.Length > 0);
+
+        var half = DeepSeekClient.Parse("98.11 还有 S，mi");
+        Check("半句话也照样返回（短文本不动）", half.Text == "98.11 还有 S，mi", half.Text);
+
+        // ---------- 表情兜底（移植自 oc.py 的 detect_emotion_from_text）----------
+        Console.WriteLine();
+        Console.WriteLine("[E] 从她说的话里猜表情");
+
+        Check("「哈哈」→ laugh", SwaetEmotion.DetectFromText("哈哈，你这手速我笑了。") == "laugh");
+        Check("「诶？」→ shock", SwaetEmotion.DetectFromText("诶？这也能过？") == "shock");
+        Check("「哼」→ angry", SwaetEmotion.DetectFromText("哼，别得意。") == "angry");
+        Check("「难过」→ sad", SwaetEmotion.DetectFromText("我有点难过了。") == "sad");
+        Check("一句话命中多个时按 oc.py 的优先级（laugh 最优先）",
+              SwaetEmotion.DetectFromText("哈哈，气死我了。") == "laugh");
+        Check("平平的话不给表情", SwaetEmotion.DetectFromText("两百连了，acc 还挺稳。") == null);
+        Check("空文本安全", SwaetEmotion.DetectFromText(null) == null && SwaetEmotion.DetectFromText("") == null);
+        Check("只支持 oc.py 那四种", SwaetEmotion.IsSupported("laugh") && !SwaetEmotion.IsSupported("happy"));
+
+        // ⚠️ 关键词不能撞键型术语：实测「碎切法」里的「切」让她莫名生气过
+        Check("键型术语不触发情绪", SwaetEmotion.DetectFromText("看你那个连推不断的零碎切法走不走得完") == null,
+              SwaetEmotion.DetectFromText("看你那个连推不断的零碎切法走不走得完") ?? "null");
+        Check("「切分」也不触发", SwaetEmotion.DetectFromText("这段切分音挺碎的") == null);
+        Check("「中切」也不触发", SwaetEmotion.DetectFromText("这图是 jumpstream 中切。") == null);
+
+        // 最后一道兜底：好感度增减
+        Check("好感度 +4 → laugh", SwaetEmotion.FromFavorDelta(4) == "laugh");
+        Check("好感度 +2 → 没情绪", SwaetEmotion.FromFavorDelta(2) == null);
+        Check("好感度 -2 → angry", SwaetEmotion.FromFavorDelta(-2) == "angry");
+        Check("好感度 -7 → sad", SwaetEmotion.FromFavorDelta(-7) == "sad");
+        Check("好感度 0 → 没情绪", SwaetEmotion.FromFavorDelta(0) == null);
+
+        // ---------- 回复长度兜底 ----------
+        Console.WriteLine();
+        Console.WriteLine("[R] 啰嗦回复的句末截断");
+
+        var rambling = DeepSeekClient.Parse(
+            "刚说歇会儿你又开图，（探着身子看过来）一共七秒才播一次人，四百来那个速度你手别抽筋配你的运气啊。" +
+            "别说了，快删前面我没说啥，正经点，这堆需要一起按两个的你顶得住吗，三分钟的怎么又是这么牛的速。你说这叫什么事啊，我又没让你开这么难的图。\n[[favor:+3]]");
+
+        Check("太长的回复被截到第一句", rambling.Text.Length <= 60, $"{rambling.Text.Length} 字");
+        Check("截在句末（结尾是标点）", rambling.Text.EndsWith("。") || rambling.Text.EndsWith("！") || rambling.Text.EndsWith("？"),
+              rambling.Text[^Math.Min(12, rambling.Text.Length)..]);
+        Check("标记仍然解析出来", rambling.FavorDelta == 3, $"favor={rambling.FavorDelta:+#;-#;0}");
+        Console.WriteLine("  ★ 截断结果：" + rambling.Text);
+
+        var normal = DeepSeekClient.Parse("两百连了，acc 还挺稳的。\n[[favor:+2]]");
+        Check("正常长度不动它", normal.Text == "两百连了，acc 还挺稳的。", normal.Text);
+
+        // ---------- 11. 措辞 / 档位台词 / 指令 ----------
+        Console.WriteLine();
+        Console.WriteLine("[11] 措辞 · 好感档位台词 · 指令");
+
+        var breakScene = new SwaetScene
+        {
+            Type = "break", Song = "yax03 - stresstest", Stars = 6.45, Bpm = 180,
+            Mode = "mania", Mods = "4K", ValueBefore = 258, Combo = 0, Acc = 97.67
+        };
+        string breakPrompt = Persona.BuildScene(breakScene);
+        Check("断连不再说「从 X 断到 Y」", !breakPrompt.Contains("断到了") && !breakPrompt.Contains("从 258"),
+              breakPrompt[..Math.Min(80, breakPrompt.Length)] + "…");
+        Check("断连记录也不再写箭头", !Persona.BuildSceneRecord(breakScene).Contains("→"),
+              Persona.BuildSceneRecord(breakScene));
+
+        var refuseScene = new SwaetScene { Type = "headpat_refuse" };
+        string refusePrompt = Persona.BuildScene(refuseScene);
+        Check("摸头被拒时不再把好感度门槛告诉她",
+              !refusePrompt.Contains("500") && !refusePrompt.Contains("好感度还不够"),
+              refusePrompt[..Math.Min(90, refusePrompt.Length)] + "…");
+        Check("摸头被拒时明确要求别提好感度", refusePrompt.Contains("不许提好感度"));
+        Check("系统提示也禁止报好感度", Persona.BuildSystem(300, "", "").Contains("不许向主人报好感度"));
+
+        // 十档日常台词（oc.py 的 IDLE_POOL）
+        Check("十档日常台词都在", SwaetLines.Tiers.Count == 10, SwaetLines.Tiers.Count.ToString());
+        Check("讨厌档说的是讨厌的话", SwaetLines.IdlePool(0).Any(l => l.Contains("烦")),
+              string.Join("／", SwaetLines.IdlePool(0)));
+        Check("「离不开你」档说的是黏人的话",
+              SwaetLines.IdlePool(1000).Any(l => l.Contains("别走") || l.Contains("等你")),
+              string.Join("／", SwaetLines.IdlePool(1000)));
+        Check("升档台词：hate 没有、cling 有",
+              SwaetLines.TierUp("hate") == null && SwaetLines.TierUp("cling") != null);
+        Check("系统提示里带上了这一档的语气样例",
+              Persona.BuildSystem(1000, "", "").Contains("你这一档平时说话的语气"));
+
+        // 指令解析（「安静10分钟」「可以说话了」，以及不能被误判的聊天句）
+        var quietCmd = SwaetBrain.ParseCommand("安静10分钟", false);
+        Check("「安静10分钟」→ 安静 600 秒",
+              quietCmd.Kind == SwaetBrain.CommandKind.Quiet && Math.Abs(quietCmd.Seconds - 600) < 1,
+              $"{quietCmd.Kind} {quietCmd.Seconds}");
+        Check("「别说话了」→ 安静（默认 10 分钟）",
+              SwaetBrain.ParseCommand("别说话了", false) is { Kind: SwaetBrain.CommandKind.Quiet, Seconds: 600 });
+        Check("「半小时别说话」→ 1800 秒",
+              Math.Abs(SwaetBrain.ParseCommand("半小时别说话", false).Seconds - 1800) < 1);
+        Check("「可以说话了」在安静中 → 解除",
+              SwaetBrain.ParseCommand("可以说话了", true).Kind == SwaetBrain.CommandKind.Resume);
+        Check("没在安静时说「可以说话了」不算指令",
+              SwaetBrain.ParseCommand("可以说话了", false).Kind == SwaetBrain.CommandKind.None);
+        Check("「别安静了」优先判成解除（不是又安静一次）",
+              SwaetBrain.ParseCommand("别安静了", true).Kind == SwaetBrain.CommandKind.Resume);
+        Check("聊天句不会被误判成指令",
+              SwaetBrain.ParseCommand("你今天怎么这么安静啊，是不是不高兴了", true).Kind == SwaetBrain.CommandKind.None &&
+              SwaetBrain.ParseCommand("这张图多少星", false).Kind == SwaetBrain.CommandKind.None);
+        Check("「你今天好安静」不算指令（安静要带祈使后缀）",
+              SwaetBrain.ParseCommand("你今天好安静", false).Kind == SwaetBrain.CommandKind.None);
+        Check("「安静点」算指令",
+              SwaetBrain.ParseCommand("安静点", false).Kind == SwaetBrain.CommandKind.Quiet);
+        Check("「怎么这么安静」不算指令",
+              SwaetBrain.ParseCommand("怎么这么安静", false).Kind == SwaetBrain.CommandKind.None);
+
+        // 安静期的状态机
+        try
+        {
+            var qcfg = new SwaetConfig();
+            var brain = new SwaetBrain(qcfg, _ => { });
+            Check("默认没在安静", !brain.IsQuiet && brain.QuietMinutesLeft == 0);
+            brain.QuietFor(600);
+            Check("安静 10 分钟后 IsQuiet=true", brain.IsQuiet, brain.QuietMinutesLeft.ToString());
+            Check("剩余时间约 10 分钟", brain.QuietMinutesLeft is >= 9 and <= 10, brain.QuietMinutesLeft.ToString());
+            Check("安静期里她自己不开口、但主人搭话照应",
+                  !brain.ShouldSpeak(interactive: false) && brain.ShouldSpeak(interactive: true));
+            brain.ResumeTalking();
+            Check("解除后不再安静", !brain.IsQuiet && qcfg.QuietUntilUnix == 0);
+            Check("解除后又能主动开口", brain.ShouldSpeak(interactive: false));
+        }
+        catch (Exception e)
+        {
+            Check("安静状态机可用", false, e.GetType().Name + ": " + e.Message);
+        }
+
+        // 社区 / 谱师标签 → 键型判断（只补不推翻）
+        var tagProfile = new PatternProfile
+        {
+            Mode = "mania", KeyCount = 4, Notes = 1200, DurationSeconds = 130,
+            AvgNps = 12, PeakNps = 20, ChordRatio = 0.30, JackRatio = 0.02, LnRatio = 0.0,
+        };
+        tagProfile.ApplyCommunityTags("jumpstream streams", null);
+        Check("社区标签 jumpstream → 补进术语表",
+              tagProfile.Tags.Any(t => t.StartsWith("jumpstream")), string.Join("、", tagProfile.Tags));
+        Check("社区标签原文也记住了",
+              tagProfile.CommunityTags.Contains("jumpstream"), string.Join(" ", tagProfile.CommunityTags));
+        Check("聊天能看到社区标签原文",
+              tagProfile.Describe(includeTerms: true).Contains("社区/谱师贴的标签"));
+        Check("主动评论的大白话里不会出现英文标签（不让她说黑话）",
+              !tagProfile.Describe().Contains("jumpstream"), "ok");
+
+        var weakProfile = new PatternProfile
+        {
+            Mode = "mania", KeyCount = 4, Notes = 1200, DurationSeconds = 130,
+            AvgNps = 5, PeakNps = 7, ChordRatio = 0.0, LnRatio = 0.0,
+        };
+        weakProfile.ApplyCommunityTags("ln stamina", null);
+        Check("本地数字不支持时忽略社区标签（只补不推翻）",
+              !weakProfile.Tags.Any(t => t.StartsWith("LN")), string.Join("、", weakProfile.Tags));
+
+        // 段位对照表（数据来自 ManiaMapAnalyser 的区间表 + rcDifficultyFormat.js，见 ManiaDan.cs 注释）
+        // ⚠️ 断言的是**它自己文件里的值**：4k-rc-ext.js 里 Reform 4 low = [4.130, 4.290]
+        // 🔴 注意：Classify 的输入是 **rework 难度**，不是 osu! 星级（两者完全不对等）
+        Check("rework 难度查档位：4.20 → Reform 4 low",
+              ManiaDan.Classify(false, 4.20) == "Reform 4 low", ManiaDan.Classify(false, 4.20));
+        Check("rework 难度查档位：面图 5.10 → LN 6 那一档",
+              ManiaDan.Classify(true, 5.10).StartsWith("LN 6"), ManiaDan.Classify(true, 5.10));
+        Check("数值 → 档位名（照搬 numericToRcLabel）：3.0 → Reform 3 mid",
+              ManiaDan.NumericToRcLabel(3.0) == "Reform 3 mid", ManiaDan.NumericToRcLabel(3.0));
+        Check("数值 → 档位名：11.2 → Alpha mid/high（按它的中心点最近匹配）",
+              ManiaDan.NumericToRcLabel(11.2) == "Alpha mid/high", ManiaDan.NumericToRcLabel(11.2));
+        Check("档位名 → 数值（照搬 rcLabelToNumeric）：Reform 3 low → 2.6",
+              Math.Abs(ManiaDan.LabelToNumeric("Reform 3 low", false) - 2.6) < 1e-9,
+              ManiaDan.LabelToNumeric("Reform 3 low", false).ToString());
+        Check("玩家填的档位 → 数值：alpha → 11",
+              Math.Abs(ManiaDan.LabelToNumeric("alpha", false) - 11.0) < 1e-9,
+              ManiaDan.LabelToNumeric("alpha", false).ToString());
+        Check("LN 档位 → 数值：LN 7 low → 6.6",
+              Math.Abs(ManiaDan.LabelToNumeric("LN 7 low", true) - 6.6) < 1e-9,
+              ManiaDan.LabelToNumeric("LN 7 low", true).ToString());
+        Check("未设置段位 → 不给任何分寸提示",
+              ManiaDan.ToneHint("Reform 6 mid", false, "未设置") == "");
+        Check("谱面比玩家高 1 dan 以上 → 宽松",
+              ManiaDan.ToneHint("Reform 5 mid", false, "3").Contains("偏难"));
+        Check("谱面比玩家低 1 dan 以上 → 严格",
+              ManiaDan.ToneHint("Reform 2 low", false, "5").Contains("不算难"));
+        Check("水平相符 → 不提示",
+              ManiaDan.ToneHint("Reform 3 mid", false, "3") == "");
+        Check("面图走 LN 档位比较：LN 9 mid 对 5 级 → 宽松",
+              ManiaDan.ToneHint("LN 9 mid", true, "5").Contains("偏难"));
+        Check("分寸提示写死了「别向他提段位」（不许让玩家看出来）",
+              ManiaDan.ToneHint("Reform 8 high", false, "3").Contains("别自己换算档位"));
+
+        // Sunny 移植件 vs 原版 JS（参考值来自 测试\sunny_ref\sunny_reference.json）
+        if (SunnyCheck.Available)
+        {
+            var (sunnyMaxStar, sunnyMaxLn, sunnyCount, _) = SunnyCheck.Compare(verbose: false);
+            Check($"Sunny 难度移植与它原版 JS 一致（{sunnyCount} 张合成谱）",
+                  sunnyCount >= 10 && sunnyMaxStar < 1e-9 && sunnyMaxLn < 1e-9,
+                  $"star 最大误差 {sunnyMaxStar:E2}，lnRatio 最大误差 {sunnyMaxLn:E2}");
+        }
+
+        // LN 窗口移植件 + .osu 解析器 vs 原版 JS（参考值来自 测试\sunny_ref\ref_dump.json）
+        if (LnCheck.Available)
+        {
+            var (lnMaxStar, lnMaxParts, lnMaxParsed, lnCount, _) = LnCheck.Compare(verbose: false);
+            Check($"LN 窗口移植与它原版 JS 一致（{lnCount} 张，含真机那张图）",
+                  lnCount >= 10 && lnMaxStar < 1e-9 && lnMaxParts < 1e-9 && lnMaxParsed < 1e-9,
+                  $"LN 星最大误差 {lnMaxStar:E2}，LN 段占比最大误差 {lnMaxParts:E2}，解析器最大误差 {lnMaxParsed:E2}");
+        }
+
+        // Azusa / Daniel 移植件 vs 原版 JS（就是真机卡片上那行档位的来源）
+        if (AzusaCheck.Available)
+        {
+            var (azMaxNum, azMaxStar, danMaxStar, azCount, _) = AzusaCheck.Compare(verbose: false);
+            // ⚠️ Daniel 的 star 判据只能到 1e-6：参考 JSON 被 dump_ref.mjs 的 clean() 截到 6 位小数
+            //    （Daniel 的 star 是没取整的原始 double，天生带 ~5e-7 的圆整半径）。
+            Check($"Azusa/Daniel 移植与它原版 JS 一致（{azCount} 张）",
+                  azCount >= 10 && azMaxNum < 1e-9 && azMaxStar < 1e-9 && danMaxStar < 1e-6,
+                  $"Azusa 数值最大误差 {azMaxNum:E2}，Azusa star 最大误差 {azMaxStar:E2}，Daniel star 最大误差 {danMaxStar:E2}");
+        }
+
+        // 键型分析移植件 vs 原版 JS（就是面板卡片那一大块键型的来源）
+        if (PatternCheck.Available)
+        {
+            var (patMismatch, patCount, patDetail) = PatternCheck.Compare(verbose: false);
+            Check($"键型分析移植与它原版 JS 一致（{patCount} 张）",
+                  patCount >= 20 && patMismatch == 0,
+                  $"不一致 {patMismatch} 处" + (patMismatch > 0 ? "：" + patDetail : ""));
+        }
+
+        // 整条难度报告的端到端对照：用**用户真机那张图**，逐项对卡片
+        if (MapCheck.Available)
+        {
+            var (rep, repErr) = MapCheck.RunReal();
+            Check("难度报告：真机那张图能算出来", rep != null, repErr);
+
+            if (rep != null)
+            {
+                Check("难度报告：rework 难度 = 原版 Sunny（3.859089）",
+                      Math.Abs(rep.SunnyStar - 3.859089) < 1e-6, rep.SunnyStar.ToString("F6"));
+                Check("难度报告：长条占比 = 卡片 LN%（7.9168%）",
+                      Math.Abs(rep.SunnyLnRatio - 0.079168) < 1e-5, rep.SunnyLnRatio.ToString("F6"));
+                Check("难度报告：米档位来自 Azusa，和卡片一致（Reform 4 low）",
+                      rep.RcLabel == "Reform 4 low" && rep.RcSource == "Azusa", rep.RcLabel + " / " + rep.RcSource);
+                Check("难度报告：Azusa 数值 = 卡片小字 3.52",
+                      rep.Numeric != null && Math.Abs(rep.Numeric.Value - 3.52) < 1e-9, rep.Numeric?.ToString("F2") ?? "null");
+                Check("难度报告：面档位来自 LN 窗口（< LN 5 mid）",
+                      rep.LnLabel == "< LN 5 mid", rep.LnLabel ?? "null");
+                Check("难度报告：LN 窗口星数 2.805175",
+                      rep.LnStar != null && Math.Abs(rep.LnStar.Value - 2.805175) < 1e-6, rep.LnStar?.ToString("F6") ?? "null");
+                Check("难度报告：段落占比 RC 83.8% / HB 9.5% / Mix 6.7%（卡片左下 RC 胶囊）",
+                      rep.TypePercentages.Count == 3
+                      && Math.Abs(rep.TypePercentages[0].Value - 83.7926) < 0.01
+                      && rep.TypePercentages[0].Key == "RC", string.Join("、", rep.TypePercentages.Select(k => $"{k.Key} {k.Value:F2}%")));
+                Check("难度报告：谱面分类标签是 RC（照抄 modeTagFromLnRatio）", rep.ModeTag == "RC", rep.ModeTag);
+                Check("难度报告：难度行四项齐全，且写死了图名",
+                      MapDifficulty.DescribeForChat(rep).Contains("rework 难度 3.859")
+                      && MapDifficulty.DescribeForChat(rep).Contains("Reform 4 low")
+                      && MapDifficulty.DescribeForChat(rep).Contains("< LN 5 mid")
+                      && MapDifficulty.DescribeForChat(rep).Contains("键型：Rice")
+                      && MapDifficulty.DescribeForChat(rep).Contains("Bad Apple"), MapDifficulty.DescribeForChat(rep));
+                Check("难度报告：真机那张图走的是 .osu 原文（不是退化路径）", rep.TextAvailable, rep.LogLine);
+                Check("难度报告：报告带着「这是哪张图」的指纹（聊天取用前要核对）",
+                      rep.Key == "real-chart-key", rep.Key);
+                Check("难度报告：键型明细和面板卡片同源（具体类型都在）",
+                      rep.PatternDetail.Contains("Minitrills") && rep.PatternDetail.Contains("Jumpstream")
+                      && rep.PatternDetail.Contains("Chordjacks") && rep.PatternDetail.Contains("主类别"),
+                      rep.PatternDetail);
+                Check("难度行里带上了键型明细（问具体键型时能逐项答）",
+                      MapDifficulty.DescribeForChat(rep).Contains("键型明细") && MapDifficulty.DescribeForChat(rep).Contains("Jumpstream"),
+                      "ok");
+            }
+
+            // 退化路径必须"看得见"：读不到 .osu 原文时只能退回区间表 ——
+            // ⚠️ 真机上就静默退化过一次（`GetStream` 的参数用错），日志里只有一个"来源 区间表"，
+            //    查了半天。所以这里钉住：退化必须在报告和日志里留痕。
+            var fallbackNotes = new List<SunnyDiff.Note>();
+
+            for (int i = 0; i < 240; i++)
+                fallbackNotes.Add(new SunnyDiff.Note(i % 4, i * 90, -1));
+
+            var degraded = MapDifficulty.Compute(null, "Test - Map [Hard]", 4, 8, fallbackNotes, "");
+
+            Check("读不到 .osu 原文时：明确标记退化、不许静默",
+                  degraded != null && !degraded.TextAvailable && degraded.RcSource == "区间表"
+                  && degraded.LogLine.Contains("没读到 .osu 原文"), degraded?.LogLine ?? "null");
+        }
+
+        // 用户要求：问难度时如实报 rework 数据，不许修饰
+        string diffAsk = Persona.BuildChatUser("这张图难度多少？什么段位？");
+        Check("聊天提示里写死了「难度要原样报、不许美化」",
+              diffAsk.Contains("原样报") && diffAsk.Contains("不许美化") && diffAsk.Contains("不许猜"));
+        Check("聊天提示里区分了 rework 难度与官方星数",
+              diffAsk.Contains("rework") && diffAsk.Contains("官方星数"));
+        // 用户 2026-10-02 反馈：只报了 rework 难度 + 米档位，LN 和键型一句没提
+        Check("聊天提示里点名了「面档位（LN）」和「键型」不许漏",
+              diffAsk.Contains("面档位（LN）") && diffAsk.Contains("键型") && diffAsk.Contains("一个都不许漏"));
+
+        // 用户反馈（2026-10-02）：「她对于问难度的判定太宽松了 —— 我随便评价几句『这图挺难的』
+        // 她也会跳出 rework 的数据」→ 提示词分开写死「提问」和「感慨」，另加代码层闸门。
+        Check("聊天提示里把「感慨」和「提问」分开写死了",
+              diffAsk.Contains("只是在评价/感慨") && diffAsk.Contains("一个数据词都不许出现"));
+
+        Check("问句判定：『这图挺难的』算感慨（不该念数据）", SwaetRemarkGate.IsBareRemark("这图挺难的"));
+        Check("问句判定：『这图难度挺高的』也算感慨", SwaetRemarkGate.IsBareRemark("这图难度挺高的"));
+        Check("问句判定：『这图难度多少？』不是感慨", !SwaetRemarkGate.IsBareRemark("这图难度多少？"));
+        Check("问句判定：『这图什么段位』不是感慨", !SwaetRemarkGate.IsBareRemark("这图什么段位"));
+        Check("问句判定：『这图能打吗』不是感慨", !SwaetRemarkGate.IsBareRemark("这图能打吗"));
+        Check("念数据判定：带了档位/占比就是念数据",
+              SwaetRemarkGate.DumpsData("米档位是 Reform 5 mid，长条占 65%")
+              && SwaetRemarkGate.DumpsData("rework 难度 6.633"));
+        Check("念数据判定：正常接话不算念数据",
+              !SwaetRemarkGate.DumpsData("是啊，这图确实挺磨人的，稳住打。"));
+        Check("感慨闸门的提醒里点名了「只是在评价」",
+              SwaetRemarkGate.BuildWarning().Contains("只是在评价"));
+
+        // 读图评论：插件轮换"这次重点看哪一类"（用户反馈：老是评价曲绘）
+        string lookPrompt = Persona.BuildScene(new SwaetScene
+        {
+            Type = "look", Song = "x - y", Difficulty = "z",
+            LookFocus = "界面本身（停在哪个界面、面板上那排键型条形）",
+        });
+
+        Check("读图提示里会点名这一类（但改成「先接话头、接不上才顺带说」——不再每次都聊曲绘）",
+              lookPrompt.Contains("界面本身") && lookPrompt.Contains("先接住话头")
+              && lookPrompt.Contains("曲绘**不比别的更重要**"));
+
+        // 数字闸门：她不许编数据里没有的数字（用户截图：20984 经验 / 31609 / 5174）
+        var gateAllowed = SwaetNumberGate.CollectAllowed(
+            "谱面信息：星数 5.16，难度名 Determination，BPM 158，4K。rework 难度 7.310；"
+            + "米档位「Reform 11 mid」；长条占比 65.0%。他打到第 60 秒，连击 5174，准度 96.77%。");
+
+        var caught = SwaetNumberGate.FindSuspicious("你这把我 20984 经验能摸到 31609", gateAllowed);
+        Check("数字闸门：编造的大数字会被抓出来",
+              caught.Count == 2, string.Join("、", caught));
+        Check("数字闸门：上下文里有的数字放行（5.16 / 7.310 / 5174 / 96.77）",
+              SwaetNumberGate.FindSuspicious("5.16 星，rework 7.310，你 5174 连、96.77%", gateAllowed).Count == 0);
+        Check("数字闸门：四舍五入也算对（96.77 → 97%）",
+              SwaetNumberGate.FindSuspicious("准度 97% 呢", gateAllowed).Count == 0);
+        Check("数字闸门：小数字一律放行（说两句 / 第 3 次）",
+              SwaetNumberGate.FindSuspicious("我说两句，第 3 次了", gateAllowed).Count == 0);
+        // 用户截图那个漏洞：7.9057 是编的，但 < 21 曾被当小数字放过去 ✗ → 现在小数一律要核对
+        Check("数字闸门：编出来的小数会被抓（7.9057）",
+              SwaetNumberGate.FindSuspicious("rework 难度 7.9057，面档 30 级", gateAllowed).Count == 2,
+              string.Join("、", SwaetNumberGate.FindSuspicious("rework 难度 7.9057，面档 30 级", gateAllowed)));
+        Check("数字闸门：数据里真有的小数放行（7.310）",
+              SwaetNumberGate.FindSuspicious("rework 7.310 呢", gateAllowed).Count == 0);
+        Check("数字闸门：历史里说过的数字也放行（把它当允许集合传进去）",
+              SwaetNumberGate.FindSuspicious("就是那个 3000", SwaetNumberGate.CollectAllowed("榜上说 3000")).Count == 0,
+              "ok");
+        Check("数字闸门：时间拆开的数也算对（2:14 → 14）",
+              SwaetNumberGate.FindSuspicious("才 14 秒？", SwaetNumberGate.CollectAllowed("时长 2:14")).Count == 0, "ok");
+        Check("数字闸门：重生成提醒里点名了编造的数字",
+              SwaetNumberGate.BuildWarning(new List<string> { "20984" }).Contains("20984"));
+
+        // 术语闸门：数据里没有的键型词一个都不许说（用户强调「一定不要胡编乱造内容」）
+        const string patternAllowed = "键型：Chordstream「Jumpstream 50.1%、Handstream 6.1%」、"
+                                      + "Density「JS Density 32.5%」、Wildcard「Jacky WC 55.8%」";
+
+        Check("术语闸门：数据里没有的键型词会被抓（jumptrill）",
+              SwaetPatternGate.FindForeign("这图全是 jumptrill，手都废了", patternAllowed).Contains("Jumptrill"),
+              string.Join("、", SwaetPatternGate.FindForeign("这图全是 jumptrill，手都废了", patternAllowed)));
+
+        Check("术语闸门：数据里有的键型词放行（jumpstream / handstream / jacky wc）",
+              SwaetPatternGate.FindForeign("jumpstream 和 handstream 多，还有 jacky wc", patternAllowed).Count == 0,
+              string.Join("、", SwaetPatternGate.FindForeign("jumpstream 和 handstream 多，还有 jacky wc", patternAllowed)));
+
+        Check("术语闸门：中文说法不误伤（纵连 / 双押 / 长条）",
+              SwaetPatternGate.FindForeign("纵连挺多，双押也不少，长条偶尔有", patternAllowed).Count == 0);
+
+        Check("术语闸门：数据里没有 trill 时她不许说 trill",
+              SwaetPatternGate.FindForeign("这段 trill 很密", patternAllowed).Contains("Trill"));
+
+        Check("术语闸门：数据里有 trills 时 trill 放行",
+              SwaetPatternGate.FindForeign("这段 trill 很密", "Stream「Minitrills 16.7%、Trills 3.6%」").Count == 0);
+
+        Check("术语闸门：重生成提醒里点名了乱说的键型",
+              SwaetPatternGate.BuildWarning(new List<string> { "Jumptrill" }).Contains("Jumptrill"));
+
+        var fake = new MapDifficultyReport
+        {
+            MapName = "xi - Freedom Dive [Four Dimensions]",
+            Columns = 4,
+            SunnyStar = 7.31,
+            SunnyLnRatio = 0.65,
+            RcLabel = "Beta mid/high",
+            RcSource = "Azusa",
+            Numeric = 10.9,
+            LnLabel = "LN 12 mid",
+            LnStar = 12.2,
+            LnPartsRatio = 0.62,
+            ModeTag = "Mix",
+            PatternTags = "Rice（米） + chordstream（胶囊）",
+        };
+
+        fake.TypePercentages.Add(new KeyValuePair<string, double>("RC", 55.0));
+        fake.TypePercentages.Add(new KeyValuePair<string, double>("LN", 45.0));
+
+        string diffLine = MapDifficulty.DescribeForChat(fake);
+        Check("难度行把要报的五项都写全了（rework + 米档位 + 面档位 + 长条占比 + 键型 + 原样报）",
+              diffLine.Contains("rework 难度 7.310") && diffLine.Contains("Beta mid/high")
+              && diffLine.Contains("LN 12") && diffLine.Contains("长条占比 65.0%")
+              && diffLine.Contains("键型：Rice") && diffLine.Contains("原样报"), diffLine);
+        Check("难度行里写死了图名（防止她拿上一张图的数据来答）",
+              diffLine.Contains("Freedom Dive") && diffLine.Contains("别拿别的图的数"), diffLine.Split('的')[0]);
+        Check("难度行里带上了段落占比（RC/LN 各占多少）",
+              diffLine.Contains("RC 55.0%") && diffLine.Contains("LN 45.0%"), diffLine);
+        Check("难度行里带上 Azusa 估的那个数值（卡片右上小字）",
+              diffLine.Contains("Azusa 估 10.90"), diffLine);
+        Check("档位口径对不上时，她必须如实带一句提醒",
+              MapDifficulty.DescribeForChat(new MapDifficultyReport
+              {
+                  RcLabel = "Reform 3 mid/high", RcSource = "区间表",
+                  RcNote = "面板这一支用的是另一套模型（Companella），档位会差半档到一档",
+              }).Contains("另一套模型"));
+
+        // ---- 他自报的水平（用户反馈：「问她设置里填的水平她不懂」「没有以玩家填写的数据评价打图」）----
+        var selfAlpha = new PlayerLevel.Self("alpha", "10");
+        var lvEasy = new MapDifficultyReport { RcLabel = "Reform 3 mid/high", RcSource = "Azusa", Numeric = 3.4, Columns = 4 };
+        var lvSame = new MapDifficultyReport { RcLabel = "Alpha mid", RcSource = "Azusa", Numeric = 10.9, Columns = 4 };
+
+        var cmpEasy = PlayerLevel.CompareTo(lvEasy, selfAlpha);
+        Check("水平比较：远低于他 → 偏简单",
+              cmpEasy.Ok && cmpEasy.Verdict.Contains("偏简单") && cmpEasy.Diff < -1,
+              $"{cmpEasy.Verdict} / 差 {cmpEasy.Diff:F2}");
+
+        var cmpSame = PlayerLevel.CompareTo(lvSame, selfAlpha);
+        Check("水平比较：和他水平相当",
+              cmpSame.Ok && cmpSame.Verdict.Contains("相当"), $"{cmpSame.Verdict} / 差 {cmpSame.Diff:F2}");
+
+        Check("水平比较：他没填 → 比不了（不许硬猜档位）",
+              !PlayerLevel.CompareTo(lvEasy, new PlayerLevel.Self("未设置", "未设置")).Ok);
+
+        string lvChat = PlayerLevel.DescribeForChat(lvEasy, selfAlpha);
+        Check("聊天上下文带上了他填的水平（米/面都写出来 + 这张图对他偏简单）",
+              lvChat.Contains("alpha") && lvChat.Contains("10") && lvChat.Contains("偏简单"), lvChat);
+        Check("聊天上下文写死了「不许编造他别的水平数据」",
+              lvChat.Contains("不许") && lvChat.Contains("编"), lvChat);
+
+        string lvComment = PlayerLevel.DescribeForComment(lvEasy, selfAlpha, 96.77, 2, 709, true);
+        Check("打图评价：按他水平判断这局成绩，且写死「只许用这一行的数据」",
+              lvComment.Contains("偏简单") && lvComment.Contains("低于他的水平") && lvComment.Contains("只许用这一行"),
+              lvComment);
+
+        // 用户 2026-10-03：「她对用户打图的评价应该取决于当前图的 rework 难度，而不是星数」
+        Check("打图评价：难度基准是这张图的 rework 难度（不是官方星数）",
+              lvComment.Contains("难度基准") && lvComment.Contains("rework 难度")
+              && lvComment.Contains("不许") && lvComment.Contains("官方星数"), lvComment);
+
+        string lvNoLevel = PlayerLevel.DescribeForComment(lvEasy, new PlayerLevel.Self("未设置", "未设置"), 96, 0, 100, true);
+        Check("打图评价：他没填水平时照样给 rework 难度基准（但绝不比较档位）",
+              lvNoLevel.Contains("rework 难度") && lvNoLevel.Contains("别比较")
+              && !lvNoLevel.Contains("偏简单") && !lvNoLevel.Contains("和他水平相当"), lvNoLevel);
+
+        Check("打图评价：难度还没算出来时不给任何难度数字（只留规矩）",
+              PlayerLevel.DescribeForComment(null, selfAlpha, 96, 0, 100, true).Contains("还没算出来")
+              && !PlayerLevel.DescribeForComment(null, selfAlpha, 96, 0, 100, true).Contains("rework 难度 "));
+
+        Check("评论提示里会带上「水平」那一段",
+              Persona.BuildScene(new SwaetScene { Type = "finish", Song = "x - y", Difficulty = "z", LevelNote = lvComment })
+                    .Contains("偏简单"));
+        Check("难度行和它表里的档位一致（6.633 → Reform 10 mid/high，真机同值）",
+              ManiaDan.Classify(false, 6.633) == "Reform 10 mid/high", ManiaDan.Classify(false, 6.633));
+        // 用户真机那例：4.115 → Reform 3 high；而 LN 表最低是 4.832，所以面档位要按它自己的写法给 "< LN 5 mid"
+        Check("4.115 → Reform 3 high（它表里的值）",
+              ManiaDan.Classify(false, 4.115) == "Reform 3 high", ManiaDan.Classify(false, 4.115));
+        Check("低于 LN 表最低档时用它自己的写法：< LN 5 mid",
+              ManiaDan.Classify(true, 4.115) == "< LN 5 mid", ManiaDan.Classify(true, 4.115));
+        Check("超出表范围的两端都用它的写法（< / >）",
+              ManiaDan.Classify(false, 0.5).StartsWith("<")
+              && ManiaDan.Classify(false, 99).StartsWith(">"),
+              ManiaDan.Classify(false, 0.5) + " / " + ManiaDan.Classify(false, 99));
+
+        // 用户 2026-10-02 反馈②：一开游戏她就评论「200 连 98.70 的 acc，还挂着两个 miss」——
+        // 那是启动自检拿**假的成绩场景**（调试曲目 - SelfTest）走了一遍评论链路。
+        // 这条守在源码层：插件里不许再出现那首假曲子。
+        string sourceDir = findSourceDir();
+        string pluginSource = sourceDir.Length > 0 && File.Exists(Path.Combine(sourceDir, "SwaetPlugin.cs"))
+            ? File.ReadAllText(Path.Combine(sourceDir, "SwaetPlugin.cs"))
+            : "";
+
+        Check("启动自检不再造假的打图场景（源码里不许再有「调试曲目」）",
+              pluginSource.Length > 0 && !pluginSource.Contains("调试曲目"), sourceDir);
+        Check("启动自检跑一次就自动关掉（不再每次开机冒话）",
+              pluginSource.Contains("DebugVoiceTest = false"));
+
+        // 真机踩过的坑：WorkingBeatmap.GetStream 要的是**文件仓库路径**，不是 BeatmapInfo.Path。
+        // 这条守着 BeatmapText.cs 必须走 lazer 那套 GetPathForFile（见该类注释）。
+        string beatmapTextSource = sourceDir.Length > 0 && File.Exists(Path.Combine(sourceDir, "BeatmapText.cs"))
+            ? File.ReadAllText(Path.Combine(sourceDir, "BeatmapText.cs"))
+            : "";
+
+        Check("读 .osu 原文用的是 lazer 的 GetPathForFile → GetStream（真机踩过静默退化）",
+              beatmapTextSource.Contains("GetPathForFile"), sourceDir);
+
+        // 用户反馈（2026-10-02）：「选歌界面对图的评价要难触发一些，停留久一些再触发，
+        // 防止大量切图导致胡乱评价」—— 守在源码层：必须有停留门槛，
+        // 而且**不许**再用那个会让过期时间点存活下来的 `Math.Min(nextTalkAt, candidate)`。
+        string idleSource = sourceDir.Length > 0 && File.Exists(Path.Combine(sourceDir, "SwaetIdle.cs"))
+            ? File.ReadAllText(Path.Combine(sourceDir, "SwaetIdle.cs"))
+            : "";
+
+        Check("选歌评价有「稳定停留」门槛（防狂切图乱评价）",
+              idleSource.Contains("select_dwell_ms") && idleSource.Contains("now - selectedAt < select_dwell_ms"));
+        Check("换图时重置下次开口时间（不再让过期时间点存活）",
+              idleSource.Contains("nextTalkAt = candidate;")
+              && !idleSource.Contains("nextTalkAt = Math.Min(nextTalkAt, candidate);"));
+        Check("读图重点由插件轮换（四类权重一样）",
+              idleSource.Contains("look_focus") && idleSource.Contains("scene.LookFocus ="));
+
+        // ==================== 表情（情绪调动）====================
+        // 用户 2026-10-03 截图：他打出 3832 全连，她嘴里说着「（别过脸，耳朵有点红）……真的很厉害啦」，
+        // 脸上却是**大笑**（pllaugh）—— 那时候应该是**害羞**（plshy）。
+        const string realFinishLine = "（别过脸，耳朵有点红）咳……真的很厉害啦，3832 连一下没断。行了吧，满意了没。";
+
+        Check("表情：真机那句「别过脸 + 耳朵有点红 + 真的很厉害啦」判成**害羞**（不是大笑）",
+              SwaetEmotion.DetectFromText(realFinishLine) == "shy",
+              SwaetEmotion.DetectFromText(realFinishLine) ?? "null");
+        Check("表情：真的在笑才判 laugh（「夸他厉害」不再算笑）",
+              SwaetEmotion.DetectFromText("哈哈哈，你这笨蛋，活该。") == "laugh"
+              && SwaetEmotion.DetectFromText("这图挺厉害的。") == null,
+              SwaetEmotion.DetectFromText("这图挺厉害的。") ?? "null");
+        Check("表情：生气 / 难过 / 惊讶 各自还对得上",
+              SwaetEmotion.DetectFromText("（叉腰）哼，谁问你了，烦不烦。") == "angry"
+              && SwaetEmotion.DetectFromText("……唉，这图又没过，好委屈。") == "sad"
+              && SwaetEmotion.DetectFromText("诶？这居然是 7K 的图。") == "shock",
+              $"angry={SwaetEmotion.DetectFromText("（叉腰）哼，谁问你了，烦不烦。")} "
+              + $"sad={SwaetEmotion.DetectFromText("……唉，这图又没过，好委屈。")} "
+              + $"shock={SwaetEmotion.DetectFromText("诶？这居然是 7K 的图。")}");
+        Check("表情：shy 被认成支持的表情（立绘 plshy 本来就有）",
+              SwaetEmotion.IsSupported("shy") && SwaetEmotion.IsSupported("laugh"));
+        Check("表情兜底：关系近（≥480）时被夸 → 害羞；关系远 → 大笑",
+              SwaetEmotion.FromFavorDelta(5, 589) == "shy" && SwaetEmotion.FromFavorDelta(5, 100) == "laugh"
+              && SwaetEmotion.FromFavorDelta(-3, 589) == "angry");
+        Check("提示词里给了 [[emotion:shy]] 并且写死「夸他的时候别用 laugh」",
+              Persona.BuildSystem(560, "", "").Contains("emotion:shy")
+              && Persona.BuildSystem(560, "", "").Contains("不要**用 laugh"), "Persona 的表情表");
+
+        // ==================== 真机实锤 2026-10-02 15:12→15:21：旧数据污染 ====================
+        // 主人选着《Fractured Angel》问「这张什么难度」，她答的是《Hitsugi to Futago ~ Epsilon ~》——
+        // 那条数据是她 15:12 自己编的（memory.json 里躺着），之后每问一次就原样复述一遍。
+        // 下面几条守着「以后不许再发生」。
+        string realAllowed = "这张图的难度：rework 难度 6.851，米档位「Alpha mid/high」，长条占比 19.5%，面档位「< LN 5 mid」";
+        string poisoned = "（凑近屏幕）Hitsugi to Futago ~ Epsilon ~ 这张，米档位 Epsilon mid/high，长条占比 0.0%，键型是 Rice。";
+
+        var tierForeign = SwaetTierGate.FindForeign(poisoned, realAllowed);
+        Check("档位闸门：数据里没有的档位名（真机那条 Epsilon mid/high）会被抓出来",
+              tierForeign.Count > 0
+              && string.Join("|", tierForeign).ToLowerInvariant().Replace(" ", "").Contains("epsilonmid/high"),
+              string.Join("、", tierForeign));
+        Check("档位闸门：本图的档位名照抄不拦",
+              SwaetTierGate.FindForeign("米档位 Alpha mid/high，面档位 < LN 5 mid，rework 难度 6.851。", realAllowed).Count == 0);
+        Check("档位闸门：少写小档（Alpha mid）不算编",
+              SwaetTierGate.FindForeign("米档位 Alpha mid", realAllowed).Count == 0);
+        Check("档位闸门：数据里只给了「Epsilon」，她自己补小档就是编",
+              SwaetTierGate.FindForeign("米档位 Epsilon mid/high", "主人说过：这张是 Epsilon").Count > 0);
+        Check("档位闸门：主人自己提过的档位放行（别把她问懵）",
+              SwaetTierGate.FindForeign("米档位 Epsilon mid", "主人说过：这张是 Epsilon mid").Count == 0);
+        Check("档位闸门：重说提醒里点名「现在这张图」和「历史里别的图作废」",
+              SwaetTierGate.BuildWarning(tierForeign, "DJ Raisei - Fractured Angel [x]").Contains("Fractured Angel")
+              && SwaetTierGate.BuildWarning(tierForeign, "y").Contains("别的图"));
+
+        Check("问数据判定：「这图挺难的」是感慨，不是提问",
+              !SwaetRemarkGate.AsksForData("这图挺难的"));
+        Check("问数据判定：「这图难度挺高的」也算感慨（用户特意举的例子）",
+              !SwaetRemarkGate.AsksForData("这图难度挺高的"));
+        Check("问数据判定：「这张图难度多少 / 什么段位」才算在问",
+              SwaetRemarkGate.AsksForData("这张图难度多少") && SwaetRemarkGate.AsksForData("这图什么段位"));
+
+        // 「他在问数据，她却一个数都没给」（真机 2026-10-03：问难度她反问「你要我说哪张？」）
+        Check("点名叫数据：「这张图难度多少 / 什么键型」算；「这图我打得了吗」这种判断题不算",
+              SwaetRemarkGate.AsksForDifficulty("这张图难度多少")
+              && SwaetRemarkGate.AsksForDifficulty("这图什么键型")
+              && !SwaetRemarkGate.AsksForDifficulty("这图我打得了吗"));
+        Check("「报没报数据」判定：报了数的算报、反问/打岔的不算",
+              SwaetRemarkGate.RecitesData("rework 难度 6.851，米档位 Alpha mid/high。")
+              && SwaetRemarkGate.RecitesData("4.40 星，BPM 158。")
+              && !SwaetRemarkGate.RecitesData("等下，你要我说哪张？")
+              && !SwaetRemarkGate.RecitesData("挺难的啊。（别过脸）"));
+        Check("「没给数据」的重说提醒点名最新那张图、并禁止反问",
+              SwaetRemarkGate.BuildAnswerWarning("Fractured Angel").Contains("Fractured Angel")
+              && SwaetRemarkGate.BuildAnswerWarning("x").Contains("不许反问"));
+
+        // 「这张图多少星」→ 只报官方星数（离线实测 2026-10-03：她拿 rework 报告顶了星数，还是答非所问）
+        var starReport = new MapDifficultyReport
+        {
+            MapName = "x - y [z]", SunnyStar = 6.633, SunnyLnRatio = 0.65,
+            RcLabel = "Reform 10 mid/high", OfficialStar = 4.40,
+        };
+
+        Check("问「多少星」：判定 + 兜底都只报**官方星数**（不许拿 rework 报告顶）",
+              SwaetRemarkGate.AsksForStar("这张图多少星") && SwaetRemarkGate.AsksForStar("几星啊")
+              && !SwaetRemarkGate.AsksForStar("这张图难度多少")
+              && (MapDifficulty.AnswerDataQuestion(starReport, "x", "这张图多少星", selfAlpha) ?? "").Contains("4.40")
+              && (MapDifficulty.AnswerDataQuestion(starReport, "x", "这张图多少星", selfAlpha) ?? "").Contains("官方星数"),
+              MapDifficulty.AnswerDataQuestion(starReport, "x", "这张图多少星", selfAlpha) ?? "null");
+
+        // 漏项（用户为这个投诉过两次：「没有说出 ln 的难度和具体的键型」）
+        Check("整份报告问句判定：问难度/段位要五项，只问「多少星」不逼她念五项",
+              SwaetRemarkGate.AsksForFullReport("这张图难度多少？什么段位？键型呢？")
+              && SwaetRemarkGate.AsksForFullReport("这图什么段位")
+              && !SwaetRemarkGate.AsksForFullReport("这张图多少星？"));
+
+        var fullReport = new MapDifficultyReport
+        {
+            MapName = "x - y [z]", SunnyStar = 6.633, SunnyLnRatio = 0.65,
+            RcLabel = "Reform 10 mid/high", LnLabel = "LN 10 high",
+            PatternTags = "LN（面） + tech（技）",
+        };
+
+        var missingAll = MapDifficulty.MissingItems("rework 难度 6.633，米档「Reform 10 mid/high」，面档（LN）是「LN 10 high」。", fullReport);
+        Check("漏项判定：漏了长条占比和键型 → 正好点名这两项",
+              missingAll.Count == 2 && missingAll[0].Contains("长条占比") && missingAll[1].Contains("键型"),
+              string.Join("、", missingAll));
+
+        var missingNone = MapDifficulty.MissingItems(
+            "rework 难度 6.633，米档位 Reform 10 mid/high，面档位 LN 10 high，长条占 65%，键型是 LN 加 tech。", fullReport);
+        Check("漏项判定：五项都报了 → 一项都不算漏", missingNone.Count == 0, string.Join("、", missingNone));
+
+        var missingAbbrev = MapDifficulty.MissingItems("rework 6.633，米档 Reform 10，面档 LN 10，长条 65%，键型 LN。", fullReport);
+        Check("漏项判定：档位小档写简略（Reform 10 / LN 10）不算漏 —— 只有「键型」那一项算漏",
+              missingAbbrev.Count == 1 && missingAbbrev[0].Contains("键型") && missingAbbrev[0].Contains("tech"),
+              string.Join("、", missingAbbrev));
+        Check("漏项判定：纯 LN 图（标签全是判不准的口径词）→ 不算漏（别让她反复重说）",
+              MapDifficulty.MissingItems("rework 6.633，米档 Reform 10，面档 LN 10，长条 65%，键型 LN。",
+                                        new MapDifficultyReport { SunnyStar = 6.633, SunnyLnRatio = 0.65, RcLabel = "Reform 10 mid/high", LnLabel = "LN 10 high", PatternTags = "LN（面）" }).Count == 0);
+        Check("漏项提醒写死「一项都不许漏」并列出漏的项",
+              SwaetRemarkGate.BuildMissingWarning(missingAll).Contains("一项都不许漏")
+              && SwaetRemarkGate.BuildMissingWarning(missingAll).Contains("长条占比"));
+
+        // ---- 判断题：「我能不能打」 —— 用户 2026-10-03 截图：她无脑念了一遍 rework 数据 ----
+        Check("判断题判定：「我能不能打 / 打得了吗 / 打得过吗 / 这图我能打」都算判断题",
+              SwaetRemarkGate.AsksJudgement("这张图我能不能打？")
+              && SwaetRemarkGate.AsksJudgement("这图我打得了吗")
+              && SwaetRemarkGate.AsksJudgement("这张图打得过吗")
+              && SwaetRemarkGate.AsksJudgement("这图我能打"));
+        // 用户 2026-10-03 第二次反馈：「问她『这图能不能打』『这图能不能行』时太容易直接贴脸 rework 数据」
+        Check("判断题判定：「这图能不能行 / 行不行 / 会不会太难 / 值不值得打」也算（以前漏了）",
+              SwaetRemarkGate.AsksJudgement("这图能不能行")
+              && SwaetRemarkGate.AsksJudgement("这图行不行啊")
+              && SwaetRemarkGate.AsksJudgement("这张图会不会太难了")
+              && SwaetRemarkGate.AsksJudgement("值不值得打这张")
+              && SwaetRemarkGate.AsksJudgement("这图适合我吗"));
+        Check("判断题判定：真正的数据问句**不**算判断题（别把报数那题也拦了）",
+              !SwaetRemarkGate.AsksJudgement("这张图难度多少？什么段位？键型呢？")
+              && !SwaetRemarkGate.AsksJudgement("这张图多少星")
+              && !SwaetRemarkGate.AsksJudgement("jumpstream 占多少"));
+
+        // ---- 推荐一张图（用户 2026-10-03：「她直接按照当前选的谱难度来推荐了，不像真人的回复」）----
+        Check("推荐问句判定：「推荐一张 / 打什么好 / 有什么图 / 换一张」都算",
+              SwaetRemarkGate.AsksRecommendation("给我推荐一张图打吧")
+              && SwaetRemarkGate.AsksRecommendation("我打什么好啊")
+              && SwaetRemarkGate.AsksRecommendation("有什么图能打吗")
+              && SwaetRemarkGate.AsksRecommendation("换一张吧")
+              && !SwaetRemarkGate.AsksRecommendation("这张图什么难度"));
+
+        var pool = new List<MapLibrary.Candidate>
+        {
+            new("Camellia - Ghost (x) [4K Insane]", "k1", 4.20, 4, DateTimeOffset.Now.AddDays(-3)),
+            new("DJ Genki - Einherjar Joker (Angki) [Ragnarok]", "k2", 6.70, 4, null),
+            new("Camellia - Ghost (x) [4K Hard]", "k3", 3.10, 4, null),
+            new("Someone - Far Away [7K]", "k4", 4.30, 7, null),
+        };
+
+        var picked = MapLibrary.Pick(pool, 4.40, 3);
+        Check("推荐候选：只挑键数对得上的（4K 的人别给他推 7K）——Pick 之前的过滤在 FromGame 里，这里核对不重复/数量",
+              picked.Count == 3 && picked.Distinct().Count() == 3,
+              string.Join("、", picked.ConvertAll(c => c.Name)));
+
+        var near4k = MapLibrary.Pick(pool.Where(c => c.Keys == 4).ToList(), 4.40, 3);
+        Check("推荐候选：难度接近的优先（±0.8 星内），且「他打过的」保留在列表里",
+              near4k.Count == 3 && near4k.Exists(c => c.Name.Contains("Ghost (x) [4K Insane]")),
+              string.Join("、", near4k.ConvertAll(c => $"{c.Name}/{c.Star:F2}")));
+        Check("推荐闸门：她报出候选里的某一张 → 放行；只顾着说当前这张 → 抓住",
+              MapLibrary.MentionsAny("（凑近屏幕）要不试试 DJ Genki - Einherjar Joker 那张？6.7 星你打过。", near4k)
+              && !MapLibrary.MentionsAny("（凑近屏幕）就现在这张挺好呀，难度也合适。", near4k));
+        Check("推荐兜底：代码点名一张候选（带星数/键数/打过没有）",
+              (MapLibrary.AnswerRecommendation(near4k, true) ?? "").Contains("星")
+              && (MapLibrary.AnswerRecommendation(near4k, true) ?? "").Contains("试试"));
+        Check("推荐上下文：写死「只能从列表里挑、不许拿现在这张敷衍」",
+              MapLibrary.Describe(near4k, true).Contains("只能从这里面挑")
+              && MapLibrary.Describe(near4k, true).Contains("不许")
+              && MapLibrary.Describe(new List<MapLibrary.Candidate>(), false).Contains("读不到他的谱库"));
+        Check("推荐的重说提醒把候选名单列出来", MapLibrary.BuildMissedWarning(near4k).Contains("候选只有这些"));
+
+        var judgeReport2 = new MapDifficultyReport
+        {
+            MapName = "BlackY - Mirrorwall [LNpai's MAXIMUM]", SunnyStar = 6.633, SunnyLnRatio = 0.65,
+            RcLabel = "Reform 10 mid/high", LnLabel = "LN 10 high", PatternTags = "LN（面） + tech（技）",
+        };
+
+        string judgeLine = PlayerLevel.AnswerJudgement(judgeReport2, selfAlpha) ?? "";
+        Check("代码答判断题：给判断 + 依据（rework 难度 + 他填的水平），且**不念五项报告**",
+              judgeLine.Contains("打") && judgeLine.Contains("6.633")
+              && (judgeLine.Contains("alpha") || judgeLine.Contains("面"))   // 面（LN）优先，用的是他填的面段位
+              && MapDifficulty.MissingItems(judgeLine, judgeReport2).Count >= 3, judgeLine);
+        Check("代码答判断题：他真的没填水平时，如实说不敢替他决定",
+              (PlayerLevel.AnswerJudgement(judgeReport2, new PlayerLevel.Self("未设置", "未设置")) ?? "").Contains("不敢"));
+        Check("代码答判断题：难度没算出来时也不瞎猜",
+              (PlayerLevel.AnswerJudgement(null, selfAlpha) ?? "").Contains("还没算出难度"));
+
+        string judged = MapDifficulty.AnswerDataQuestion(judgeReport2, "x", "这图我能不能打", selfAlpha) ?? "";
+        Check("答砸了以后的兜底：判断题走判断、不走数据报告",
+              judged.Contains("打") && !judged.Contains("长条占比"), judged);
+        Check("答砸了以后的兜底：问数据那题仍然走五项报告",
+              (MapDifficulty.AnswerDataQuestion(judgeReport2, "x", "这张图难度多少", selfAlpha) ?? "").Contains("长条占比"));
+        // 用户 2026-10-03：「太容易直接贴脸 rework 数据了导致答非所问」——没问数据时兜底也不许贴报告
+        Check("答砸了以后的兜底：他没问难度数据时**不许**贴五项报告",
+              MapDifficulty.AnswerDataQuestion(judgeReport2, "x", "这图怎么样啊", selfAlpha) == null
+              && MapDifficulty.AnswerDataQuestion(judgeReport2, "x", "这首歌叫什么名字", selfAlpha) == null);
+        Check("判断题的重说提醒写死「最多提一个数、不许念五项」",
+              SwaetRemarkGate.BuildJudgementWarning("x").Contains("最多提一个数")
+              && SwaetRemarkGate.BuildJudgementWarning("x").Contains("不许"));
+
+        // ---- 具体键型：必须给数（用户早就要求过「某些确切数据要答得出来」）----
+        var patReport = new MapDifficultyReport
+        {
+            MapName = "BlackY - Mirrorwall [LNpai's MAXIMUM]", SunnyStar = 6.633, SunnyLnRatio = 0.65,
+            RcLabel = "Reform 10 mid/high", LnLabel = "LN 10 high", PatternTags = "LN（面） + tech（技）",
+            PatternDetail = "主类别「Minitrills Tech」；Stream「Minitrills 16.0%、Rolls 2.3%、Trills 10.4%」；"
+                            + "Chordstream「Jumpstream 53.5%、Jumptrill 13.6%」",
+        };
+
+        Check("具体键型问句判定：「这图有 trill 吗 / jumpstream 占多少」算，问别的（时长）不算",
+              MapDifficulty.AsksAboutPattern("这图有 trill 吗？", patReport)
+              && MapDifficulty.AsksAboutPattern("jumpstream 占多少？", patReport)
+              && !MapDifficulty.AsksAboutPattern("这图多长、BPM 多少", patReport));
+        Check("代码答具体键型：从（和卡片同源的）明细里抄那一项的百分比",
+              (MapDifficulty.SpeakPattern(patReport, "这图有 trill 吗") ?? "").Contains("Trills 10.4%"),
+              MapDifficulty.SpeakPattern(patReport, "这图有 trill 吗") ?? "null");
+        Check("答砸了以后的兜底：问具体键型走明细那一项（不是整份报告）",
+              (MapDifficulty.AnswerDataQuestion(patReport, "x", "jumpstream 占多少", selfAlpha) ?? "").Contains("Jumpstream 53.5%"));
+
+        // ---- 「他问难度、可这张图我这边真没数据」→ 必须如实说不知道（用户 2026-10-03）----
+        Check("「如实说没有」判定：说了就放行，含糊过去不算",
+              SwaetRemarkGate.SaysNoData("这张图我这边还没算出来，等算完我再说")
+              && SwaetRemarkGate.SaysNoData("不知道诶，我这边没数据")
+              && !SwaetRemarkGate.SaysNoData("大概七八段的图吧"));
+        Check("没算出数据却没说 → 重说提醒写死「不许拿别的图顶、不许自己估」",
+              SwaetRemarkGate.BuildNoDataWarning("Fractured Angel").Contains("Fractured Angel")
+              && SwaetRemarkGate.BuildNoDataWarning("x").Contains("不许自己估"));
+
+        // ---- 「她搬了别的图的名字」（真机 2026-10-02 15:46→15:48：`Murumo's Hard` 换了三张图还在复述）----
+        string currentCtx = "【主人现在选中的这张图】谱面信息：星数 3.36，难度名「EXPERT」，谱师 ML-ysg，BPM 200，键位 4K。"
+                            + "（这张图的难度：rework 难度 4.036，米档位「Reform 3 high」）";
+
+        string[] oldAnswers =
+        {
+            "（凑近屏幕）Murumo's Hard 才 3.35 星，BPM 195 呢，榜上全是 99.99%，你还挑。",
+            "（凑近屏幕）这张 3.35 星，Murumo's Hard。键型是 HB 加 chordjack，双押多，节奏碎。",
+        };
+
+        var staleNames = SwaetStaleNameGate.StaleWords(oldAnswers, currentCtx);
+        Check("旧图名闸门：她以前说过、这次没给过的英文词会被认出来（Murumo）",
+              staleNames.Exists(w => w.Equals("Murumo", StringComparison.OrdinalIgnoreCase)),
+              string.Join("、", staleNames));
+        Check("旧图名闸门：这次上下文里给过的词**不算**旧的（EXPERT / rework / Reform 都不在内）",
+              !staleNames.Exists(w => w.Equals("EXPERT", StringComparison.OrdinalIgnoreCase))
+              && !staleNames.Exists(w => w.Equals("rework", StringComparison.OrdinalIgnoreCase))
+              && !staleNames.Exists(w => w.Equals("Reform", StringComparison.OrdinalIgnoreCase)));
+        Check("旧图名闸门：她这次又搬旧图名 → 抓出来",
+              SwaetStaleNameGate.FindStale("（凑近屏幕）这张 3.35 星，Murumo's Hard。键型是 HB 加 chordjack。", staleNames).Count > 0);
+        Check("旧图名闸门：用的是这次给的图名 → 放行",
+              SwaetStaleNameGate.FindStale("（凑近屏幕）Don't Fight The Music 这张，rework 难度 4.036，米档 Reform 3 high。", staleNames).Count == 0);
+        Check("旧图名闸门：提到别的图的旧回答会被剔出这次的请求",
+              SwaetStaleNameGate.ShouldDrop(oldAnswers[1], staleNames)
+              && !SwaetStaleNameGate.ShouldDrop("（别过脸）歇会儿吧，我又没催你。", staleNames));
+        Check("旧图名闸门的重说提醒点名现在这张图、并写死只许用这次的图名",
+              SwaetStaleNameGate.BuildWarning(new List<string> { "Murumo" }, "Chroma - Don't Fight The Music [EXPERT]")
+                  .Contains("Don't Fight The Music")
+              && SwaetStaleNameGate.BuildWarning(new List<string> { "Murumo" }, "x").Contains("只许用这一次"));
+
+        // ---- 不合时宜的感情台词（用户 2026-10-03：「和她讨论图的难度时她时不时蹦出一句『才没有更喜欢你』」）----
+        Check("跑题闸门：认出「才没有更喜欢你」这类与问题无关的感情台词",
+              SwaetOffTopicGate.FindRelationshipNoise("（脸红）……我、我才没有更喜欢你呢！").Count > 0
+              && SwaetOffTopicGate.FindRelationshipNoise("（凑近屏幕）rework 难度 4.036，米档 Reform 3 high。").Count == 0);
+        Check("跑题闸门：只有他问的是**游戏里的事**才拦（日常闲聊不拦）",
+              SwaetRemarkGate.AsksAboutGame("这张图什么难度")
+              && SwaetRemarkGate.AsksAboutGame("这图我能不能打")
+              && SwaetRemarkGate.AsksAboutGame("这首歌名叫什么")
+              && !SwaetRemarkGate.AsksAboutGame("今天好累啊")
+              && !SwaetRemarkGate.AsksAboutGame("你在干嘛"));
+        Check("跑题闸门的重说提醒写死「先答问题、不许提关系感情」",
+              SwaetOffTopicGate.BuildWarning(new List<string> { "喜欢你" }, "x").Contains("先把他问的说清楚")
+              && SwaetOffTopicGate.BuildWarning(new List<string> { "喜欢你" }, "x").Contains("不许"));
+
+        // ---- 提示词分模式：他问正事时**不喂样例台词**（那句「才没有更喜欢你」就是样例）----
+        string sysAnswer = Persona.BuildSystem(560, "", "", answerMode: true);
+        string sysCasual = Persona.BuildSystem(560, "", "", answerMode: false);
+
+        Check("问正事时的 system prompt：不喂这一档的样例台词",
+              !sysAnswer.Contains("你这一档平时说话的语气")
+              && sysAnswer.Contains("他正在问你**游戏里的事**"), sysAnswer.Split('\n')[2]);
+        Check("问正事时的 system prompt：写死「不许提关系/感情/害羞/撒娇」",
+              sysAnswer.Contains("不许**在回答里提关系、感情、害羞、撒娇") || sysAnswer.Contains("感情、害羞、撒娇"),
+              sysAnswer.Split('\n')[3]);
+        Check("日常闲聊时的 system prompt：仍然给样例台词（分档语气靠它）",
+              sysCasual.Contains("你这一档平时说话的语气"));
+        string sysAnswerWithSamples = Persona.BuildSystem(560, "", "", answerMode: false);
+        Check("样例台词块写死了「一个字都不许出现在你的回答里」",
+              sysAnswerWithSamples.Contains("一个字都不许出现在你的回答里"));
+
+        // ---- 成对示例（Ali:Chat 写法，2026-10-24 补）----
+        Check("闲聊版有**成对示例**（他这么问 → 她这么接），不是只有单句台词",
+              sysCasual.Contains("你平时怎么接话") && sysCasual.Contains("主人：再陪我一会儿。")
+              && sysCasual.Contains("她："), sysCasual.Split('\n').Length + " 行");
+        Check("问正事版里**没有**闲聊示例（撒娇台词不许漏进难度回答）",
+              !sysAnswer.Contains("再陪我一会儿") && !sysAnswer.Contains("你平时怎么接话")
+              && sysAnswer.Contains("他问正事时你怎么接"));
+        Check("示例按关系分档：冷淡档赶人 / 亲近档黏人，两版不一样",
+              Persona.BuildSystem(20, "", "").Contains("拍开你的手")
+              && Persona.BuildSystem(1000, "", "").Contains("拽住你的袖子")
+              && !Persona.BuildSystem(20, "", "").Contains("拽住你的袖子"));
+
+        // ⚠️ 这条最重要：示例里**不许有阿拉伯数字 / 键型词 / 档位名 / 机制词** ——
+        //    数字闸门、键型闸门、档位闸门的「允许集合」都是从 system 里取的，示例写进去就等于永久放行。
+        var allExamples = new List<string>();
+
+        foreach (int f in new[] { 0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000 })
+        foreach (var (ask, reply) in SwaetLines.ExampleExchanges(f))
+            allExamples.Add(ask + "｜" + reply);
+
+        foreach (var (ask, reply) in SwaetLines.AnswerExchanges())
+            allExamples.Add(ask + "｜" + reply);
+
+        string[] banned = { "长条", "双押", "纵连", "散点", "米档", "面档", "rework", "规则", "权重", "阈值", "话题锁", "算法", "参数", "记忆块", "插件", "代码" };
+
+        Check("示例里一个阿拉伯数字都没有（否则数字闸门会永久放行那些数）",
+              allExamples.All(x => !x.Any(char.IsDigit)), allExamples.Count + " 条示例");
+        Check("示例里没有键型词 / 档位名 / 机制词（否则对应闸门的允许集合被污染）",
+              allExamples.All(x => !banned.Any(x.Contains)));
+        Check("十档里每一档都能取到示例（不会某档拿到空列表）",
+              new[] { 0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000 }
+                  .All(f => SwaetLines.ExampleExchanges(f).Count >= 3));
+
+        // ---- 长期记忆只列一遍（以前重复 20 行 / 1229 字，占 system 的 14%）----
+        var dupMem = new SwaetMemory();
+        dupMem.LongTerm.Add("主人喜欢在深夜打长条图");
+        dupMem.LongTerm.Add("主人讨厌被催睡觉");
+        dupMem.History.Add(new ChatMessage("user", "今天有点累"));
+        dupMem.Notes.Add("主人最近在练一张图");
+
+        string dupBlock = SwaetBrain.BuildMemoryBlock(dupMem);
+        Check("长期记忆在 system 里**只列一遍**（① 和【长期记忆】不再各列一次）",
+              dupMem.LongTerm.All(l => dupBlock.Split(l).Length - 1 == 1),
+              $"出现过 {dupBlock.Split("主人喜欢在深夜打长条图").Length - 1} 次");
+        Check("跳过重复以后，笔记块照常还在（只是长期记忆那份不重复）",
+              dupBlock.Contains("主人最近在练一张图") && dupBlock.Contains("① 你长期记得的事"));
+        Check("NotesBlock 自己默认仍列长期记忆（其它调用方行为不变）",
+              dupMem.NotesBlock().Contains("主人喜欢在深夜打长条图"));
+
+        // ---- 当前话题优先（用户 2026-10-24 第 2 条：「让当前聊天的话题回复权重大一些」）----
+        long topicNowMs = DateTimeOffset.Now.ToUnixTimeMilliseconds();
+
+        var topicMem = new SwaetMemory();
+        topicMem.LongTerm.Add("主人喜欢深夜打图");
+        topicMem.History.Add(new ChatMessage("user", "我在想学校的事", weight: 4.0) { AtMs = topicNowMs - 300000 });
+        topicMem.History.Add(new ChatMessage("assistant", "那你打算怎么办？", weight: 3.0) { AtMs = topicNowMs - 240000 });
+        topicMem.History.Add(new ChatMessage("user", "我在想要不要请假", weight: 4.0) { AtMs = topicNowMs - 60000 });
+        topicMem.AddScene("[打完] 某张图 4.7★");
+
+        string curTopic = topicMem.CurrentTopicBlock();
+        string topicBlock = SwaetBrain.BuildMemoryBlock(topicMem);
+
+        Check("记忆块**最前面**就是【你们此刻正在聊的话题】（排在长期记忆之前）",
+              topicBlock.Contains("此刻正在聊的话题")
+              && topicBlock.IndexOf("此刻正在聊的话题") < topicBlock.IndexOf("① 你长期记得的事"),
+              topicBlock.Substring(0, Math.Min(26, topicBlock.Length)));
+        Check("当前话题只取**真聊天**：打图事件不进，末尾那条还没被回答的话也不重复列",
+              curTopic.Contains("我在想学校的事") && curTopic.Contains("那你打算怎么办")
+              && !curTopic.Contains("我在想要不要请假") && !curTopic.Contains("打完"),
+              curTopic.Split('\n')[1]);
+        Check("当前话题块写死「不许另起话题」+「话题和游戏无关时别提连击/准度」",
+              curTopic.Contains("不许另起话题") && curTopic.Contains("连击")
+              && curTopic.Contains("永远优先"));
+
+        // 真机导出时抓到的坑：打了一晚上图之后，历史尾巴上只剩几小时前的聊天，
+        // 那段被当成"此刻正在聊"摆到了【最高优先级】（里面是「帮我查一下 osu!lazer 最新版本」）。
+        var staleMem = new SwaetMemory();
+        staleMem.History.Add(new ChatMessage("user", "帮我看看明天南宁什么天气", weight: 4.0) { AtMs = topicNowMs - 3L * 3600 * 1000 });
+        staleMem.History.Add(new ChatMessage("assistant", "好，我看看。", weight: 3.0) { AtMs = topicNowMs - 3L * 3600 * 1000 + 60000 });
+
+        Check("几小时前的旧对话**不算**「此刻正在聊的话题」（打图途中不该被叫去接旧话题）",
+              staleMem.CurrentTopicBlock().Length == 0
+              && !SwaetBrain.BuildMemoryBlock(staleMem).Contains("【你们此刻正在聊的话题（"),
+              $"msgs={staleMem.CurrentTopicMessages().Count} len={staleMem.CurrentTopicBlock().Length}");
+
+        var recMem = new SwaetMemory();
+        recMem.History.Add(new ChatMessage("user", "推荐我打什么键型", weight: 4.0) { AtMs = topicNowMs - 19L * 24 * 3600 * 1000 });
+        recMem.History.Add(new ChatMessage("user", "明天不去学校", weight: 4.0) { AtMs = topicNowMs - 60000 });
+
+        string recBlock = recMem.ImportantBlock(6);
+        Check("同等权重下「刚刚说过的」排在 19 天前的重话前面（近因加成）",
+              recBlock.IndexOf("明天不去学校") < recBlock.IndexOf("推荐我打什么键型"),
+              recBlock.Split('\n').FirstOrDefault(l => l.StartsWith("- ")) ?? recBlock);
+
+        var skipMem = new SwaetMemory();
+        skipMem.History.Add(new ChatMessage("user", "我在想学校的事", weight: 4.0) { AtMs = topicNowMs - 300000 });
+        skipMem.History.Add(new ChatMessage("assistant", "嗯？", weight: 3.0) { AtMs = topicNowMs - 200000 });
+        skipMem.History.Add(new ChatMessage("user", "我在想要不要请假", weight: 4.0) { AtMs = topicNowMs - 60000 });
+
+        string skipBlock = SwaetBrain.BuildMemoryBlock(skipMem);
+        Check("当前话题里逐字列过的话，不会在「先依据这些」那块再列一遍",
+              skipBlock.Split("我在想学校的事").Length - 1 == 1,
+              $"出现 {skipBlock.Split("我在想学校的事").Length - 1} 次");
+
+        // ---- 滚动摘要（用户 2026-10-24 第 1 条）----
+        var summaryMem = new SwaetMemory();
+
+        for (int i = 0; i < 30; i++)
+        {
+            string text = i % 2 == 0 ? $"第{i}句：我今天在忙学校的事" : $"第{i}句：那你别太累了";
+            summaryMem.History.Add(new ChatMessage(i % 2 == 0 ? "user" : "assistant", text, weight: 3.0)
+            {
+                AtMs = topicNowMs - (30 - i) * 60000L,
+            });
+        }
+
+        Check("滚动摘要：旧聊天攒够、而且最近 12 条不动时才触发",
+              SwaetSummary.ShouldUpdate(summaryMem)
+              && SwaetSummary.PickBatch(summaryMem).Count == SwaetSummary.MaxBatch
+              && SwaetSummary.PickBatch(summaryMem)[0].Content.Contains("第0句"),
+              $"batch={SwaetSummary.PickBatch(summaryMem).Count}");
+
+        string summaryUser = SwaetSummary.BuildUser(summaryMem, SwaetSummary.PickBatch(summaryMem));
+        Check("摘要请求同时带「旧摘要」和「这一批对话」，并写死不许编",
+              summaryUser.Contains("已有的更早摘要") && summaryUser.Contains("这一批新对话")
+              && summaryUser.Contains("主人：") && SwaetSummary.SystemPrompt.Contains("不许编"),
+              summaryUser.Split('\n')[0]);
+
+        var summaryBatch = SwaetSummary.PickBatch(summaryMem);
+        int summaryLen = SwaetSummary.Apply(summaryMem, "摘要：他最近在忙学校的事，说好晚上一起打图。", summaryBatch);
+
+        Check("摘要写回记忆，并覆盖到这一批的最后一条",
+              summaryLen > 0 && summaryMem.RollingSummary.Contains("学校的事")
+              && summaryMem.SummaryUntilMs == summaryBatch[^1].AtMs
+              && !SwaetSummary.ShouldUpdate(summaryMem),
+              $"len={summaryLen} until={summaryMem.SummaryUntilMs}");
+
+        string summaryBlock = SwaetSummary.Block(summaryMem);
+        Check("摘要块进 system 时标明「更早以前 / 不是原话」",
+              summaryBlock.Contains("更早以前") && summaryBlock.Contains("不是原话")
+              && summaryBlock.Contains("学校的事"), summaryBlock);
+
+        Check("摘要清洗：去掉「摘要：」和行首符号，太长会截断",
+              SwaetSummary.Clean("摘要：\n- 他最近在忙\n- 晚上打图") == "他最近在忙 晚上打图"
+              && SwaetSummary.Clean(new string('啊', 2000)).Length <= SwaetSummary.MaxChars + 1,
+              SwaetSummary.Clean("摘要：\n- 他最近在忙\n- 晚上打图"));
+
+        // ★ 真机 17:54/17:56/17:58 三次重启都把同一批对话重新摘要了一遍：
+        //   Load() 只拷了 History/Notes/LongTerm/Profile，**没拷 RollingSummary/SummaryUntilMs**。
+        string memDir = Path.Combine(Path.GetTempPath(), "swaet_mem_load_" + Guid.NewGuid().ToString("N")[..6]);
+        Directory.CreateDirectory(Path.Combine(memDir, "swaet"));
+        File.WriteAllText(Path.Combine(memDir, "swaet", "memory.json"),
+                          "{\"History\":[],\"Notes\":[],\"LongTerm\":[],\"RollingSummary\":\"旧摘要还在\","
+                          + "\"SummaryUntilMs\":123456,\"mood\":{\"happy\":0.7},\"moodAtMs\":0}",
+                          System.Text.Encoding.UTF8);
+
+        var loadedMem = SwaetMemory.Load(memDir);
+        Check("读档会带回滚动摘要 / 摘要游标 / 心情（否则每次重启都从头摘要一遍）",
+              loadedMem.RollingSummary == "旧摘要还在" && loadedMem.SummaryUntilMs == 123456
+              && Math.Abs(SwaetMood.ScoreOf("happy") - 0.7) < 0.01,
+              $"summary={loadedMem.RollingSummary} until={loadedMem.SummaryUntilMs} happy={SwaetMood.ScoreOf("happy"):F2}");
+
+        try { Directory.Delete(memDir, true); } catch { }
+        SwaetMood.Reset();
+
+        // ---- 思考强度：聊天 / 打图评价共用一档（用户 2026-10-24 第 1 条）----
+        string thinkPanelSource = sourceDir.Length > 0 && File.Exists(Path.Combine(sourceDir, "SwaetSettingsPanel.cs"))
+            ? File.ReadAllText(Path.Combine(sourceDir, "SwaetSettingsPanel.cs"))
+            : "";
+        string thinkClientSource = sourceDir.Length > 0 && File.Exists(Path.Combine(sourceDir, "DeepSeekClient.cs"))
+            ? File.ReadAllText(Path.Combine(sourceDir, "DeepSeekClient.cs"))
+            : "";
+
+        Check("面板写明「思考强度（聊天与评价统一）」+「两条路共用」",
+              thinkPanelSource.Contains("思考强度（聊天与评价统一）") && thinkPanelSource.Contains("两条路共用"), sourceDir);
+        Check("请求日志会标出是哪条路（聊天 / 打图评价 / 重说 / 压缩记忆），以后能核对两边同档",
+              thinkClientSource.Contains("origin") && thinkClientSource.Contains("请求接口")
+              && File.ReadAllText(Path.Combine(sourceDir, "SwaetBrain.cs")).Contains("origin: \"打图评价\"")
+              && File.ReadAllText(Path.Combine(sourceDir, "SwaetBrain.cs")).Contains("origin: \"聊天\""),
+              sourceDir);
+        Check("思考档位只有**一份**配置（聊天和评价不可能各走一套）",
+              !typeof(SwaetConfig).GetProperties().Any(p => p.Name.Contains("Thinking") && p.Name != "ThinkingLevel"
+                                                            && p.Name != "ThinkingApiMode" && p.Name != "ThinkingOn"
+                                                            && p.Name != "ThinkingSupported" && p.Name != "DisableThinking"));
+
+        string unknown = MapDifficulty.UnknownForChat("DJ Raisei - Fractured Angel (Game Ver.) [remity_'s Scattered Serenity]", false);
+        Check("没算出难度时：上下文写死「如实说不知道、不许拿别的图的数顶」",
+              unknown.Contains("如实说不知道") && unknown.Contains("不许") && unknown.Contains("Fractured Angel"), unknown);
+
+        var speakReport = new MapDifficultyReport
+        {
+            MapName = "x - y [z]", SunnyStar = 6.851, SunnyLnRatio = 0.195,
+            RcLabel = "Alpha mid/high", Numeric = 10.9, LnLabel = "< LN 5 mid", PatternTags = "HB（面米混合）",
+        };
+
+        string speak = MapDifficulty.SpeakForChat(speakReport);
+        Check("代码如实报的那句带齐五项（rework + 米 + 面 + 长条占比 + 键型）",
+              speak.Contains("rework 难度 6.851") && speak.Contains("Alpha mid/high")
+              && speak.Contains("< LN 5 mid") && speak.Contains("长条占比 19.5%") && speak.Contains("键型 HB"), speak);
+        Check("代码如实报的那句是「能说出口的句子」，不是给她看的指令",
+              !speak.Contains("不许") && !speak.Contains("照抄"), speak);
+
+        Check("他在问数据而她答砸了 → 代码用真数据兜底",
+              MapDifficulty.AnswerDataQuestion(speakReport, "x - y [z]", "这张图难度多少") == speak);
+        Check("他在问数据但没算出难度 → 如实说没算出来（不瞎猜）",
+              (MapDifficulty.AnswerDataQuestion(null, "x - y [z]", "这张图什么段位") ?? "").Contains("没算出来"));
+        Check("他只是感慨 → 代码不插嘴（留给原来的兜底台词）",
+              MapDifficulty.AnswerDataQuestion(speakReport, "x - y [z]", "这图挺难的") == null);
+
+        Check("记忆卫生：念难度数据的旧回答被认出来（含「档位/占比/键型」或裸档位名）",
+              SwaetMemory.IsDataDump(poisoned)
+              && SwaetMemory.IsDataDump("（凑近屏幕）Hitsugi to Futago ~ Epsilon ~，你提的我都记得。")
+              && !SwaetMemory.IsDataDump("（别过脸）耐力不好还盯着那张图打，歇会儿吧。"));
+
+        var memGate = new SwaetMemory();
+        memGate.History.Add(new ChatMessage("user", "这张什么难度"));
+        memGate.History.Add(new ChatMessage("assistant", "（凑近屏幕）米档位 Epsilon mid/high，长条占比 0.0%。"));
+        memGate.History.Add(new ChatMessage("user", "我耐力不好"));
+        memGate.History.Add(new ChatMessage("assistant", "（别过脸）歇会儿吧，我又没催你。"));
+        memGate.History.Add(new ChatMessage("user", "这张什么难度"));
+
+        var snap = memGate.SnapshotForRequest();
+        Check("记忆卫生：请求快照里没有任何「念数据的旧回答」",
+              snap.Count == 4 && !snap.Exists(m => m.Role == "assistant" && m.Content.Contains("Epsilon")),
+              string.Join(" | ", snap.ConvertAll(m => m.Role + ":" + m.Content)));
+        Check("念数据的旧回答**原位换成占位句**（不删轮次，下一句才接得上「刚才那张」）",
+              snap.Exists(m => m.Role == "assistant" && m.Content.Contains("报过那张图的数据")),
+              string.Join(" | ", snap.ConvertAll(m => m.Content)));
+        Check("记忆卫生：「别重复」清单里也没有旧数据（否则等于给她看范文）",
+              !memGate.RecentLinesBlock().Contains("Epsilon") && memGate.RecentLinesBlock().Contains("歇会儿吧"),
+              memGate.RecentLinesBlock());
+
+        memGate.PurgeDataDumps();
+        Check("记忆卫生：读档时顺手把已经被污染的记忆文件清干净（主人的话不动）",
+              memGate.History.Count == 4 && !memGate.History.Exists(m => m.Content.Contains("Epsilon mid/high")),
+              memGate.History.Count.ToString());
+
+        // ---- 源码层：这几条都是"取用前核对指纹"，靠行为测不到（要真机对象），所以钉源码 ----
+        string watcherSource = sourceDir.Length > 0 && File.Exists(Path.Combine(sourceDir, "GameplayWatcher.cs"))
+            ? File.ReadAllText(Path.Combine(sourceDir, "GameplayWatcher.cs"))
+            : "";
+        string brainSource = sourceDir.Length > 0 && File.Exists(Path.Combine(sourceDir, "SwaetBrain.cs"))
+            ? File.ReadAllText(Path.Combine(sourceDir, "SwaetBrain.cs"))
+            : "";
+        string memorySource = sourceDir.Length > 0 && File.Exists(Path.Combine(sourceDir, "SwaetMemory.cs"))
+            ? File.ReadAllText(Path.Combine(sourceDir, "SwaetMemory.cs"))
+            : "";
+        string levelSource = sourceDir.Length > 0 && File.Exists(Path.Combine(sourceDir, "PlayerLevel.cs"))
+            ? File.ReadAllText(Path.Combine(sourceDir, "PlayerLevel.cs"))
+            : "";
+
+        Check("BuildMemoryBlock 会带上滚动摘要，并每帧检查要不要更新（源码级）",
+              brainSource.Contains("SwaetSummary.Block(memory)")
+              && brainSource.Contains("MaybeUpdateRollingSummary")
+              && SwaetSummary.ShouldUpdate(summaryMem) == false,
+              "SwaetBrain.cs / SwaetSummary.cs");
+
+        Check("选歌换图时连难度报告一起清掉（不能只清文本）",
+              idleSource.Contains("report = null;") && idleSource.Contains("r.Key != key"), "SwaetIdle.cs");
+        Check("打图那条路取报告前也核对指纹", watcherSource.Contains("r.Key != key"), "GameplayWatcher.cs");
+        Check("聊天上下文：没算出难度时明确告诉她「说不知道」",
+              brainSource.Contains("MapDifficulty.UnknownForChat"), "SwaetBrain.cs");
+        Check("聊天路径接上了档位闸门 + 代码如实报的兜底",
+              brainSource.Contains("SwaetTierGate.FindForeign") && brainSource.Contains("SwaetTierGate.BuildWarning")
+              && brainSource.Contains("MapDifficulty.AnswerDataQuestion"), "SwaetBrain.cs");
+        Check("闸门链里也有「他在问数据，她却一个数都没给」这条",
+              brainSource.Contains("SwaetRemarkGate.AsksForDifficulty")
+              && brainSource.Contains("SwaetRemarkGate.RecitesData")
+              && brainSource.Contains("SwaetRemarkGate.BuildAnswerWarning"), "SwaetBrain.cs");
+        Check("闸门链里也有「问难度却漏项」这条（五项一项都不许漏）",
+              brainSource.Contains("MapDifficulty.MissingItems")
+              && brainSource.Contains("SwaetRemarkGate.BuildMissingWarning"), "SwaetBrain.cs");
+        Check("闸门链里也有「问能不能打却念报告」这条（判断题不许念五项）",
+              brainSource.Contains("SwaetRemarkGate.AsksJudgement")
+              && brainSource.Contains("dumpedOnJudgement")
+              && brainSource.Contains("SwaetRemarkGate.BuildJudgementWarning"), "SwaetBrain.cs");
+        Check("聊天提示里写死了判断题的规矩（最多提一个数、不许念五项报告）",
+              diffAsk.Contains("能不能打") && diffAsk.Contains("最多提一个数"), "Persona.BuildChatUser");
+        Check("闸门链里也有「问具体键型却没给数」和「没数据却没说不知道」这两条",
+              brainSource.Contains("MapDifficulty.AsksAboutPattern")
+              && brainSource.Contains("SwaetRemarkGate.SaysNoData")
+              && brainSource.Contains("SwaetRemarkGate.BuildNoDataWarning"), "SwaetBrain.cs");
+        Check("闸门链里也有「问正事却冒感情台词」这条，并且 system prompt 分了模式",
+              brainSource.Contains("SwaetOffTopicGate.FindRelationshipNoise")
+              && brainSource.Contains("SwaetOffTopicGate.BuildWarning")
+              && brainSource.Contains("answerMode: gameQuestion"), "SwaetBrain.cs");
+        Check("闸门链里也有「没问数据却贴整份报告」和「让他推荐却没点名候选」这两条",
+              brainSource.Contains("reportDumped") && brainSource.Contains("SwaetRemarkGate.BuildFocusWarning")
+              && brainSource.Contains("recommendMissed") && brainSource.Contains("MapLibrary.BuildMissedWarning"),
+              "SwaetBrain.cs");
+        Check("推荐真的去他自己的谱库捞（BeatmapManager 是 protected → 反射读 + GetAllUsableBeatmapSets）",
+              sourceDir.Length > 0
+              && File.ReadAllText(Path.Combine(sourceDir, "MapLibrary.cs")).Contains("GetAllUsableBeatmapSets")
+              && File.ReadAllText(Path.Combine(sourceDir, "MapLibrary.cs")).Contains("ReadMember(game, \"BeatmapManager\")")
+              && GameplayWatcher.ReadMember(null, "x") == null,
+              "MapLibrary.cs");
+        Check("表情三段兜底里，好感度那段带上了当前好感（这样才知道该害羞还是该笑）",
+              brainSource.Contains("FromFavorDelta(reply.FavorDelta"), "SwaetBrain.cs");
+
+        // 自测钩子（开发者自己跑验证用：改 config + 重启，日志里就有完整证据，不用人打字）
+        Check("自测钩子：启动后自动问一句（dry-run，只写日志、不写记忆、不出声）",
+              pluginSource.Contains("DebugAskAtStartup") && pluginSource.Contains("dryRun: true")
+              && pluginSource.Contains("[自检] 已安排启动后自动问一句"));
+        Check("自测钩子：选歌界面也能自动问一句（跑一次自动关）",
+              idleSource.Contains("maybeDebugAsk") && idleSource.Contains("DebugAskOnSelect"));
+        Check("自测钩子：dry-run 不会把回答写进记忆、也不念语音",
+              brainSource.Contains("dryRun") && brainSource.Contains("[自检] 她的回答"));
+        Check("读档时清掉念数据的旧回答（顺手修好污染的 memory.json）",
+              memorySource.Contains("PurgeDataDumps()"), "SwaetMemory.cs");
+        Check("打图评价的提示词里写死了「不许拿官方星数当难度基准」",
+              levelSource.Contains("官方星数") && levelSource.Contains("难度基准"), "PlayerLevel.cs");
+
+        // ==================== v0.4.33：用户六条反馈 ====================
+
+        // ① 开局那一刻不该报"这一局"（真机图一：她说「准度满分一个 miss 都没有，结果连击是 0，
+        //    你是不是开头就松手了？」——那局才刚开始）
+        var startReport = new MapDifficultyReport
+        {
+            SunnyStar = 4.5, SunnyLnRatio = 0.2, RcLabel = "Reform 4 mid", LnLabel = "LN 6 mid",
+        };
+
+        string atStart = PlayerLevel.DescribeForComment(startReport, selfAlpha, 100, 0, 0, false);
+        string midRun = PlayerLevel.DescribeForComment(startReport, selfAlpha, 97.5, 2, 300, false);
+
+        Check("开局那一刻不许报「他这局：准度 100% / 连击 0」（真机图一的怪评论）",
+              !atStart.Contains("准度 100.00%") && !atStart.Contains("连击 0"),
+              atStart.Contains("他这局目前") ? "还带着「他这局目前」" : "ok（只给了难度基准）");
+        Check("真打起来了（有连击）就照常给「这局」判定",
+              midRun.Contains("他这局目前") && midRun.Contains("连击 300"), "len=" + midRun.Length);
+
+        // ② 她的评价必须和眼前这一局对得上（真机图二：成绩单 98.01% / 2995 连 / miss 5，
+        //    她说「miss 0 是干净，可 218 连…」）
+        const string wrongComment = "（戳了戳屏幕上的连击数）miss 0 是干净，可 218 连对你这水平太短了。准度该往 98 以上压的。";
+        var contradict = SwaetCommentGate.FindContradictions(wrongComment, 98.01, 5, 2995, false, true);
+
+        Check("评价和这一局对不上：说有 miss 的一局「miss 0」→ 抓住",
+              contradict.Exists(h => h.Contains("miss 0")), string.Join("；", contradict));
+        Check("评价和这一局对不上：没全连却说 FC → 抓住",
+              SwaetCommentGate.FindContradictions("这局全连打得漂亮。", 98.0, 0, 2995, false, true).Count > 0);
+        Check("评价和这一局对不上：准度没满却说满准 → 抓住",
+              SwaetCommentGate.FindContradictions("满准，一个都没掉。", 98.01, 0, 2995, true, true).Count > 0);
+        Check("说得对的评价 → 不拦",
+              SwaetCommentGate.FindContradictions("miss 5 有点可惜，2995 连也不错，准度 98 还能再压一点。",
+                                                  98.01, 5, 2995, false, true).Count == 0);
+        Check("对不上的重说提醒会报出真实成绩",
+              SwaetCommentGate.BuildWarning(contradict, 98.01, 5, 2995).Contains("准度 98.01%")
+              && SwaetCommentGate.BuildWarning(contradict, 98.01, 5, 2995).Contains("miss 5"));
+
+        // ③ 加 mod 要按加完 mod 的数据算（用户第 3 条）—— 口径照抄计数器
+        Check("mod 口径：HR → 6.462 + 0.715×OD、EZ → -20.761 + 2.566×OD（照抄它 JS 那三行）",
+              Math.Abs(SwaetMods.OdWithFlag(8, "HR") - (6.462 + 0.715 * 8)) < 1e-9
+              && Math.Abs(SwaetMods.OdWithFlag(8, "EZ") - (-20.761 + 2.566 * 8)) < 1e-9
+              && Math.Abs(SwaetMods.OdWithFlag(8, "8.5") - 8.5) < 1e-9
+              && Math.Abs(SwaetMods.OdWithFlag(8, null) - 8) < 1e-9);
+        Check("mod 口径：AP / CN 被认成「自动播放/电影模式」",
+              SwaetMods.Read(new[] { new FakeMod("AP") }).Automated
+              && SwaetMods.Read(new[] { new FakeMod("CN") }).Automated
+              && !SwaetMods.Read(new[] { new FakeMod("DT") }).Automated);
+        Check("mod 口径：DT → rate 1.5；HT → 0.75；NM → 1",
+              Math.Abs(SwaetMods.Read(new[] { new FakeMod("DT") }).SpeedRate - 1.5) < 1e-9
+              && Math.Abs(SwaetMods.Read(new[] { new FakeMod("HT") }).SpeedRate - 0.75) < 1e-9
+              && Math.Abs(SwaetMods.Read(Array.Empty<FakeMod>()).SpeedRate - 1.0) < 1e-9);
+        Check("mod 口径：lazer 的 speed_change 优先（1.2× 就按 1.2）",
+              Math.Abs(SwaetMods.Read(new[] { new FakeMod("DT", speedChange: 1.2) }).SpeedRate - 1.2) < 1e-9);
+        Check("mod 口径：rework 难度真的会随 rate 变（DT 比 NM 高）", DtHigherThanNm());
+
+        var (rateMax, rateCount, rateDetail) = CompareSunnyRates();
+        Check($"mod 口径（rate + HR/EZ OD）与原版 JS 逐位一致（{rateCount} 张 × 6 种组合）",
+              rateCount >= 60 && rateMax < 1e-9,
+              rateCount == 0 ? "找不到 _sunny_rate_ref.json（先跑 node 测试\\sunny_ref\\_sunny_rate.mjs）"
+                             : $"最大误差 {rateMax:E2}" + (rateDetail.Length > 0 ? "：" + rateDetail : ""));
+
+        // ★ 用户 2026-10-03：「rework 也要算上 DT 或其他 mod 情况下 LN 的数据」——
+        //   LN 窗口 / Azusa / Daniel 三条路都要按 mod 算，和原版 JS 逐位对照。
+        var (modMax, modCount, modDetail) = CompareModdedModels();
+        Check($"带 mod 的另外三条路（LN 窗口 / Azusa / Daniel）与原版 JS 逐位一致（{modCount} 项）",
+              modCount >= 100 && modMax < 1e-9,
+              modCount == 0 ? "找不到 _mods_ref.json（先跑 node 测试\\sunny_ref\\_mods_ref.mjs）"
+                            : $"最大误差 {modMax:E2}" + (modDetail.Length > 0 ? "：" + modDetail : ""));
+        Check("打图那条路：检测到 AP/CN/回放就整局不评论、不加好感（源码级）",
+              watcherSource.Contains("automatedPlay") && watcherSource.Contains("detectAutomatedPlay")
+              && watcherSource.Contains("ReplayPlayer"), "GameplayWatcher.cs");
+
+        // ④ 读图不该把自己的立绘算进画面（用户第 4 条）
+        Check("读图：截图前先把自己藏起来（PetOverlay.SetCaptureHidden）",
+              idleSource.Contains("SetCaptureHidden(true)") && idleSource.Contains("SetCaptureHidden(false)"), "SwaetIdle.cs");
+        Check("读图提示词也写死了「画面上你自己也在，绝对不许评价她」",
+              Persona.BuildScene(new SwaetScene { Type = "look", Song = "x - y", LookFocus = "曲绘" })
+                     .Contains("那是**你自己**"));
+
+        // ⑤ 加权短期记忆 + 压缩进长期记忆（用户第 5 条）
+        Check("记忆加权：主人说的话 > 她自己的回答 > 打图记录",
+              SwaetMemory.WeightOf("user", "我耐力不好", "chat") > SwaetMemory.WeightOf("assistant", "嗯。", "chat")
+              && SwaetMemory.WeightOf("assistant", "嗯。", "chat") > SwaetMemory.WeightOf("assistant", "第 3 句打图吐槽。", "scene"));
+        Check("记忆加权：关系/长期相关的内容自动加重",
+              SwaetMemory.WeightOf("user", "关系进入「好奇」阶段", "chat") > SwaetMemory.WeightOf("user", "这张图多少星", "chat"));
+
+        // ★ 用户 2026-10-03：「按字数加权是否有些生硬，应该按照包含的信息的**价值**来加权」
+        Check("记忆加权：按**信息价值**算，不是按字数（一长串应声 反而 < 一句承诺）",
+              SwaetMemory.WeightOf("user", new string('好', 70), "chat")
+              < SwaetMemory.WeightOf("user", "我答应你不告诉别人", "chat")
+              && SwaetMemory.WeightOf("user", "我答应你不告诉别人", "chat")
+                 > SwaetMemory.WeightOf("user", "这张图多少星", "chat")
+              && SwaetMemory.WeightOf("user", "这张图多少星", "chat")
+                 > SwaetMemory.WeightOf("user", "嗯", "chat"),
+              $"70字应声={SwaetMemory.WeightOf("user", new string('好', 70), "chat"):F1} "
+              + $"承诺={SwaetMemory.WeightOf("user", "我答应你不告诉别人", "chat"):F1} "
+              + $"问星数={SwaetMemory.WeightOf("user", "这张图多少星", "chat"):F1} "
+              + $"「嗯」={SwaetMemory.WeightOf("user", "嗯", "chat"):F1}");
+
+        Check("信息价值分：承诺 2.5 / 事实 2.0 / 关系 2.0 / 请求 1.0 / 情绪 1.0，命中越多越高",
+              SwaetMemory.value_score("我答应你，练 4K 的目标也记一下") > SwaetMemory.value_score("我最近在练 4K")
+              && SwaetMemory.value_score("我最近在练 4K") > SwaetMemory.value_score("这张图多少星")
+              && Math.Abs(SwaetMemory.value_score("这张图多少星")) < 1e-9
+              && SwaetMemory.value_score("嗯") < 0
+              && SwaetMemory.value_score("帮我推荐一张图") > 0,
+              $"承诺+事实+数字={SwaetMemory.value_score("我答应你，练 4K 的目标也记一下"):F1} "
+              + $"我最近在练 4K={SwaetMemory.value_score("我最近在练 4K"):F1} "
+              + $"问星数={SwaetMemory.value_score("这张图多少星"):F1} "
+              + $"「嗯」={SwaetMemory.value_score("嗯"):F1}");
+        Check("记忆加权：打图事件记录（scene）**不**按内容量加分（它是代码生成的短句）",
+              Math.Abs(SwaetMemory.WeightOf("assistant", "第 3 句打图吐槽。", "scene") - 0.5) < 1e-9
+              && Math.Abs(SwaetMemory.WeightOf("user", "[连击 300] 300 连 98.1%", "scene") - 1.0) < 1e-9);
+
+        var impMem = new SwaetMemory();
+        impMem.AddPlayer("嗯");
+        impMem.AddPlayer("我最近在练 4K 的 stamina 图，想先把耐力拉到能连续打三分钟不掉连");
+        impMem.LongTerm.Add("主人习惯晚上打图");
+        string impBlock = impMem.ImportantBlock(4);
+        Check("「回答先依据这些」块：长期记忆在前、他说的重话在后，并写死取舍规则（不打数字权重）",
+              impBlock.Contains("主人习惯晚上打图")
+              && impBlock.Contains("说过")
+              && impBlock.Contains("以靠前的为准")
+              && !impBlock.Contains("权重 4")
+              && impBlock.Contains("当时随口说的"),
+              impBlock.Split('\n')[0]);
+
+        int savedMax = SwaetMemory.MaxMessages;
+        SwaetMemory.MaxMessages = 20;
+
+        var wmem = new SwaetMemory();
+
+        for (int i = 0; i < 12; i++)
+            wmem.AddScene($"[连击 {100 + i}] 200 连 97.9%");
+
+        wmem.AddPlayer("我最近在练 4K 的 stamina 图");
+        wmem.AddSwaet("哦，那你多练。");
+
+        for (int i = 0; i < 16; i++)
+            wmem.AddScene($"[连击 {200 + i}] 300 连 98.1%");
+
+        Check("短期记忆超上限：先丢的是**权重最低**的打图记录（他说的那句话还留着）",
+              wmem.History.Count <= SwaetMemory.MaxMessages + SwaetMemory.CompressionThreshold
+              && wmem.History.Exists(m => m.Content.Contains("练 4K 的 stamina")),
+              $"剩 {wmem.History.Count} 条（上限 {SwaetMemory.MaxMessages + SwaetMemory.CompressionThreshold}）");
+
+        Check("短期攒够了就该压缩（达到阈值）", wmem.NeedsCompression, $"History={wmem.History.Count} 阈值={SwaetMemory.MaxMessages + SwaetMemory.CompressionThreshold}");
+
+        var batch = wmem.PickCompressionBatch(3);
+        Check("压缩批次挑的是权重最低那几条（最近 6 条不参与）",
+              batch.Count == 3 && batch.TrueForAll(m => m.Weight <= 1.0)
+              && !wmem.History.GetRange(Math.Max(0, wmem.History.Count - 6), Math.Min(6, wmem.History.Count)).Exists(m => batch.Contains(m)),
+              string.Join(" | ", batch.ConvertAll(m => m.Content)));
+
+        Check("压缩请求写明「只留长期有用的、丢掉某局成绩」并要求 1~3 行",
+              SwaetMemory.BuildCompressionUser(batch, new List<string> { "他习惯晚上打图" }).Contains("丢掉")
+              && SwaetMemory.BuildCompressionUser(batch, new List<string>()).Contains("1~3 行"));
+        var parsedLines = SwaetMemory.ParseLongTerm("- 他喜欢 4K stamina 图\n- （无）\n随便一句");
+        Check("压缩结果解析：只认「- 」开头的行，`- （无）」当没有",
+              parsedLines.Count == 1 && parsedLines[0].Contains("stamina"),
+              string.Join(" | ", parsedLines));
+
+        wmem.ApplyCompression(batch, new List<string> { "他喜欢 4K stamina 图" });
+        Check("压缩后：要点进了长期记忆、那一批从短期里移除、长期记忆会出现在 system 里",
+              wmem.LongTerm.Count >= 1 && wmem.NotesBlock().Contains("长期记忆")
+              && !wmem.History.Exists(m => batch.Contains(m)),
+              wmem.NotesBlock().Split('\n')[0]);
+
+        SwaetMemory.MaxMessages = savedMax;
+
+        // ⑦ 真机 2026-10-03 抓到的那两处（开局误报连击 / 加了 DT 数字不变）
+        Check("开局：一个键都没判定就退出的那种，不评（源码级）",
+              watcherSource.Contains("一个键都没判定就退出"), "GameplayWatcher.cs");
+        Check("结算评论用结算界面的权威成绩，不再拿过程数据当最终成绩（源码级）",
+              watcherSource.Contains("refreshFromResultsScore")
+              && watcherSource.Contains("ReadMember(resultsScreen, \"Score\")")
+              && watcherSource.Contains("Miss = miss > 0 ? miss : countMisses()")
+              && watcherSource.Contains("Math.Max(maxComboSeen, score.Combo.Value)"), "GameplayWatcher.cs");
+
+        var statsDict = new Dictionary<string, int> { ["Perfect"] = 100, ["Miss"] = 4, ["ComboBreak"] = 1 };
+        Check("结算成绩解析：Miss 只数判定结果里的 Miss 类（4），物件总数会全加（105）",
+              GameplayWatcher.countMissesIn(statsDict) == 4 && GameplayWatcher.sumAll(statsDict) == 105,
+              $"miss={GameplayWatcher.countMissesIn(statsDict)} 总数={GameplayWatcher.sumAll(statsDict)}");
+
+        // ★ 真机 2026-10-04 抓到的**误判**：558 音符的图（IgnoreHit=476）被当成 1034 个物件 → 全连被判成没全连
+        var fcStats = new Dictionary<string, int>
+        {
+            ["Perfect"] = 388, ["Great"] = 161, ["Good"] = 9, ["Ok"] = 0, ["Meh"] = 0,
+            ["Miss"] = 0, ["IgnoreHit"] = 476, ["ComboBreak"] = 0, ["SmallTickHit"] = 0,
+        };
+        Check("全连判定只数真判定（Perfect/Great/Good/Ok/Meh/Miss）：558 音符的全连不能被 IgnoreHit 顶成 1034",
+              GameplayWatcher.sumJudgements(fcStats) == 558 && GameplayWatcher.sumAll(fcStats) == 1034,
+              $"真判定合计={GameplayWatcher.sumJudgements(fcStats)}，全加={GameplayWatcher.sumAll(fcStats)}（含 IgnoreHit）");
+        Check("全连规则：miss 0 且最大连击 = 真判定合计 → 是 FC（这就是 18:04 那局的真相）",
+              558 == GameplayWatcher.sumJudgements(fcStats) && GameplayWatcher.countMissesIn(fcStats) == 0);
+        Check("结算的全连判定用的是 sumJudgements（不再是全加）（源码级）",
+              watcherSource.Contains("sumJudgements(ReadMember(info, \"MaximumStatistics\"))"), "GameplayWatcher.cs");
+
+        Check("选歌 mod 从 OsuGameBase.SelectedMods 读（SongSelect 上那个不存在的 Mods 不再读）（源码级）",
+              idleSource.Contains("ReadMember(game, \"SelectedMods\")")
+              && idleSource.Contains("modSelectOverlay")
+              && !idleSource.Contains("ReadMember(screen, \"Mods\")"), "SwaetIdle.cs");
+        Check("换了 mod 会让缓存下来的难度报告作废重算（源码级）",
+              idleSource.Contains("lastModsSig") && idleSource.Contains("patternModsSig")
+              && idleSource.Contains("modsSignature"), "SwaetIdle.cs");
+        Check("mod 口径会打进日志（真机排查「DT 到底有没有生效」靠这行）",
+              SwaetMods.Note(new[] { new FakeMod("DT") }).Contains("DT")
+              && SwaetMods.Note(new[] { new FakeMod("DT") }).Contains("1.5")
+              && SwaetMods.Note(Array.Empty<FakeMod>()).Length == 0,
+              SwaetMods.Note(new[] { new FakeMod("DT") }));
+
+        // ⑧ 真机 2026-10-03 图一 + 「记忆很弱」：miss 多算 / 压缩又被 Save() 削平 / 追问刚说过的话
+        var statDict = new Dictionary<string, int>
+        {
+            ["Perfect"] = 743, ["Great"] = 270, ["Good"] = 12,
+            ["Ok"] = 3, ["Meh"] = 2, ["Miss"] = 5, ["IgnoreMiss"] = 3,
+        };
+        Check("结算 miss 只数真正的 Miss（成绩单 MISS 5 + IgnoreMiss 3 → 必须报 5，不是 8）",
+              GameplayWatcher.countMissesIn(statDict) == 5,
+              $"算出来 {GameplayWatcher.countMissesIn(statDict)}（真机图一就是这里多算了 3）");
+        Check("结算判定明细能摊平成一行（日志排查用）",
+              GameplayWatcher.describeStats(statDict).Contains("Miss=5")
+              && GameplayWatcher.describeStats(statDict).Contains("Perfect=743"),
+              GameplayWatcher.describeStats(statDict));
+
+        int savedMax2 = SwaetMemory.MaxMessages;
+        SwaetMemory.MaxMessages = 6;
+
+        var capList = new List<ChatMessage>();
+
+        for (int i = 0; i < 20; i++)
+            capList.Add(new ChatMessage("user", $"第 {i} 句", "", "chat", 1.0));
+
+        SwaetMemory.TrimOldestToCap(capList);
+        Check("落盘裁剪用 HardCap（MaxMessages+8）而不是 MaxMessages（否则压缩又是死代码）",
+              SwaetMemory.HardCap == 14 && capList.Count == 14 && capList[0].Content == "第 6 句",
+              $"HardCap={SwaetMemory.HardCap}，剩 {capList.Count} 条，最旧一条={capList[0].Content}");
+
+        var recallMem = new SwaetMemory();
+        recallMem.AddPlayer("你刚才说的那个米档位是什么来着");
+        recallMem.AddSwaet("rework 难度 5.309，米档 Reform 6 mid/low。");
+        string recallBlock = recallMem.RecallBlock(3);
+        Check("「她刚才说过的话」逐字进 system，并写死不许说不记得 / 不许换话题",
+              recallBlock.Contains("米档 Reform 6 mid/low") && recallBlock.Contains("不许说不记得")
+              && recallBlock.Contains("你刚才说过的话"),
+              recallBlock.Split('\n')[0]);
+
+        SwaetMemory.MaxMessages = savedMax2;
+
+        Check("看图不许猜歌名（歌名以选歌栏给的那个为准）（源码级）",
+              Persona.BuildScene(new SwaetScene { Type = "look", Song = "A - B", LookFocus = "曲绘" }).Contains("不许猜歌名"),
+              "Persona.BuildScene(look)");
+
+        // ★ 用户 2026-10-03：「有些对话的跳出过于公式……不是定时的在某处跳出某条固定的对话，由此可以避免割裂」
+        string lookText = Persona.BuildScene(new SwaetScene
+        {
+            Type = "look", Song = "A - B", LookFocus = "曲绘",
+            Material = "【你手里备着的东西（是材料，不是台词）】\n难度 5.3\n⚠️ 别主动报数据，先接住话头。",
+        });
+        Check("主动开口不再写「这一次只看这一类」（改成先接话头 + 备着的材料当参考）",
+              !lookText.Contains("只看这一类") && lookText.Contains("先接住话头")
+              && lookText.Contains("你手里备着的东西"),
+              lookText.Split('\n')[0]);
+        Check("选歌 / 闲聊的主动开口也带上「备着的材料」",
+              Persona.BuildScene(new SwaetScene { Type = "select", Song = "A - B", Material = "XX-材料-XX" }).Contains("XX-材料-XX")
+              && Persona.BuildScene(new SwaetScene { Type = "idle", Material = "YY-材料-YY" }).Contains("YY-材料-YY"));
+        Check("主动开口要有「理由」才算（新图 / 数据变了 / 他很久没动静）（源码级）",
+              idleSource.Contains("hasReasonToSpeak") && idleSource.Contains("hasReasonForIdle")
+              && idleSource.Contains("不是定时的在某处跳出"), "SwaetIdle.cs");
+        Check("材料块写死了「别主动报数据 / 先接话头 / 只挑一个点」",
+              idleSource.Contains("别主动报数据") && idleSource.Contains("只挑一个点"), "SwaetIdle.cs");
+
+        // ★ 用户 2026-10-03 补充：「她从游戏中获得的所有信息都不该**公式地**在某处跳出
+        //   （除了问 rework 难度和结尾评价）」+「尽量在数据出现较大变化、不符合预期时才评论」
+        Check("开局不再有固定开场白（源码级：不再 buildScene(\"start\")）",
+              !watcherSource.Contains("buildScene(\"start\")"), "GameplayWatcher.cs");
+        Check("连击到点不再播报（源码级：combo 里程碑那支已去掉）",
+              !watcherSource.Contains("buildScene(\"combo\""), "GameplayWatcher.cs");
+        Check("miss 只在「本来打得好」时才说一句（源码级：miss > lastMiss && runWasGood）",
+              watcherSource.Contains("miss > lastMiss && runWasGood"), "GameplayWatcher.cs");
+        Check("结算评价仍然保留（唯一的例外之一）",
+              watcherSource.Contains("buildScene(\"finish\")"), "GameplayWatcher.cs");
+
+        // ★ 真机 2026-10-24 20:30：从结算界面按返回，osu! 短暂恢复刚才那个 Player，
+        //   插件把它当成新一局；Player 随后退出，同一个结算被评了两遍。
+        var firstFinish = new SwaetScene
+        {
+            Type = "finish",
+            Song = "Various Artists - Jumpstream Complexes Vol. 2A",
+            Difficulty = "Nyan-Nyan Naughty Night [Hylotl]",
+            Mode = "mania",
+            Score = 810366,
+            Acc = 95.24,
+            Miss = 30,
+            Rank = "S",
+            MaxCombo = 695,
+            OnResults = true,
+        };
+        var repeatedFinish = new SwaetScene
+        {
+            Type = "finish",
+            Song = firstFinish.Song,
+            Difficulty = firstFinish.Difficulty,
+            Mode = firstFinish.Mode,
+            Score = firstFinish.Score,
+            Acc = firstFinish.Acc,
+            Miss = firstFinish.Miss,
+            Rank = firstFinish.Rank,
+            MaxCombo = 162, // 第二份是打图过程里的当前连击，不是结算的 695
+        };
+        var anotherFinish = new SwaetScene
+        {
+            Type = "finish",
+            Song = firstFinish.Song,
+            Difficulty = firstFinish.Difficulty,
+            Mode = firstFinish.Mode,
+            Score = 811000,
+            Acc = 95.30,
+            Miss = 29,
+            Rank = "S",
+            MaxCombo = 700,
+        };
+
+        Check("同一局结算的重复快照指纹相同（连击是过程值 162 也认得出来）",
+              SwaetFinishGuard.Key(firstFinish) == SwaetFinishGuard.Key(repeatedFinish),
+              SwaetFinishGuard.Key(firstFinish));
+        Check("90 秒内第二次收到同一局结算 → 直接挡掉",
+              SwaetFinishGuard.ShouldSkip(SwaetFinishGuard.Key(repeatedFinish),
+                                           SwaetFinishGuard.Key(firstFinish),
+                                           1_000_000, 1_030_000));
+        Check("超过窗口 / 成绩不同 / 非结算场景 → 不挡",
+              !SwaetFinishGuard.ShouldSkip(SwaetFinishGuard.Key(repeatedFinish),
+                                            SwaetFinishGuard.Key(firstFinish),
+                                            1_000_000, 1_100_000)
+              && !SwaetFinishGuard.ShouldSkip(SwaetFinishGuard.Key(anotherFinish),
+                                               SwaetFinishGuard.Key(firstFinish),
+                                               1_000_000, 1_030_000)
+              && SwaetFinishGuard.Key(new SwaetScene { Type = "select", Song = firstFinish.Song }).Length == 0);
+
+        Check("结算退回已结算的 Player 不再 attach、关掉结算清掉待发快照（源码级）",
+              watcherSource.Contains("ReferenceEquals(p, finishedPlayer)")
+              && watcherSource.Contains("结算退回的是刚才那一局")
+              && watcherSource.Contains("finishedPlayer = player")
+              && watcherSource.Contains("pendingFinish = null")
+              && watcherSource.Contains("leftResults"), "GameplayWatcher.cs");
+        Check("Brain 对同一局结算还有一层指纹去重（源码级）",
+              brainSource.Contains("SwaetFinishGuard.ShouldSkip")
+              && brainSource.Contains("收到重复快照"), "SwaetBrain.cs");
+
+        // ★ 用户 2026-10-24：「优化后台进程，让当处于后台时不消耗 tokens」。
+        Check("后台判断：前台窗口进程 == 自己才算前台；取不到进程号不当后台",
+              SwaetPresence.IsSameProcess((uint)Environment.ProcessId, Environment.ProcessId)
+              && !SwaetPresence.IsSameProcess((uint)Environment.ProcessId + 1, Environment.ProcessId)
+              && !SwaetPresence.IsSameProcess(0, Environment.ProcessId));
+
+        var backoff = new SwaetBackoff(60_000, 30 * 60_000);
+        Check("退避：一开始可用", backoff.Ready(1_000));
+        long firstWait = backoff.Fail(1_000);
+        Check("压缩失败第一次等 60 秒（不是下一帧就重发）",
+              firstWait == 60_000 && !backoff.Ready(60_999) && backoff.Ready(61_000),
+              $"wait={firstWait} next={backoff.NextAt}");
+        long secondWait = backoff.Fail(61_000);
+        Check("连续失败翻倍：60 → 120 秒",
+              secondWait == 120_000 && !backoff.Ready(180_999) && backoff.Ready(181_000),
+              $"wait={secondWait} next={backoff.NextAt}");
+
+        long lastWait = 0;
+        for (int i = 0; i < 10; i++)
+            lastWait = backoff.Fail(181_000);
+
+        Check("连续失败封顶 30 分钟（不会无限翻倍）", lastWait == 30 * 60_000, $"wait={lastWait}");
+
+        backoff.Success(2_000_000);
+        Check("成功后失败次数归零，并至少隔 60 秒再跑",
+              backoff.Failures == 0 && !backoff.Ready(2_059_999) && backoff.Ready(2_060_000));
+
+        Check("后台不烧 token：自动评论 / 读图 / 摘要 / 压缩都看前台状态（源码级）",
+              brainSource.Contains("SwaetPresence.AutoPaused")
+              && brainSource.Contains("backgroundBlockLogged")
+              && idleSource.Contains("SwaetPresence.Note()")
+              && idleSource.Contains("nextTalkAt += paused")
+              && idleSource.Contains("SwaetPresence.AutoPaused"),
+              "SwaetBrain.cs + SwaetIdle.cs");
+        Check("压缩失败后不每帧重发（源码级）",
+              brainSource.Contains("compressionBackoff.Ready")
+              && brainSource.Contains("compressionBackoff.Fail")
+              && brainSource.Contains("compressionBackoff.Success"), "SwaetBrain.cs");
+
+        // ★ 用户 2026-10-03：「断连（>30/掉>10）、准度掉（>5）、miss 应该**根据图的数据和玩家的水平**
+        //   综合决定」—— 这三道门槛现在每局按「这张图对他难不难」算（严格 / 正常 / 宽松）。
+        var sensEasy = PlayerLevel.FromDiff(-5, true, "测");
+        var sensEven = PlayerLevel.FromDiff(0, true, "测");
+        var sensHard = PlayerLevel.FromDiff(4, true, "测");
+        var sensUnknown = PlayerLevel.FromDiff(0, false, "");
+
+        Check("评论敏感度按「图 vs 他的水平」分三档：简单更严、偏难更宽",
+              sensEasy.MinCombo < sensEven.MinCombo && sensEven.MinCombo < sensHard.MinCombo
+              && sensEasy.MinBreak < sensEven.MinBreak && sensEven.MinBreak < sensHard.MinBreak
+              && sensEasy.MinAccDrop < sensEven.MinAccDrop && sensEven.MinAccDrop < sensHard.MinAccDrop,
+              $"简单(连≥{sensEasy.MinCombo}/掉≥{sensEasy.MinBreak}/准≥{sensEasy.MinAccDrop}) "
+              + $"正常({sensEven.MinCombo}/{sensEven.MinBreak}/{sensEven.MinAccDrop}) "
+              + $"偏难({sensHard.MinCombo}/{sensHard.MinBreak}/{sensHard.MinAccDrop})");
+
+        Check("比不了（没填水平 / 难度没算出来）就退回正常档，不装懂",
+              sensUnknown.MinCombo == sensEven.MinCombo && sensUnknown.MinBreak == sensEven.MinBreak
+              && Math.Abs(sensUnknown.MinAccDrop - sensEven.MinAccDrop) < 1e-9,
+              sensUnknown.Why);
+
+        Check("打图评论真的用了这份敏感度、不再是写死的 30/10/5（源码级）",
+              watcherSource.Contains("sensitivityNow()") && watcherSource.Contains("sens.MinBreak")
+              && watcherSource.Contains("sens.MinAccDrop") && !watcherSource.Contains("lastCombo - combo > 10"),
+              "GameplayWatcher.cs");
+
+        // ★ 用户 2026-10-03：「reform dan 过段标准是 acc 96%，ln dan 过段 acc 要求 97%，很严格，
+        //   所以应该分更多档来定」—— 准度门槛以**过段线**为锚，并且档位从 3 档扩到 7 档。
+        Check("过段准度线的两个端点：米 96%、面 97%（中间按米面比例插值，见下一条）",
+              Math.Abs(PlayerLevel.RcPassAcc - 96.0) < 1e-9 && Math.Abs(PlayerLevel.LnPassAcc - 97.0) < 1e-9
+              && Math.Abs(PlayerLevel.PassAccFor(null) - 96.5) < 1e-9
+              && Math.Abs(PlayerLevel.PassAccFor(new MapDifficultyReport { SunnyLnRatio = 1.0 }) - 97.0) < 1e-9
+              && Math.Abs(PlayerLevel.PassAccFor(new MapDifficultyReport { SunnyLnRatio = 0.0 }) - 96.0) < 1e-9);
+
+        var tiers = new List<string>();
+        bool monotonic = true;
+        double prevCombo = -1, prevDrop = -1, prevAccDrop = -1, prevAccBefore = -1;
+
+        for (int d = -3; d <= 3; d++)
+        {
+            var s = PlayerLevel.FromDiff(d, true, "测", PlayerLevel.RcPassAcc);
+            tiers.Add($"{d:+0;-0;0}级:连≥{s.MinCombo}/掉≥{s.MinBreak}/准掉≥{s.MinAccDrop:F1}/准度线{s.MinAccBefore:F1}");
+
+            // 连击/掉连/准度掉 随"图越难"放宽（变大）；准度线反过来（图越难，线越低）
+            if (s.MinCombo <= prevCombo || s.MinBreak <= prevDrop || s.MinAccDrop <= prevAccDrop)
+                monotonic = false;
+
+            if (d > -3 && s.MinAccBefore >= prevAccBefore)
+                monotonic = false;
+
+            prevCombo = s.MinCombo;
+            prevDrop = s.MinBreak;
+            prevAccDrop = s.MinAccDrop;
+            prevAccBefore = s.MinAccBefore;
+        }
+
+        Check("敏感度分 **7 档**（−3 ~ +3），而且随「图越难」单调放宽",
+              monotonic && tiers.Count == 7
+              && PlayerLevel.FromDiff(-3, true, "测").MinCombo == 12
+              && PlayerLevel.FromDiff(3, true, "测").MinCombo == 180,
+              string.Join(" | ", tiers));
+
+        Check("准度门槛锚在过段线上：严格档 = 过段线+4.0、宽松档 = 过段线+1.0",
+              Math.Abs(PlayerLevel.FromDiff(-3, true, "测", 96.0).MinAccBefore - 100.0) < 1e-9
+              && Math.Abs(PlayerLevel.FromDiff(3, true, "测", 97.0).MinAccBefore - 98.0) < 1e-9
+              && Math.Abs(PlayerLevel.FromDiff(0, true, "测", 97.0).MinAccBefore - 99.5) < 1e-9,
+              $"LN 图正常档：过段线 {97.0} → {PlayerLevel.FromDiff(0, true, "测", 97.0).MinAccBefore:F1}");
+
+        // ★ 用户 2026-10-03：「刚和她说完心情不好她马上开始谈图的数据，一个话题没结束就说下一个话题；
+        //   解决方案：谈起一个话题时**暂停她对游戏数据的评价**，直到话题结束且短时间没有新话题」。
+        SwaetTopic.Reset();
+        SwaetTopic.HoldMs = 180_000;
+        SwaetTopic.OnUserText("我今天心情不太好");
+        bool lockedAfterMood = SwaetTopic.Locked;
+        string topicPrompt = SwaetTopic.BuildPromptBlock();
+        SwaetTopic.OnUserText("嗯");
+        bool stillLocked = SwaetTopic.Locked;
+        SwaetTopic.OnUserText("这张图什么难度");
+        bool unlockedAfterGame = !SwaetTopic.Locked;
+
+        Check("聊主人的事时锁住游戏数据评价（提示词写死「不许转去聊游戏数据」），他转回游戏才解锁",
+              lockedAfterMood && stillLocked && unlockedAfterGame
+              && topicPrompt.Contains("不许转去聊游戏数据") && topicPrompt.Contains("不许另起一个话题"),
+              topicPrompt.Split('\n')[0]);
+
+        SwaetTopic.Reset();
+        SwaetTopic.HoldMs = 100;
+        SwaetTopic.OnUserText("我有点累");
+        bool lockedShort = SwaetTopic.Locked;
+        System.Threading.Thread.Sleep(150);
+        Check("一段时间没再说话 → 话题自动结束（不会一直锁着不放）",
+              lockedShort && !SwaetTopic.Locked);
+
+        SwaetTopic.Reset();
+        SwaetTopic.OnUserText("刚打完一局，这图多少星");
+        Check("纯游戏话题不会误锁（不会把他问数据当成心事）", !SwaetTopic.Locked);
+
+        Check("话题锁挡在 Comment 这个唯一入口上（源码级）",
+              brainSource.Contains("SwaetTopic.Locked") && brainSource.Contains("releaseHeldScene")
+              && brainSource.Contains("正在聊主人的事"), "SwaetBrain.cs");
+        Check("聊天时把话题规矩拼进 system（源码级）",
+              brainSource.Contains("SwaetTopic.OnUserText(text)") && brainSource.Contains("SwaetTopic.BuildPromptBlock()"),
+              "SwaetBrain.cs");
+
+        SwaetTopic.Reset();
+        SwaetTopic.HoldMs = 180_000;
+        Check("日志里会记下主人的原话（否则「她说忘了」根本没法复盘）（源码级）",
+              brainSource.Contains("[聊天] 主人说"), "SwaetBrain.cs");
+
+        // ⑨ 账号画像里的千分位数字被误判成"编的"（真机 2026-10-03 11:19 抓到）
+        var profileAllowed = SwaetNumberGate.CollectAllowed(
+            "昵称 Power-link（osu!mania），pp 10,700，全球排名 #5,230，国内排名 #1,030，总分 6,003,694,446");
+        Check("画像里的千分位：她说「10700」「5230」都不算编（以前 10,700 被解析成 10.7 → 误判）",
+              SwaetNumberGate.FindSuspicious("你 pp 都 10700 了，排名 5230", profileAllowed).Count == 0
+              && SwaetNumberGate.FindSuspicious("你 pp 都 99999 了", profileAllowed).Count == 1,
+              $"10700/5230 → {SwaetNumberGate.FindSuspicious("你 pp 都 10700 了，排名 5230", profileAllowed).Count} 个可疑；"
+              + $"99999 → {SwaetNumberGate.FindSuspicious("你 pp 都 99999 了", profileAllowed).Count} 个可疑");
+        Check("千分位还原没把小数写法弄坏（1,5 仍按小数点读）",
+              SwaetNumberGate.FindSuspicious("准度 1.5", SwaetNumberGate.CollectAllowed("准度 1,5")).Count == 0);
+
+        // ⑪ 长期记忆去重（真机 2026-10-04 抓到：20 条里有 6 条是同一件事的不同版本）
+        Check("长期记忆判重：同一个意思的不同版本算「同一件事」，不同的事不算",
+              SwaetMemory.SameFact("主人音游累计时长约414小时，pp约10,700且排名上升，准度仍是短板",
+                                   "主人音游累计时长约415小时，pp约10,700且排名上升，但准度仍是短板")
+              && !SwaetMemory.SameFact("主人音游累计时长约415小时，准度是短板",
+                                       "主人常无视我的搭话，我会戳他求回应"));
+
+        // 阈值是拿真机 memory.json 量出来的（0.55）：这两个案例就是当时量到的 0.588 / 0.447
+        Check("判重阈值 0.55 的实测标定：0.588 那对要并、0.447 那对（多一层信息）不能并",
+              SwaetMemory.SameFact("主人除打音游外还开发音游相关插件（如自动下图、自动操作选项），常长时间闷头敲代码不理我。",
+                                   "主人除了打音游，还在开发音游相关插件（如自动下图、自动操作选项），常因此长时间不理我。")
+              && !SwaetMemory.SameFact("主人常无视我的搭话，我会主动凑近屏幕、戳他求回应。",
+                                       "主人常无视我的搭话，我独自等他时会觉得没意思，会主动戳他求回应。"));
+
+        var dedupMem = new SwaetMemory();
+        dedupMem.LongTerm.Add("主人音游累计时长约414小时，pp约10,700且排名上升，准度仍是短板");
+        dedupMem.ApplyCompression(new List<ChatMessage>(),
+                                  new[] { "主人音游累计时长约415小时，pp约10,700且排名上升，准度仍是短板" });
+        Check("压缩写进长期记忆时：同义的新版本替换旧版本（不会两条并列）",
+              dedupMem.LongTerm.Count == 1 && dedupMem.LongTerm[0].Contains("415"),
+              $"LongTerm={dedupMem.LongTerm.Count} 条：{string.Join(" | ", dedupMem.LongTerm)}");
+        Check("压缩请求里写死了「同一件事只输出合并后的最新一句」",
+              SwaetMemory.BuildCompressionUser(new List<ChatMessage>(), new List<string> { "旧的一条" })
+                        .Contains("只输出合并后的最新那一句"));
+
+        var dd = new SwaetMemory();
+        dd.LongTerm.Add("主人音游累计时长约414小时，pp约10,700且排名上升，准度仍是短板");
+        dd.LongTerm.Add("主人常无视我的搭话，我会戳他求回应。");
+        dd.LongTerm.Add("主人音游累计时长约415小时，pp约10,700且排名上升，但准度仍是短板");
+        dd.DedupeLongTerm();
+        Check("读档时会把长期记忆里的重复版本清掉（只留最新那条）",
+              dd.LongTerm.Count == 2 && dd.LongTerm[0].Contains("常无视") && dd.LongTerm[1].Contains("415"),
+              $"剩 {dd.LongTerm.Count} 条：{string.Join(" | ", dd.LongTerm)}");
+
+        // ⑩ 结算场景文本：最高连击不能取"当前连击"，也不能同一个数拼两遍
+        string finishText = Persona.BuildScene(new SwaetScene
+        {
+            Type = "finish", Song = "A - B", Acc = 98.95, Miss = 0,
+            Combo = 488, MaxCombo = 1035, Rank = "S", OnResults = true,
+        });
+        Check("结算场景文本：最高连击取 MaxCombo（不是当前连击 488），同一个数也不重复拼两遍",
+              finishText.Contains("最高连击 1035") && !finishText.Contains("488")
+              && !finishText.Contains("最大连击")
+              && System.Text.RegularExpressions.Regex.Matches(finishText, "1035").Count == 1,
+              finishText);
+
+        // ★ 用户 2026-10-04：「准度门槛可以根据 **rework 之后图的米面比例**来定夺」——
+        //   不再是"LN 图 97 / 米图 96"的一刀切，而是按长条占比在 96~97 之间插值。
+        Check("过段线按米面比例插值：纯米 96.0 / 各半 96.5 / 纯面 97.0",
+              Math.Abs(PlayerLevel.PassAccFor(new MapDifficultyReport { SunnyLnRatio = 0.0 }) - 96.0) < 1e-9
+              && Math.Abs(PlayerLevel.PassAccFor(new MapDifficultyReport { SunnyLnRatio = 0.5 }) - 96.5) < 1e-9
+              && Math.Abs(PlayerLevel.PassAccFor(new MapDifficultyReport { SunnyLnRatio = 1.0 }) - 97.0) < 1e-9
+              && Math.Abs(PlayerLevel.PassAccFor(new MapDifficultyReport { SunnyLnRatio = 0.3 }) - 96.3) < 1e-9
+              && Math.Abs(PlayerLevel.PassAccFor(null) - 96.5) < 1e-9,
+              $"0%→{PlayerLevel.PassAccFor(new MapDifficultyReport { SunnyLnRatio = 0.0 }):F2} "
+              + $"30%→{PlayerLevel.PassAccFor(new MapDifficultyReport { SunnyLnRatio = 0.3 }):F2} "
+              + $"100%→{PlayerLevel.PassAccFor(new MapDifficultyReport { SunnyLnRatio = 1.0 }):F2}");
+
+        Check("米面比例也会影响门槛本身（面多 → 过段线高 → 门槛跟着高）",
+              PlayerLevel.FromDiff(0, true, "测", PlayerLevel.PassAccFor(new MapDifficultyReport { SunnyLnRatio = 1.0 })).MinAccBefore
+              > PlayerLevel.FromDiff(0, true, "测", PlayerLevel.PassAccFor(new MapDifficultyReport { SunnyLnRatio = 0.0 })).MinAccBefore);
+
+        // ★ 用户 2026-10-04：「这些算法，包括之前的算法（话题锁等）**不能出现在她的对话中**」
+        Check("机制闸门：她嘴里出现「话题锁/权重/门槛/算法」这类词会被抓",
+              SwaetMetaGate.FindMeta("我按门槛和权重算的，话题锁还开着呢").Count >= 3
+              && SwaetMetaGate.FindMeta("我的算法参数都记在长期记忆里").Count >= 3
+              && SwaetMetaGate.FindMeta("这图长条多，你准度还行").Count == 0
+              && SwaetMetaGate.FindMeta("我还记得你说过的话").Count == 0,
+              string.Join("、", SwaetMetaGate.FindMeta("我按门槛和权重算的，话题锁还开着呢")));
+
+        Check("机制闸门的重说提醒写死了「一个字都不许出现在你嘴里」",
+              SwaetMetaGate.BuildWarning(new List<string> { "权重" }).Contains("一个字都不许出现在你嘴里")
+              && SwaetMetaGate.BuildWarning(new List<string> { "权重" }).Contains("不许解释原理"));
+
+        Check("机制闸门接在闸门链上、而且重说后还会再查一次（源码级）",
+              brainSource.Contains("SwaetMetaGate.FindMeta(reply?.Text)")
+              && brainSource.Contains("SwaetMetaGate.FindMeta(retry?.Text)")
+              && brainSource.Contains("SwaetMetaGate.BuildWarning(meta)"), "SwaetBrain.cs");
+
+        Check("人设里也写死了「不许提自己的机制」（源码级）",
+              File.ReadAllText(Path.Combine(sourceDir, "Persona.cs")).Contains("也不许提自己的机制"),
+              "Persona.cs");
+
+        // ★ 用户 2026-10-04 第 3 条：心情变量（可同时多个）实时变化、影响话与表情
+        SwaetMood.Reset();
+        SwaetMood.ApplyUserText("今天心情不太好，有点想哭");
+        string moodBad = SwaetMood.Describe();
+        string? moodEmotion = SwaetMood.EmotionHint();
+        SwaetMood.Reset();
+        SwaetMood.ApplyUserText("谢谢你，你真好");
+        string moodGood = SwaetMood.Describe();
+
+        Check("心情变量：他说难受 → 担心/低落（而且话风指引里写死不许报数字），他说谢谢 → 开心 + 害羞",
+              moodBad.Contains("担心") && moodBad.Contains("低落") && moodBad.Contains("不许")
+              && moodEmotion is "sad" or "shy"
+              && moodGood.Contains("开心") && moodGood.Contains("害羞"),
+              $"难受→「{moodBad.Split('\n')[0]}」表情 {moodEmotion}；谢谢→「{moodGood.Split('\n')[0]}」");
+
+        SwaetMood.Reset();
+        SwaetMood.ApplyEvent("headpat");
+        bool shyAfterPat = SwaetMood.EmotionHint() == "shy";
+        SwaetMood.Reset();
+        SwaetMood.ApplyEvent("finish", acc: 99.8, fullCombo: true);
+        bool happyAfterFc = SwaetMood.ScoreOf("happy") > 0.3;
+        Check("心情变量：摸头 → 害羞表情；满连收尾 → 开心", shyAfterPat && happyAfterFc,
+              $"摸头 shy={SwaetMood.ScoreOf("shy"):F2}；满连 happy={SwaetMood.ScoreOf("happy"):F2}");
+
+        SwaetMood.Reset();
+        SwaetMood.Bump("happy", 0.9);
+        double moodBefore = SwaetMood.ScoreOf("happy");
+        SwaetMood.DebugAdvance(SwaetMood.HalfLifeMs);
+        SwaetMood.Decay();
+        double moodAfter = SwaetMood.ScoreOf("happy");
+        Check("心情会按时效回落（半衰期 10 分钟 → 剩一半左右）",
+              moodAfter > moodBefore * 0.4 && moodAfter < moodBefore * 0.6,
+              $"{moodBefore:F2} → {moodAfter:F2}");
+
+        // ★ 用户 2026-10-24 第 3 条：情绪按内容 + 强度产生，持续时间按情绪不同
+        SwaetEmotionState.Reset();
+        SwaetEmotionState.ApplyUserText("你真的好烦啊！！");
+        string angryKind = SwaetEmotionState.Kind;
+        double angryRemain = SwaetEmotionState.RemainingSeconds;
+        double angryIntensity = SwaetEmotionState.Intensity;
+
+        SwaetEmotionState.Reset();
+        SwaetEmotionState.ApplyUserText("我有点难过");
+        double sadRemain = SwaetEmotionState.RemainingSeconds;
+
+        SwaetEmotionState.Reset();
+        SwaetEmotionState.ApplyUserText("卧槽？");
+        double shockRemain = SwaetEmotionState.RemainingSeconds;
+
+        Check("情绪：他说「好烦啊！！」→ 生气，且强度/时长都跟着上去",
+              angryKind == "angry" && angryIntensity >= 0.6 && angryRemain > 60,
+              $"{angryKind} i={angryIntensity:F2} {angryRemain:F0}s");
+
+        Check("不同情绪持续不同时间：难过 > 生气 > 惊讶",
+              sadRemain > angryRemain && angryRemain > shockRemain,
+              $"sad={sadRemain:F0}s angry={angryRemain:F0}s shock={shockRemain:F0}s");
+
+        SwaetEmotionState.Reset();
+        SwaetEmotionState.ApplyUserText("你特别可爱！！");
+        string shyPick = SwaetEmotionState.Pick(0.5) ?? "null";
+        var shyWeights = SwaetEmotionState.Weights();
+
+        SwaetEmotionState.Reset();
+        SwaetEmotionState.ApplyUserText("滚开！");
+        var angryWeights = SwaetEmotionState.Weights();
+
+        Check("表情权重：害羞时 shy 最高、生气时 angry 最高（不是永远同一个表情）",
+              shyPick == "shy"
+              && shyWeights["shy"] > shyWeights["laugh"]
+              && angryWeights["angry"] > angryWeights["laugh"],
+              $"shy={shyWeights["shy"]:F2} laugh={shyWeights["laugh"]:F2} angry={angryWeights["angry"]:F2}");
+
+        SwaetEmotionState.Reset();
+        SwaetEmotionState.ApplyUserText("你特别可爱！！");
+        SwaetEmotionState.ApplyUserText("烦");
+        Check("强情绪不会被一句弱情绪立刻顶掉（避免表情乱跳）",
+              SwaetEmotionState.Kind == "shy",
+              SwaetEmotionState.Kind);
+        SwaetEmotionState.Reset();
+
+        Check("情绪接在聊天 / 评论 / 表情三段兜底上（源码级）",
+              brainSource.Contains("SwaetEmotionState.ApplyUserText(text)")
+              && brainSource.Contains("SwaetEmotionState.ApplyEvent(")
+              && brainSource.Contains("SwaetEmotionState.Pick()")
+              && brainSource.Contains("SwaetEmotionState.Describe()"),
+              "SwaetBrain.cs");
+
+        // ★ 用户 2026-10-24 第 2 条：评论角度轮换 + 段落/日常材料
+        var sectionScene = new SwaetScene
+        {
+            Type = "break", Song = "A - B", Section = "中段", DensityNow = 9,
+            Acc = 97.2, AccTrend = "在往下掉", Miss = 3, Combo = 120,
+        };
+
+        Check("评论导演：断连时不只有「你的水平不该」，能挑到段落 / 准度 / 安慰 / 日常等角度",
+              SwaetCommentDirector.Choose(sectionScene, 0.0).Contains("断在")
+              && SwaetCommentDirector.Choose(sectionScene, 0.99).Contains("日常"),
+              SwaetCommentDirector.Choose(sectionScene, 0.0) + " / " + SwaetCommentDirector.Choose(sectionScene, 0.99));
+
+        Check("评论闸门：认出「以你的水平 / 稳住」这类万能句，并给换角度提醒",
+              SwaetCommentGate.FindBoilerplate("以你的水平这图不该打成这样") == "以你的水平"
+              && SwaetCommentGate.FindBoilerplate("稳住，别慌") != null
+              && SwaetCommentGate.AngleWarning("稳住").Contains("换一个**具体的点**"),
+              SwaetCommentGate.FindBoilerplate("稳住，别慌") ?? "null");
+
+        string focus = SwaetCommentDirector.Build(sectionScene);
+        Check("评论导演的输出是「只挑一个角度」+ 这一条用得上的材料",
+              focus.Contains("这一句从哪个角度说") && focus.Contains("最多提一个数字")
+              && focus.Contains("中段"),
+              focus.Split('\n')[0]);
+
+        string sectionUser = Persona.BuildScene(new SwaetScene
+        {
+            Type = "section", Song = "A - B", Section = "中段", DensityNow = 9,
+            Acc = 97.2, AccTrend = "还算稳", PatternNow = "（这段的情况：现在很密，双押多）",
+        });
+        Check("段落评论：材料里带上「走到哪一段 / 这一段密不密」，而不是整首数据",
+              sectionUser.Contains("中段") && (sectionUser.Contains("有点密") || sectionUser.Contains("很密")),
+              sectionUser.Substring(0, Math.Min(80, sectionUser.Length)));
+
+        string dailyUser = Persona.BuildScene(new SwaetScene
+        {
+            Type = "daily", Song = "A - B", DailyNote = "（现在是下午，他还没吃饭）",
+        });
+        Check("打图途中日常：明确写「别评价成绩」",
+              dailyUser.Contains("日常") && dailyUser.Contains("别评价成绩"), dailyUser);
+
+        // ★ 用户 2026-10-24 第 4 条：哨兵判断（纯函数）
+        SwaetSentinel.Reset();
+        var sentinelBusy = new SwaetSentinel.Snapshot { Busy = true, BusyMs = 120_000 };
+
+        var sentinelSelect = new SwaetSentinel.Snapshot
+        {
+            InSongSelect = true, HasMap = true, HasDifficulty = false,
+        };
+
+        var sentinelGame = new SwaetSentinel.Snapshot
+        {
+            InGameplay = true, LastPollAgeMs = 12_000,
+        };
+
+        Check("哨兵：卡在「正在想」超过一分半 → 放掉 Busy",
+              SwaetSentinel.Evaluate(sentinelBusy).Contains(SwaetSentinel.Repair.ResetBusy));
+        Check("哨兵：选歌有图却没难度 → 补算；打图采样卡住 → 重采",
+              SwaetSentinel.Evaluate(sentinelSelect).Contains(SwaetSentinel.Repair.RecomputeDifficulty)
+              && SwaetSentinel.Evaluate(sentinelGame).Contains(SwaetSentinel.Repair.ResetWatcher));
+        Check("哨兵：状态正常时不乱动",
+              SwaetSentinel.Evaluate(new SwaetSentinel.Snapshot
+              {
+                  InGameplay = true, LastPollAgeMs = 1000, OverlayWanted = true, OverlayVisible = true,
+              }).Count == 0);
+
+        Check("评论/情绪/哨兵/摘要都接进了主路（源码级）",
+              brainSource.Contains("SwaetCommentDirector.Build(scene)")
+              && brainSource.Contains("SwaetContext.DailyNote(memory)")
+              && idleSource.Contains("SwaetSentinel.Tick(plugin)")
+              && idleSource.Contains("MaybeUpdateRollingSummary"),
+              "SwaetBrain.cs / SwaetIdle.cs");
+
+        Check("心情进 system、也跟着记忆落盘读档（源码级）",
+              brainSource.Contains("SwaetMood.Describe()") && brainSource.Contains("SwaetMood.ApplyUserText(text)")
+              && brainSource.Contains("SwaetMood.ApplyEvent(")
+              && memorySource.Contains("MoodScores = SwaetMood.Snapshot()")
+              && memorySource.Contains("SwaetMood.Restore("), "SwaetBrain.cs / SwaetMemory.cs");
+
+        // ★ 第 2、4 条：话题多样性 + 按"现在在干什么"定权重
+        var wGame = SwaetSmallTalk.WeightsFor("finish");
+        var wSelect = SwaetSmallTalk.WeightsFor("select");
+        var wIdle = SwaetSmallTalk.WeightsFor("idle");
+        string seedIdle = SwaetSmallTalk.Build("idle", 0.6);
+        string seedPlay = SwaetSmallTalk.Build("finish", 0.05);
+
+        Check("话题权重按情境走：打图几乎只聊局面、选歌图和日常各半、闲着日常为主",
+              wGame.Game > 0.8 && wSelect.Daily > 0.3 && wIdle.Daily > wIdle.Game && wSelect.Daily > wGame.Daily,
+              $"打图 {wGame.Game:F2}/{wGame.Daily:F2}｜选歌 {wSelect.Game:F2}/{wSelect.Daily:F2}｜闲着 {wIdle.Game:F2}/{wIdle.Daily:F2}");
+
+        Check("话题种子给的是「方向」而不是台词，并写死「自己想 / 别复读 / 没联网不许编新闻」",
+              seedIdle.Contains("别每次都说同一类") && seedIdle.Contains("现想")
+              && seedIdle.Contains("没有联网") && seedIdle.Contains("不许编")
+              && seedPlay.Contains("眼前这局"),
+              seedIdle.Split('\n')[1]);
+
+        Check("选歌/闲聊/读图三条主动开口都把话题种子拼进去了（源码级）",
+              idleSource.Contains("SwaetSmallTalk.Build(sceneType") && idleSource.Contains("buildMaterial(\"select\")")
+              && idleSource.Contains("buildMaterial(\"idle\")") && idleSource.Contains("buildMaterial(\"look\")"),
+              "SwaetIdle.cs");
+
+        // ★ 第 1 条：有时效性 + 严格依据记忆
+        long nowMs = DateTimeOffset.Now.ToUnixTimeMilliseconds();
+        var t1 = new ChatMessage("user", "刚说的话") { AtMs = nowMs - 30_000 };
+        var t2 = new ChatMessage("user", "五分钟前") { AtMs = nowMs - 5 * 60_000 };
+        var t3 = new ChatMessage("user", "两小时前") { AtMs = nowMs - 2 * 3600_000 };
+        var t4 = new ChatMessage("user", "30 小时前") { AtMs = nowMs - 30 * 3600_000 };
+        var t5 = new ChatMessage("user", "50 小时前") { AtMs = nowMs - 50 * 3600_000 };
+
+        Check("记忆带时效标注：刚刚 / N 分钟前 / N 小时前 / 昨天 / N 天前",
+              SwaetMemory.RelativeLabel(t1) == "刚刚" && SwaetMemory.RelativeLabel(t2) == "5 分钟前"
+              && SwaetMemory.RelativeLabel(t3) == "2 小时前" && SwaetMemory.RelativeLabel(t4) == "昨天"
+              && SwaetMemory.RelativeLabel(t5) == "2 天前",
+              $"{SwaetMemory.RelativeLabel(t1)}｜{SwaetMemory.RelativeLabel(t2)}｜{SwaetMemory.RelativeLabel(t3)}｜"
+              + $"{SwaetMemory.RelativeLabel(t4)}｜{SwaetMemory.RelativeLabel(t5)}");
+
+        string grounding = SwaetMemory.GroundingBlock();
+        Check("「你只知道这些」写死：不许编、不许装记得、要用时间标注分清新旧",
+              grounding.Contains("你只知道这些") && grounding.Contains("一个字都不许编")
+              && grounding.Contains("没有联网") && grounding.Contains("时间标注"),
+              grounding.Split('\n')[0]);
+
+        Check("记忆块里真的带上了相对时间（源码级）", memorySource.Contains("RelativeLabel(m)"), "SwaetMemory.cs");
+
+        // ★ 第 5 条：聊天记录窗口
+        string chatBoxSource = File.ReadAllText(Path.Combine(sourceDir, "SwaetChatBox.cs"));
+        Check("输入框上多了「记录」按钮 + 历史面板（第 5 条）",
+              chatBoxSource.Contains("\"记录\"") && chatBoxSource.Contains("historyPanel")
+              && chatBoxSource.Contains("refreshHistory") && chatBoxSource.Contains("SwaetMemory.RelativeLabel(m)"),
+              "SwaetChatBox.cs");
+
+        // ★ 用户 2026-10-04：「把真正的联网搜索接上」
+        Check("他说「搜一下 X」→ 抠出查询词；普通聊天不会被当成搜索",
+              SwaetWeb.QueryFromUserText("帮我查一下 osu! 世界第一是谁") == "osu! 世界第一是谁"
+              && SwaetWeb.QueryFromUserText("搜一下 hikariii 插件") == "hikariii 插件"
+              && SwaetWeb.QueryFromUserText("这图挺难的") == null,
+              $"查→{SwaetWeb.QueryFromUserText("帮我查一下 osu! 世界第一是谁")}");
+
+        const string ddgHtml =
+            "<div class=\"result\"><a rel=\"nofollow\" class=\"result__a\" " +
+            "href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fa&amp;rut=1\">第一条 &amp; 标题</a></div>" +
+            "<a class=\"result__snippet\" href=\"#\">这是<b>摘要</b>一。</a>" +
+            "<div class=\"result\"><a class=\"result__a\" href=\"https://example.org/b\">第二条</a></div>" +
+            "<div class=\"result__snippet\">摘要二</div>";
+
+        var ddgHits = SwaetWeb.ParseDuckDuckGo(ddgHtml);
+
+        // ★ 默认后端：Bing（实测这台机器上 DuckDuckGo 全超时、Bing 200/1 秒）
+        const string bingHtml =
+            "<ol id=\"b_results\"><li class=\"b_algo\" data-id iid=SERP.1><link rel=\"stylesheet\" href=\"/rp/x.css\"/>" +
+            "<h2><a href=\"https://osu.ppy.sh/\">welcome‬ | ‭osu!‬</a></h2>" +
+            "<p>3 天之前&ensp;&#0183;&ensp;With Ouendan/EBA, Taiko and original gameplay modes.</p></li>" +
+            "<li class=\"b_algo\"><h2><a href=\"https://osu.ppy.sh/home/download\">download   |  osu!</a></h2>" +
+            "<p>Download osu! for Windows.</p></li></ol>";
+
+        var bingHits = SwaetWeb.ParseBing(bingHtml);
+        Check("Bing 结果页能解析出标题 / 摘要 / 链接（方向控制符与实体都清掉）",
+              bingHits.Count == 2
+              && bingHits[0].Url == "https://osu.ppy.sh/"
+              && bingHits[0].Title.Contains("osu!")
+              && !bingHits[0].Title.Contains("\u202a")
+              && bingHits[0].Snippet.Contains("Ouendan")
+              && bingHits[1].Url.EndsWith("/download", StringComparison.Ordinal),
+              bingHits.Count == 0 ? "没解析出来" : $"{bingHits.Count} 条：{bingHits[0].Title}｜{bingHits[1].Title}");
+
+        Check("默认搜索后端是 bing（可改 duckduckgo / custom）",
+              new SwaetConfig().WebSearchProvider == "bing");
+
+        // ★ 用户 2026-10-04：「她不能根据我的话**来检索网上适合的信息**来回答吗」→ 自动判断 + 自己拼查询词
+        var autoWeather = SwaetWeb.AutoQuery("帮我看看明天南宁什么天气");
+        var autoNews = SwaetWeb.AutoQuery("网上最近有什么好玩的事情");
+        var autoWho = SwaetWeb.AutoQuery("osu! 世界第一现在是谁");
+        var autoGame = SwaetWeb.AutoQuery("这张图什么难度");
+        var autoRecommend = SwaetWeb.AutoQuery("给我推荐一张图打吧");
+        var autoPersonal = SwaetWeb.AutoQuery("我今天心情不太好");
+        var autoPlain = SwaetWeb.AutoQuery("嗯，知道了");
+
+        Check("自动联网判定：天气 / 网上最近 / 谁 都会去查，而且**自己拼好查询词**",
+              autoWeather.Need && autoWeather.Query == "南宁 明天 天气预报"
+              && autoNews.Need && autoWho.Need && autoWho.Query == "osu! 世界第一",
+              $"天气→「{autoWeather.Query}」（命中「{autoWeather.Why}」）｜谁→「{autoWho.Query}」");
+
+        // ⚠️ 实测依据（2026-10-04）：问句直接丢给 Bing 会被带跑 —
+        //    「明天南宁什么天气 天气预报」前三条是**鲁迅《明天》**；
+        //    「南宁 明天 天气预报」前三条全是真天气站（带「12 小时之前」）。
+        Check("查询词会压成关键词式（疑问词换空格），天气类的形状是「地名 [明天] 天气预报」",
+              SwaetWeb.AutoQuery("请问一下，明天南宁的天气怎么样呢").Query == "南宁 明天 天气预报"
+              && SwaetWeb.AutoQuery("南宁天气预报").Query == "南宁 天气预报"
+              && SwaetWeb.AutoQuery("最近 osu! 有什么比赛").Query.Contains("比赛"),
+              SwaetWeb.AutoQuery("请问一下，明天南宁的天气怎么样呢").Query);
+
+        Check("自动联网判定（反例）：问这张图 / 让他推荐图 / 他自己的心情 / 闲聊 —— 一律不搜",
+              !autoGame.Need && !autoRecommend.Need && !autoPersonal.Need && !autoPlain.Need,
+              $"图={autoGame.Need} 推荐={autoRecommend.Need} 心情={autoPersonal.Need} 闲聊={autoPlain.Need}");
+
+        Check("查询词会剥掉口语（帮我 / 请问 / 吗呢吧）",
+              SwaetWeb.CleanQuery("请问一下，明天南宁的天气怎么样呢") == "明天南宁的天气怎么样"
+              && SwaetWeb.CleanQuery("帮我看看 osu! 世界第一是谁吗") == "osu! 世界第一是谁",
+              SwaetWeb.CleanQuery("请问一下，明天南宁的天气怎么样呢"));
+
+        SwaetWeb.ResetCache();
+        string? cacheBefore = SwaetWeb.Cached("南宁 天气预报");
+        SwaetWeb.Remember("南宁 天气预报", "结果块");
+        string? cacheHit = SwaetWeb.Cached("南宁 天气预报");
+        string? cacheOther = SwaetWeb.Cached("别的问题");
+
+        Check("同一个查询 3 分钟内走缓存（不重复发请求）",
+              cacheBefore == null && cacheHit == "结果块" && cacheOther == null,
+              $"命中前={cacheBefore ?? "null"}｜命中={cacheHit ?? "null"}｜别的={cacheOther ?? "null"}");
+
+        Check("自动联网这条路接在聊天里、并且有开关（源码级）",
+              brainSource.Contains("SwaetWeb.AutoQuery(text)") && brainSource.Contains("config.WebSearchAuto")
+              && brainSource.Contains("SwaetWeb.Cached(") && brainSource.Contains("自动判断需要联网"),
+              "SwaetBrain.cs");
+
+        // ★ 用户 2026-10-04：「不能用其他搜索引擎吗，比如自带 AI 搜索的引擎」
+        string webSource = File.ReadAllText(Path.Combine(sourceDir, "SwaetWeb.cs"));
+        var tavily = SwaetWeb.ParseTavily(
+            "{\"answer\":\"南宁明天多云，22~29℃。\",\"results\":[{\"title\":\"南宁天气\",\"url\":\"https://t.cn/a\",\"content\":\"明天多云\"}]}");
+        var bocha = SwaetWeb.ParseBocha(
+            "{\"data\":{\"summary\":\"南宁明天多云转晴。\",\"webPages\":{\"value\":[{\"name\":\"天气网\",\"url\":\"https://b.cn\",\"snippet\":\"多云\"}]}}}");
+        var serper = SwaetWeb.ParseSerper(
+            "{\"answerBox\":{\"answer\":\"答案是 42\"},\"organic\":[{\"title\":\"T\",\"link\":\"https://s.cn\",\"snippet\":\"S\"}]}");
+        var exa = SwaetWeb.ParseExa(
+            "{\"results\":[{\"title\":\"E\",\"url\":\"https://e.cn\",\"text\":\"正文\",\"summary\":\"归纳\"}]}");
+
+        Check("AI 搜索引擎的返回能解析出「归纳答案 + 来源」（Tavily / 博查 / Serper / Exa）",
+              tavily.Item2.Contains("多云") && tavily.Item1.Count == 1 && tavily.Item1[0].Url == "https://t.cn/a"
+              && bocha.Item2.Contains("多云转晴") && bocha.Item1[0].Title == "天气网"
+              && serper.Item2 == "答案是 42" && serper.Item1[0].Url == "https://s.cn"
+              && exa.Item1.Count == 1 && exa.Item1[0].Snippet == "正文",
+              $"Tavily 答案「{tavily.Item2}」｜博查「{bocha.Item2}」｜Serper「{serper.Item2}」");
+
+        string aiBlock = SwaetWeb.Format("南宁 明天 天气预报", tavily.Item1, "tavily", null, tavily.Item2);
+        Check("带 AI 答案时，给她的块里明确写「搜索引擎已经归纳好的答案（不许加它没有的细节）」",
+              aiBlock.Contains("搜索引擎已经归纳好的答案") && aiBlock.Contains("加它没有的细节")
+              && aiBlock.Contains("南宁明天多云") && aiBlock.Contains("只能用上面这些"),
+              aiBlock.Split('\n')[1]);
+
+        Check("AI 搜索后端要 Key：设置里能填、并按各家规矩发（源码级）",
+              File.ReadAllText(Path.Combine(sourceDir, "SwaetSettingsPanel.cs")).Contains("\"tavily\"")
+              && webSource.Contains("api.tavily.com") && webSource.Contains("api.bochaai.com")
+              && webSource.Contains("google.serper.dev") && webSource.Contains("api.exa.ai")
+              && webSource.Contains("X-API-KEY") && webSource.Contains("x-api-key"));
+
+        Check("AI 搜索后端没配 Key / 报错时**自动退回免 Key 的 Bing**（源码级）",
+              webSource.Contains("自动退回 Bing") && webSource.Contains("SearchOnceAsync(config, \"bing\""));
+        Check("DuckDuckGo 结果页能容错解析出 标题 / 摘要 / 真链接（跳转链接会还原）",
+              ddgHits.Count >= 2 && ddgHits[0].Title.Contains("第一条") && ddgHits[0].Snippet.Contains("摘要")
+              && ddgHits[0].Url.StartsWith("https://example.com/", StringComparison.Ordinal)
+              && ddgHits[1].Title == "第二条",
+              ddgHits.Count == 0 ? "没解析出来" : $"{ddgHits.Count} 条：{ddgHits[0].Title} / {ddgHits[0].Url}");
+
+        Check("自定义 JSON（SearXNG 那套 results/title/content/url）也能解析",
+              SwaetWeb.ParseCustomJson("{\"results\":[{\"title\":\"T\",\"content\":\"C\",\"url\":\"https://x\"}]}").Count == 1
+              && SwaetWeb.ParseCustomJson("{\"items\":[{\"name\":\"N\",\"snippet\":\"S\"}]}").Count == 1);
+
+        string blockHits = SwaetWeb.Format("测试查询", ddgHits, "duckduckgo");
+        string blockNone = SwaetWeb.Format("测试查询", new List<SwaetWeb.Hit>(), "duckduckgo", "超时");
+        Check("检索结果块：有结果时写死「只能用上面这些、不许补细节」，没查到时写死「不许编」",
+              blockHits.Contains("只能用上面这些") && blockHits.Contains("不许") && blockHits.Contains("测试查询")
+              && blockNone.Contains("不许") && blockNone.Contains("编") && blockNone.Contains("超时"),
+              blockNone.Split('\n')[1]);
+
+        var markerReply = DeepSeekClient.Parse("这件事我不太清楚。\n[[search: osu lazer 2026 版本号]]");
+        Check("她的 [[search: …]] 标记能被解析出来、而且不会留在正文里",
+              markerReply.Search == "osu lazer 2026 版本号" && !markerReply.Text.Contains("search"),
+              $"查出：{markerReply.Search}｜正文：{markerReply.Text}");
+
+        Check("顺手修好：[[emotion:shy]] 现在也认（以前只认 sad/angry/laugh/shock）",
+              DeepSeekClient.Parse("……才没有呢。[[emotion:shy]]").Emotion == "shy");
+
+        Check("「假装查过」会被抓：说了「我查了一下 / 网上说」但这一轮没联网",
+              SwaetWeb.ClaimsSearch("我查了一下，网上说这插件会被封") && SwaetWeb.ClaimsSearch("网上说 lazer 要更新了")
+              && !SwaetWeb.ClaimsSearch("这图长条挺多的")
+              && SwaetWeb.BuildClaimWarning().Contains("并没有真的联网"));
+
+        Check("联网搜索的两条路都接在聊天里（源码级）",
+              brainSource.Contains("SwaetWeb.QueryFromUserText(text)")
+              && brainSource.Contains("SwaetWeb.SearchAsync(config, q, token)")
+              && brainSource.Contains("wantSearch")
+              && brainSource.Contains("fakeSearch")
+              && brainSource.Contains("SwaetWeb.Format("), "SwaetBrain.cs");
+
+        Check("配置里有搜索开关/后端/地址/Key/条数（源码级）",
+              File.ReadAllText(Path.Combine(sourceDir, "SwaetConfig.cs")).Contains("WebSearchEnabled")
+              && File.ReadAllText(Path.Combine(sourceDir, "SwaetConfig.cs")).Contains("WebSearchProvider")
+              && File.ReadAllText(Path.Combine(sourceDir, "SwaetConfig.cs")).Contains("WebSearchMaxResults"));
+
+        Check("设置面板里有「联网搜索」一节（源码级）",
+              File.ReadAllText(Path.Combine(sourceDir, "SwaetSettingsPanel.cs")).Contains("SwaetWebSubsection"));
+
+        Check("人设里写死了「不知道外面的事就 [[search: …]]，没查之前不许编」",
+              File.ReadAllText(Path.Combine(sourceDir, "Persona.cs")).Contains("[[search: 查询词]]"));
+
+        // ⑥ 每一条的源码级守门（防止以后改回去）
+        Check("六条的实现都在源码里（开局不报本局 / 对不上闸门 / mod / 藏立绘 / 加权 / 压缩）",
+              levelSource.Contains("bool hasRun") && brainSource.Contains("SwaetCommentGate.FindContradictions")
+              && watcherSource.Contains("SwaetMods.Read") && idleSource.Contains("SetCaptureHidden")
+              && memorySource.Contains("WeightOf") && brainSource.Contains("MaybeCompressMemory"),
+              "逐项核对");
+
+        Console.WriteLine();
+        // ================== 直播弹幕（用户 2026-10-23 第 1 条）==================
+        string liveSource = sourceDir.Length > 0 && File.Exists(Path.Combine(sourceDir, "SwaetLive.cs"))
+            ? File.ReadAllText(Path.Combine(sourceDir, "SwaetLive.cs"))
+            : "";
+        string overlaySource = sourceDir.Length > 0 && File.Exists(Path.Combine(sourceDir, "PetOverlay.cs"))
+            ? File.ReadAllText(Path.Combine(sourceDir, "PetOverlay.cs"))
+            : "";
+        string panelSource = sourceDir.Length > 0 && File.Exists(Path.Combine(sourceDir, "SwaetSettingsPanel.cs"))
+            ? File.ReadAllText(Path.Combine(sourceDir, "SwaetSettingsPanel.cs"))
+            : "";
+
+        var liveMem = new SwaetMemory();
+        liveMem.AddLive("〔直播间观众〕小明：主播好可爱");
+
+        Check("直播评论写进短期记忆 = 一条 scene 记录（权重 1.0，刷屏顶不掉真实聊天）",
+              liveMem.History.Count == 1 && liveMem.History[0].Kind == "scene" && liveMem.History[0].Weight <= 1.5,
+              $"kind={liveMem.History[0].Kind} weight={liveMem.History[0].Weight:0.0}");
+
+        Check("她分得清「直播间观众」和主人（记忆标记 + system 里写死说明）",
+              liveMem.HasLiveComments() && brainSource.Contains("〔直播间观众〕") && brainSource.Contains("不是主人说的"),
+              "SwaetMemory.cs / SwaetBrain.cs");
+
+        Check("配置里有直播开关 / 房间号 / 汇入间隔 / 每次条数",
+              new SwaetConfig().LiveChatEnabled
+              && new SwaetConfig().LiveFlushSeconds == 180
+              && new SwaetConfig().LiveMaxPerFlush == 8
+              && new SwaetConfig().LiveRoomId == 0,
+              "SwaetConfig.cs");
+
+        Check("直播链路齐全：捡直播姬日志房间号 + 官方 token + 弹幕长连接 + 到点汇入",
+              liveSource.Contains("bililive_debug.log") && liveSource.Contains("getConf")
+              && liveSource.Contains("DANMU_MSG") && liveSource.Contains("ZLibStream")
+              && liveSource.Contains("AddLive") && liveSource.Contains("〔直播间观众〕"),
+              "SwaetLive.cs");
+
+        Check("每帧的 tick 里接了直播（她不可见 / 在打图时也照收，只是不开口）",
+              idleSource.Contains("SwaetLive.Instance.Tick"), "SwaetIdle.cs");
+
+        Check("设置面板里有「直播弹幕」一节", panelSource.Contains("SwaetLiveSubsection"), "SwaetSettingsPanel.cs");
+
+        // ================== 显示守护（用户 2026-10-23 第 2 条：时不时她会自动消失）==================
+        Check("截图藏起来后按「该不该显示」恢复（不再用 wantedByGame 硬置 alpha=0，那会让她再也醒不过来）",
+              !overlaySource.Contains("wantedByGame ? 1 : 0")
+              && overlaySource.Contains("WantedVisible ? targetAlpha : 0"),
+              "PetOverlay.cs");
+
+        Check("显示守护：该显示却透明时自动补回来，而且由每帧跑的 idle 兜底",
+              overlaySource.Contains("HealIfInvisible") && idleSource.Contains("HealIfInvisible"),
+              "PetOverlay.cs / SwaetIdle.cs");
+
+        // ================== 思考强度（用户 2026-10-23：「给我提供她的思考强度选项」）==================
+        string clientSource = sourceDir.Length > 0 && File.Exists(Path.Combine(sourceDir, "DeepSeekClient.cs"))
+            ? File.ReadAllText(Path.Combine(sourceDir, "DeepSeekClient.cs"))
+            : "";
+
+        var tOff = new SwaetConfig { ThinkingLevel = "关闭" };
+        var tLight = new SwaetConfig { ThinkingLevel = "自适应" };
+        var tNormal = new SwaetConfig { ThinkingLevel = "标准", MaxTokens = 300 };
+        var tDeep = new SwaetConfig { ThinkingLevel = "深入", MaxTokens = 300 };
+
+        Check("思考强度四档 → 接口的 thinking.type（关闭 / 自适应 / 标准 / 深入）",
+              tOff.ThinkingApiMode == "disabled" && !tOff.ThinkingOn
+              && tLight.ThinkingApiMode == "adaptive" && tLight.ThinkingOn
+              && tNormal.ThinkingApiMode == "enabled" && tNormal.ThinkingOn
+              && tDeep.ThinkingApiMode == "enabled",
+              $"{tOff.ThinkingApiMode} / {tLight.ThinkingApiMode} / {tNormal.ThinkingApiMode} / {tDeep.ThinkingApiMode}");
+
+        Check("思考档位自动补足 max_tokens（真机实测：300 会被思维链挤成空正文）",
+              tOff.EffectiveMaxTokens == tOff.MaxTokens
+              && tLight.EffectiveMaxTokens >= 500
+              && tNormal.EffectiveMaxTokens >= 600
+              && tDeep.EffectiveMaxTokens >= 900
+              && tDeep.EffectiveMaxTokens > tNormal.EffectiveMaxTokens,
+              $"关闭={tOff.EffectiveMaxTokens} 自适应={tLight.EffectiveMaxTokens} " +
+              $"标准={tNormal.EffectiveMaxTokens} 深入={tDeep.EffectiveMaxTokens}");
+
+        var migrated = new SwaetConfig { ThinkingLevel = "", DisableThinking = false };
+        migrated.NormalizeThinking();
+        Check("老存档迁移：没有档位时按原来的「关闭思考模式」勾选框换算",
+              migrated.ThinkingLevel == "标准", migrated.ThinkingLevel);
+
+        Check("设置面板里是「思考强度」下拉（四个中文档位），旧勾选框已撤掉",
+              panelSource.Contains("思考强度") && panelSource.Contains("thinkingLevels")
+              && panelSource.Contains("\"关闭\", \"自适应\", \"标准\", \"深入\"")
+              && !panelSource.Contains("关闭思考模式"),
+              "SwaetSettingsPanel.cs");
+
+        Check("只有 DeepSeek 官方才发 thinking 字段（第三方 OpenAI 兼容端点发了会 400）",
+              new SwaetConfig { ApiBaseUrl = "https://api.deepseek.com/chat/completions" }.ThinkingSupported
+              && !new SwaetConfig { ApiBaseUrl = "https://example.com/v1/chat/completions" }.ThinkingSupported
+              && clientSource.Contains("ThinkingSupported")
+              && clientSource.Contains("ThinkingApiMode")
+              && clientSource.Contains("EffectiveMaxTokens"),
+              "SwaetConfig.cs / DeepSeekClient.cs");
+
+        // ================== 实时感官（用户 2026-10-24：「让她能实时获取和玩家看见听见一样的信息」）==================
+        string sensesSource = sourceDir.Length > 0 && File.Exists(Path.Combine(sourceDir, "SwaetSenses.cs"))
+            ? File.ReadAllText(Path.Combine(sourceDir, "SwaetSenses.cs"))
+            : "";
+
+        Check("界面识别：选歌 / 打图 / 结算 / 主菜单都认得出，不认识的就说「别的界面」",
+              SwaetSenses.LabelOf("osu.Game.Screens.Select.SongSelect") == "选歌界面"
+              && SwaetSenses.LabelOf("osu.Game.Screens.Select.SoloSongSelect") == "选歌界面"
+              && SwaetSenses.LabelOf("osu.Game.Screens.Play.Player") == "打图中"
+              && SwaetSenses.LabelOf("osu.Game.Screens.Ranking.SoloResultsScreen") == "结算界面"
+              && SwaetSenses.LabelOf("osu.Game.Screens.Menu.MainMenu") == "主菜单"
+              && SwaetSenses.LabelOf("Something.Unknown.Screen") == "别的界面",
+              "SwaetSenses.LabelOf");
+
+        var sensePlaying = new SenseSnapshot
+        {
+            ScreenLabel = "打图中",
+            ScreenSeconds = 74,
+            InGameplay = true,
+            PlaySeconds = 72,
+            AudioKnown = true,
+            MusicPlaying = true,
+            MusicSeconds = 72,
+            MusicLength = 151,
+            Hits = 18,
+            Misses = 1,
+            Breaks = 0,
+            SoundWindowSeconds = SwaetSenses.SoundWindowSeconds,
+        };
+
+        string senseBlock = SwaetSenses.Describe(sensePlaying);
+
+        Check("「此刻」块：界面 + 进度 + 音乐 + 刚才听到的判定音",
+              senseBlock.Contains("你此刻看见 / 听见的")
+              && senseBlock.Contains("打这张图") && senseBlock.Contains("1:12")
+              && senseBlock.Contains("音乐正在放着") && senseBlock.Contains("18 下命中")
+              && senseBlock.Contains("1 下空响"),
+              senseBlock.Split('\n')[1]);
+
+        Check("「此刻」块写死了三条规矩：以这里为准 / 别主动报点 / 没有的不许编",
+              senseBlock.Contains("以这里为准") && senseBlock.Contains("别主动念这些") && senseBlock.Contains("不许编"));
+
+        var senseMuted = sensePlaying;
+        senseMuted.MusicMuted = true;
+
+        Check("静音时如实说「你其实什么声音都听不见」（不能假装听见了）",
+              SwaetSenses.Describe(senseMuted).Contains("静音")
+              && !SwaetSenses.Describe(senseMuted).Contains("音乐正在放着"));
+
+        var senseSelect = sensePlaying;
+        senseSelect.ScreenLabel = "选歌界面";
+        senseSelect.InGameplay = false;
+        senseSelect.PlaySeconds = 0;
+        senseSelect.Hits = senseSelect.Misses = senseSelect.Breaks = 0;
+        senseSelect.MusicPlaying = false;
+
+        Check("没在打图时：说界面 + 待了多久，不说打图进度、不瞎报判定音",
+              SwaetSenses.Describe(senseSelect).Contains("选歌界面")
+              && SwaetSenses.Describe(senseSelect).Contains("没有音乐")
+              && !SwaetSenses.Describe(senseSelect).Contains("下命中"));
+
+        Check("什么都没采到时不输出（不拿旧数据当「此刻」）",
+              SwaetSenses.Describe(default(SenseSnapshot)).Length == 0);
+
+        Check("时间格式：1:12 / 1:02:03",
+              SwaetSenses.Duration(72) == "1:12" && SwaetSenses.Duration(3723) == "1:02:03",
+              $"{SwaetSenses.Duration(72)} / {SwaetSenses.Duration(3723)}");
+
+        Check("「他让她看屏幕」的判定：看看/截图/画面 → 截；普通聊天不截",
+              SwaetSenses.AskedToLook("你看看我现在这样") && SwaetSenses.AskedToLook("帮我截个图")
+              && SwaetSenses.AskedToLook("屏幕上是什么") && !SwaetSenses.AskedToLook("这张图挺难的")
+              && !SwaetSenses.AskedToLook("今天有点累"));
+
+        string lookNote = SwaetSenses.LookNote();
+
+        Check("看图的说明：强调「刚刚拍的」+ 截图上的数字不是数据（且说明里不含数字）",
+              lookNote.Contains("刚刚") && lookNote.Contains("不是数据")
+              && !System.Text.RegularExpressions.Regex.IsMatch(lookNote, @"\d"));
+
+        var lookReply = DeepSeekClient.Parse("等等，我看看。\n[[look]]\n[[favor:+2]]");
+
+        Check("她打 [[look]]：解析成「想看」并且标记从正文里剥掉",
+              lookReply.WantLook && lookReply.FavorDelta == 2
+              && !lookReply.Text.Contains("look") && lookReply.Text.Contains("我看看"),
+              lookReply.Text);
+
+        Check("两个新开关默认开着（实时感官 / 聊天时看一眼）",
+              new SwaetConfig().LiveSenses && new SwaetConfig().LookInChat);
+
+        Check("感官每帧采样（在「她可不可见」之前）+ 聊天按需截图 + 真机日志",
+              idleSource.Contains("SwaetSenses.Update(game, plugin.Watcher, config.LiveSenses)")
+              && idleSource.Contains("CaptureForChatAsync")
+              && sensesSource.Contains("Environment.TickCount64") && sensesSource.Contains("stale_after_ms"),
+              "SwaetIdle.cs / SwaetSenses.cs");
+
+        Check("实时块排在「当前话题 / 上下文账本」之后、「长期记忆」之前（先接话，再接眼前，再才是旧事）",
+              brainSource.Contains("new[] { currentTopic, context, senses, summary, important")
+              && brainSource.Contains("SwaetSenses.Describe()"),
+              "SwaetBrain.cs");
+
+        // 真机才采得到「此刻」，这里用测试钩子喂一份快照，验它**真的**被拼进了记忆块。
+        var senseTestField = typeof(SwaetSenses).GetField("TestSnapshot", BindingFlags.Static | BindingFlags.NonPublic);
+        senseTestField!.SetValue(null, (SenseSnapshot?)senseSelect);
+
+        var sensesMem = new SwaetMemory();
+        sensesMem.LongTerm.Add("主人喜欢深夜打图");
+        sensesMem.History.Add(new ChatMessage("user", "我在想学校的事", weight: 4.0)
+        {
+            AtMs = DateTimeOffset.Now.ToUnixTimeMilliseconds() - 60000,
+        });
+        sensesMem.History.Add(new ChatMessage("assistant", "怎么了？", weight: 3.0)
+        {
+            AtMs = DateTimeOffset.Now.ToUnixTimeMilliseconds() - 30000,
+        });
+
+        string sensesMemBlock = SwaetBrain.BuildMemoryBlock(sensesMem);
+        senseTestField.SetValue(null, null);
+
+        Check("BuildMemoryBlock 里真的拼进了「此刻」块，且顺序是 当前话题 → 此刻 → ① 长期记忆",
+              sensesMemBlock.Contains("【你此刻看见 / 听见的（实时，不是记忆）】")
+              && sensesMemBlock.IndexOf("此刻正在聊的话题") < sensesMemBlock.IndexOf("你此刻看见")
+              && sensesMemBlock.IndexOf("你此刻看见") < sensesMemBlock.IndexOf("① 你长期记得的事"),
+              sensesMemBlock.Split('\n')[0]);
+
+        Check("聊天两条路都接了截图：他让她看（带图请求）+ 她自己 [[look]]（重说）",
+              brainSource.Contains("CaptureForChatAsync") && brainSource.Contains("WantLook")
+              && brainSource.Contains("聊天·看图") && brainSource.Contains("聊天·她要看")
+              && clientSource.Contains("lookPattern"));
+
+        Check("设置面板有「实时感官」「聊天时允许她看一眼屏幕」",
+              panelSource.Contains("实时感官（看见界面 / 听见音乐和判定音）")
+              && panelSource.Contains("聊天时允许她看一眼屏幕（截图）"),
+              "SwaetSettingsPanel.cs");
+
+        // ================== 任务识别 / 回复长度 / 上下文连贯（用户 2026-10-24 第 1~3 条）==================
+        SwaetRequest.Reset();
+        SwaetContinuity.Reset();
+
+        var rqQuiet = SwaetRequest.Parse("你等下别说话");
+        Check("识别「你等下别说话」→ 别说话（默认 10 分钟）",
+              rqQuiet != null && rqQuiet.Kind == RequestKind.BeQuiet && rqQuiet.Seconds >= 60,
+              $"{rqQuiet?.Kind} / {rqQuiet?.Seconds} 秒");
+
+        var rqScold = SwaetRequest.Parse("你别骂我");
+        Check("识别「你别骂我」→ 别凶我", rqScold?.Kind == RequestKind.NoScold, rqScold?.Kind.ToString());
+
+        Check("识别「正经点」→ 别撒娇；「别问了」→ 别追问；「说短点」→ 说短点",
+              SwaetRequest.Parse("正经点")?.Kind == RequestKind.NoPlayful
+              && SwaetRequest.Parse("别问了")?.Kind == RequestKind.NoAsk
+              && SwaetRequest.Parse("说短点")?.Kind == RequestKind.SpeakLess);
+
+        var rqCall = SwaetRequest.Parse("叫我少东家");
+        Check("识别「叫我少东家」→ 换称呼", rqCall?.Kind == RequestKind.CallMe && rqCall.Target == "少东家",
+              $"{rqCall?.Kind} / {rqCall?.Target}");
+
+        Check("识别「夸我 / 骂我 / 安慰我 / 看看」这几种一次性的事",
+              SwaetRequest.Parse("夸我")?.Kind == RequestKind.Praise
+              && SwaetRequest.Parse("骂我")?.Kind == RequestKind.Scold
+              && SwaetRequest.Parse("安慰我")?.Kind == RequestKind.Comfort
+              && SwaetRequest.Parse("看看我现在这样")?.Kind == RequestKind.Look);
+
+        Check("不把普通聊天误认成要求（吐槽 / 感慨 / 表白）",
+              SwaetRequest.Parse("你怎么这么安静") == null
+              && SwaetRequest.Parse("今天好累") == null
+              && SwaetRequest.Parse("这图好难") == null
+              && SwaetRequest.Parse("我喜欢你") == null);
+
+        Check("「看起来像要求」的判定：以后别用那种语气 → 是；今天好累 → 不是",
+              SwaetRequest.LooksLikeRequest("你以后别用那种语气")
+              && SwaetRequest.LooksLikeRequest("你能不能说话小声点")
+              && !SwaetRequest.LooksLikeRequest("今天好累"));
+
+        Check("同样「别骂我」：他越急（马上 / 赶紧）她越少闹别扭",
+              SwaetRequest.Decide(new PlayerRequest { Kind = RequestKind.NoScold, Urgency = 2 },
+                                  400, 0.6, 0, 0, 0, 0, 0)
+              != SwaetRequest.Decide(new PlayerRequest { Kind = RequestKind.NoScold, Urgency = 0 },
+                                     400, 0.6, 0, 0, 0, 0, 0));
+
+        var rqNoScold = new PlayerRequest { Kind = RequestKind.NoScold };
+
+        Check("关系远 + 正在气头上 → 「别骂我」她会**拒绝**",
+              SwaetRequest.Decide(rqNoScold, 100, 0.8, 0, 0, 0, 0, 0) == Compliance.Refuse);
+
+        Check("关系近 + 平常心情 → 「别骂我」她会答应",
+              SwaetRequest.Decide(rqNoScold, 900, 0, 0, 0, 0, 0, 0) == Compliance.Obey);
+
+        Check("有点不高兴但不是气炸 → 嘟囔着答应（不情愿也照做）",
+              SwaetRequest.Decide(new PlayerRequest { Kind = RequestKind.BeQuiet }, 300, 0.5, 0, 0, 0, 0, 0)
+              == Compliance.Grumble);
+
+        SwaetRequest.Reset();
+        var handled = SwaetRequest.Handle(new PlayerRequest { Kind = RequestKind.NoScold, Raw = "别骂我", Seconds = 600 },
+                                          Compliance.Obey, false);
+        Check("答应后记进「待办」，并给这一轮一句话",
+              handled.Contains("别凶他") && SwaetRequest.Has(RequestKind.NoScold));
+
+        string requestBlock = SwaetRequest.BuildPromptBlock();
+        Check("“待办”块写清了「别凶他 / 别损他」，而且不出现阿拉伯数字",
+              requestBlock.Contains("别凶他") && !System.Text.RegularExpressions.Regex.IsMatch(requestBlock, @"\d"),
+              requestBlock.Split('\n')[0]);
+
+        Check("她答应「别骂我」之后再说「笨蛋」→ 代码层能抓到",
+              SwaetRequest.Violation("你这个笨蛋") != null);
+
+        Check("没违反就不抓（「知道啦，我不凶你」）",
+              SwaetRequest.Violation("知道啦，我不凶你") == null);
+
+        SwaetRequest.Reset();
+        Check("清空后不再抓（状态不会串场）", SwaetRequest.Violation("你这个笨蛋") == null);
+
+        // ---- 上下文：换话题不是闭嘴 / 「别催了」要看刚才在催什么（用户 2026-10-24）----
+        Check("「先别说这个了」是**换话题**，不是叫她闭嘴",
+              SwaetRequest.Parse("先别说这个了，陪我说点别的") == null
+              && SwaetBrain.ParseCommand("先别说这个了", false).Kind == SwaetBrain.CommandKind.None
+              && SwaetRequest.Parse("你等下别说话")?.Kind == RequestKind.BeQuiet
+              && SwaetBrain.ParseCommand("你等下别说话", false).Kind == SwaetBrain.CommandKind.Quiet,
+              SwaetBrain.ParseCommand("先别说这个了", false).Kind.ToString());
+
+        SwaetRequest.Reset();
+        SwaetRequest.ContextTopic = "吃饭";
+        var rqNag = SwaetRequest.Parse("不急着吃，你别催了");
+
+        Check("「别催了」结合上下文 → 只禁「吃饭」这一类，不把所有问句都禁掉",
+              rqNag?.Kind == RequestKind.NoAsk && rqNag.Note.Contains("吃饭"),
+              $"{rqNag?.Kind} / {rqNag?.Note}");
+
+        if (rqNag != null)
+            SwaetRequest.Handle(rqNag, Compliance.Obey, false);
+
+        Check("所以「饭呢？」会被抓，「这图难吗？」不会被抓（以前一律禁问，太粗）",
+              SwaetRequest.Violation("饭呢？") != null
+              && SwaetRequest.Violation("这图难吗？") == null);
+
+        Check("他自己又在问吃饭 → 允许她接这句（不能连正常回答都拦）",
+              SwaetRequest.Violation("饭呢？", "我吃点啥好？") == null);
+
+        SwaetRequest.Reset();
+        var rqAsk = SwaetRequest.Parse("别问了");
+
+        if (rqAsk != null)
+            SwaetRequest.Handle(rqAsk, Compliance.Obey, false);
+
+        Check("「别问了」没有具体对象 → 仍然禁所有问句（老行为不变）",
+              SwaetRequest.Violation("这图难吗？") != null);
+
+        var rqPressure = SwaetRequest.Parse("你别老是压力我");
+        Check("识别「你别老是压力我」→ Custom（不是 NoScold；评论里的点评才管得住）",
+              rqPressure?.Kind == RequestKind.Custom && rqPressure.Note.Contains("压力"),
+              $"{rqPressure?.Kind} / {rqPressure?.Note}");
+        Check("但「我特别有压力」不是要求（‘特别’的‘别’不许误判）",
+              SwaetRequest.Parse("我特别有压力") == null);
+
+        // 用户 2026-10-24 真机：他说「你别老是压力我」，她答应了，六分钟后的打图评论还在
+        // 「这图对你真不算难 / 以你的水平打成这样」——Custom 以前只在 prompt 里，没有代码兜底。
+        SwaetRequest.Reset();
+        SwaetRequest.Handle(new PlayerRequest
+        {
+            Kind = RequestKind.Custom,
+            Note = "别老是给他压力，别催别施压",
+            Raw = "你别老是压力我",
+            Seconds = 1800,
+        }, Compliance.Obey, false);
+
+        Check("他刚说「别老是压力我」→ 评论里再评他打得怎么样会被抓",
+              SwaetRequest.Violation("这图对你真不算难，手别那么僵嘛") != null,
+              SwaetRequest.Violation("这图对你真不算难") ?? "null");
+        Check("但他主动问「我这把怎么样」→ 可以评价（不算给他压力）",
+              SwaetRequest.Violation("这图对你真不算难", "我这把打得怎么样") == null);
+
+        SwaetRequest.Reset();
+
+        Check("信息量：一个「嗯」很低，一段心事很高",
+              SwaetLength.Score("嗯") <= 1
+              && SwaetLength.Score("我今天被老板骂了，心里挺难受的，不知道该怎么办") >= 5,
+              $"{SwaetLength.Score("嗯")} / {SwaetLength.Score("我今天被老板骂了，心里挺难受的，不知道该怎么办")}");
+
+        var (lmin, lmax) = SwaetLength.Target(0);
+        Check("极短输入 → 目标区间很短（一句话）", lmin <= 8 && lmax <= 20, $"{lmin}~{lmax}");
+
+        string lenBlock = SwaetLength.BuildPromptBlock(0, lmin, lmax);
+        Check("长度提示用中文数字，不往 system 里塞阿拉伯数字",
+              !System.Text.RegularExpressions.Regex.IsMatch(lenBlock, @"\d") && lenBlock.Contains("字"),
+              lenBlock.Split('\n')[0]);
+
+        Check("信息量很低却回一大段 → 要求重说",
+              SwaetLength.Check(new string('啊', 50), 0) != null);
+
+        Check("中文数字：18 → 十八；110 → 一百一十",
+              SwaetLength.Cn(18) == "十八" && SwaetLength.Cn(110) == "一百一十",
+              $"{SwaetLength.Cn(18)} / {SwaetLength.Cn(110)}");
+
+        SwaetContinuity.Reset();
+        var contMem = new SwaetMemory();
+        contMem.History.Add(new ChatMessage("user", "你今天怎么这么闲", weight: 3.0));
+        contMem.History.Add(new ChatMessage("assistant", "今天也要加油哦，笨蛋", weight: 3.0));
+
+        Check("重复她刚说过的开头 → 会被抓",
+              SwaetContinuity.Check("今天也要加油哦，别偷懒", contMem) != null);
+
+        Check("换了句式和开头 → 不误判",
+              SwaetContinuity.Check("你先管好你自己吧", contMem) == null);
+
+        SwaetContinuity.Note("看了你的屏幕");
+        Check("她做过的事会进「刚才」块（所以她接得上「你不是刚看过」）",
+              SwaetContinuity.BuildBlock(contMem).Contains("看了你的屏幕"));
+
+        Check("聊天里接了任务识别 / 长度 / 连贯（源码级）",
+              brainSource.Contains("SwaetRequest.Parse(text)")
+              && brainSource.Contains("SwaetLength.Score(text")
+              && brainSource.Contains("SwaetContinuity.Check")
+              && brainSource.Contains("聊天·人味重说"),
+              "SwaetBrain.cs");
+
+        Check("打图评论也会遵守他的要求 / 带上刚才（源码级）",
+              brainSource.Contains("SwaetRequest.BlocksComments")
+              && brainSource.Contains("SwaetRequest.BuildPromptBlock()")
+              && brainSource.Contains("SwaetContinuity.BuildBlock(memory)"),
+              "SwaetBrain.cs");
+
+        SwaetRequest.Reset();
+        SwaetRequest.Handle(new PlayerRequest { Kind = RequestKind.NoPlayful, Raw = "正经点", Seconds = 600 },
+                            Compliance.Obey, false);
+        Check("「正经点」之后，括号动作由代码直接去掉（不用再花一次接口）",
+              SwaetRequest.Soften("（叉腰）哼，才不要") == "哼，才不要",
+              SwaetRequest.Soften("（叉腰）哼，才不要"));
+
+        SwaetRequest.Reset();
+        Check("短回复收尾：去掉括号动作；实在超长就收成一句（带省略号）",
+              SwaetLength.FitShort("（歪头）在呢。", 18) == "在呢。"
+              && SwaetLength.FitShort("（动作）" + new string('啊', 40), 18).EndsWith("…"),
+              SwaetLength.FitShort("（歪头）在呢。", 18));
+
+        // ---- 上下文账本（用户 2026-10-24：「上下文能力还是不够强，加强上下文结合能力」）----
+        SwaetContext.Reset();
+        long ctxNow = DateTimeOffset.Now.ToUnixTimeMilliseconds();
+
+        var ctxMem = new SwaetMemory();
+        ctxMem.History.Add(new ChatMessage("user", "你怎么又拿错档位了", weight: 3.0) { AtMs = ctxNow - 11 * 60_000 });
+        ctxMem.History.Add(new ChatMessage("user", "我昨天熬到三点才睡", weight: 3.0) { AtMs = ctxNow - 10 * 60_000 });
+        ctxMem.History.Add(new ChatMessage("assistant", "那今天别硬撑，先歇会儿", weight: 3.0) { AtMs = ctxNow - 9 * 60_000 });
+        ctxMem.History.Add(new ChatMessage("user", "我还没吃呢", weight: 3.0) { AtMs = ctxNow - 5 * 60_000 });
+        ctxMem.History.Add(new ChatMessage("assistant", "先去扒两口，图我替你记着", weight: 3.0) { AtMs = ctxNow - 5 * 60_000 });
+        ctxMem.History.Add(new ChatMessage("assistant", "饭吃了没？", weight: 3.0) { AtMs = ctxNow - 4 * 60_000 });
+
+        string ctxBlock = SwaetContext.Build(ctxMem, "刚才那个第二个吧");
+
+        Check("账本：他亲口说的状态只认原话（「还没吃」→ 饭还没吃）",
+              ctxBlock.Contains("饭还没吃") && ctxBlock.Contains("我还没吃呢"), ctxBlock);
+        Check("账本：她问了他、他还没答 → 写死「别当他已经答了」",
+              ctxBlock.Contains("饭吃了没") && ctxBlock.Contains("还没回答"), ctxBlock);
+        Check("账本：同一件关心的事已经提过两遍 → 明确写「这一句别再提」",
+              ctxBlock.Contains("已经提过两遍"), ctxBlock);
+        Check("账本：他纠正过她的事会记住",
+              ctxBlock.Contains("纠正过你") && ctxBlock.Contains("你怎么又拿错档位"), ctxBlock);
+        Check("账本里不出现阿拉伯数字（否则数字闸门会把这些数当成她可以说的）",
+              !System.Text.RegularExpressions.Regex.IsMatch(ctxBlock, @"\d"), ctxBlock);
+
+        ctxMem.History.Add(new ChatMessage("user", "吃了", weight: 3.0) { AtMs = ctxNow - 60_000 });
+        string ctxAfter = SwaetContext.Build(ctxMem, "吃了");
+
+        Check("他答过之后：账本不再说「还没回答」，状态翻成「已经吃过了」",
+              !ctxAfter.Contains("还没回答") && ctxAfter.Contains("已经吃过了"), ctxAfter);
+
+        // 真机 17:18：她把自己的主动评论说成"我说你别硬撑，你没接话"
+        var claimMem = new SwaetMemory();
+        claimMem.History.Add(new ChatMessage("user", "不能浪费时间", weight: 3.0) { AtMs = ctxNow - 90_000 });
+        claimMem.History.Add(new ChatMessage("assistant", "睡觉怎么算浪费时间……你困成这样还打，才是真浪费啊。", weight: 3.0) { AtMs = ctxNow - 60_000 });
+        claimMem.History.Add(new ChatMessage("user", "我什么时候说到睡觉了", weight: 3.0) { AtMs = ctxNow - 30_000 });
+
+        Check("「我说你别硬撑」没有原话 → 判为角色归属错了（她把自己的话当成两人对话）",
+              SwaetContext.ClaimIssue("就刚才啊，我说你别硬撑，你没接话", claimMem, "我什么时候说到睡觉了") != null,
+              SwaetContext.ClaimIssue("就刚才啊，我说你别硬撑", claimMem, "我什么时候说到睡觉了") ?? "null");
+        Check("「你说过要早点睡」没有原话 → 也抓",
+              SwaetContext.ClaimIssue("你说过要早点睡的", claimMem) != null);
+
+        claimMem.History.Add(new ChatMessage("user", "我昨天熬到三点才睡", weight: 3.0) { AtMs = ctxNow - 10_000 });
+        Check("他真说过的话 → 不误判",
+              SwaetContext.ClaimIssue("你说过熬到三点", claimMem) == null);
+
+        var sceneMem = new SwaetMemory();
+        sceneMem.History.Add(new ChatMessage("user", "不能浪费时间", weight: 3.0) { AtMs = ctxNow - 90_000 });
+        sceneMem.History.Add(new ChatMessage("user", "[场景 idle] （他是自己一个人，没在跟你说话。）", weight: 1.0, kind: "scene") { AtMs = ctxNow - 80_000 });
+        sceneMem.History.Add(new ChatMessage("assistant", "（打了个哈欠）别一直坐着。", weight: 0.5, kind: "scene") { AtMs = ctxNow - 70_000 });
+        sceneMem.History.Add(new ChatMessage("assistant", "睡觉怎么算浪费时间……", weight: 3.0) { AtMs = ctxNow - 60_000 });
+
+        var sceneSnap = sceneMem.SnapshotForRequest();
+        Check("messages 只留真聊天：场景记录（她自己打图评论）不进去，免得被当成他说的",
+              sceneSnap.Count == 2 && !sceneSnap.Exists(m => m.IsScene),
+              string.Join(" | ", sceneSnap.ConvertAll(m => m.Role + ":" + m.Content)));
+
+
+        SwaetRequest.Reset();
+        string? nagRepeat = SwaetContext.RepeatIssue("现在能去吃饭了吧？", ctxMem, "嗯");
+
+        Check("同一件关心的事问过两遍 → 第三句被判「念叨」（评论会直接不说）",
+              nagRepeat != null, nagRepeat ?? "null");
+
+        var sceneNagMem = new SwaetMemory();
+        sceneNagMem.History.Add(new ChatMessage("assistant", "五点多啦，还没吃呢吧？", kind: "scene", weight: 0.5) { AtMs = ctxNow - 8 * 60_000 });
+        sceneNagMem.History.Add(new ChatMessage("assistant", "先去扒两口，别饿着打。", weight: 3.0) { AtMs = ctxNow - 5 * 60_000 });
+
+        Check("评论里催过的饭也要算进「念叨」（以前只数真聊天，评论连催三次不算）",
+              SwaetContext.RepeatIssue("晚饭你到底吃没吃啊", sceneNagMem, null) != null,
+              SwaetContext.RepeatIssue("晚饭你到底吃没吃啊", sceneNagMem, null) ?? "null");
+        Check("他自己提起吃饭时不算念叨（她可以接）",
+              SwaetContext.RepeatIssue("现在能去吃饭了吧？", ctxMem, "我饿了") == null);
+
+        SwaetRequest.Reset();
+        SwaetRequest.ContextTopic = "吃饭";
+
+        var rqNagCtx = SwaetRequest.Parse("别催了");
+
+        if (rqNagCtx != null)
+            SwaetRequest.Handle(rqNagCtx, Compliance.Obey, false);
+
+        Check("他主动问「饭呢」→ 她答一嘴不算违反「别催」",
+              SwaetContext.RepeatIssue("饭在你手里啊", ctxMem, "饭呢") == null);
+        Check("同一句话出现在评论里（他这句不是问饭）→ 还是会被拦",
+              SwaetContext.RepeatIssue("饭在你手里啊", ctxMem, null) != null);
+
+        SwaetRequest.Reset();
+
+        SwaetContext.SetLastRecommendation(new[] { "Artist A - Song A [Hard]", "Artist B - Song B [Insane]" });
+        string refBlock = SwaetContext.Build(ctxMem, "刚才第二个吧");
+
+        Check("他说「刚才第二个」→ 账本按顺序摆回她推荐过的图，不让她重新乱推荐",
+              refBlock.Contains("Artist A") && refBlock.Contains("第二个") && refBlock.Contains("刚才那张"),
+              refBlock);
+        SwaetContext.Reset();
+
+        var timeMem = new SwaetMemory();
+        timeMem.History.Add(new ChatMessage("user", "很久以前的话", weight: 3.0) { AtMs = ctxNow - 3L * 24 * 3600 * 1000 });
+        timeMem.History.Add(new ChatMessage("assistant", "很久以前答的", weight: 3.0) { AtMs = ctxNow - 3L * 24 * 3600 * 1000 + 1000 });
+        timeMem.History.Add(new ChatMessage("user", "刚才说的话", weight: 3.0) { AtMs = ctxNow - 2 * 60_000 });
+        timeMem.History.Add(new ChatMessage("assistant", "嗯", weight: 3.0) { AtMs = ctxNow - 60_000 });
+
+        var timeSnap = timeMem.SnapshotForRequest();
+        Check("隔了很久的历史会在那一条前面标时间（不会把三天前的话当成刚刚说的）",
+              timeSnap.Count == 4 && timeSnap[0].Content.StartsWith("〔", StringComparison.Ordinal)
+              && timeSnap[2].Content.Contains("刚才说的话")
+              && !timeSnap[3].Content.StartsWith("〔", StringComparison.Ordinal),
+              string.Join(" | ", timeSnap.ConvertAll(m => m.Content)));
+
+        Check("聊天把「他这一句」交给上下文账本；评论里同一件事说太多遍就这次不开口（源码级）",
+              brainSource.Contains("BuildMemoryBlock(memory, text)")
+              && brainSource.Contains("SwaetContext.RepeatIssue")
+              && brainSource.Contains("[上下文] 这次不说了"),
+              "SwaetBrain.cs");
+
+        // ---- 推荐任务：rf10 的切图（用户 2026-10-24 实锤：她给了 3.70 星）----
+        var mapReq = SwaetRequest.ParseMapRequest("帮我推荐一张rf10的切图来打");
+
+        Check("推荐任务：认出「rf10 + 切图」并换算成星数粗筛（Reform 10 ≈ 6.5★）",
+              mapReq.Want && mapReq.LevelLabel == "Reform 10" && mapReq.Pattern == "chordstream"
+              && mapReq.LevelStar > 6 && mapReq.LevelStar < 7,
+              $"{mapReq.LevelLabel} / {mapReq.Pattern} / {mapReq.LevelStar:F2}★");
+
+        var mapReq2 = SwaetRequest.ParseMapRequest("推荐一张7K的LN10图");
+        Check("推荐任务：7K + LN10（面图用 LN 表换算）",
+              mapReq2.Want && mapReq2.Keys == 7 && mapReq2.Pattern == "LN" && mapReq2.LevelLabel == "LN 10"
+              && mapReq2.LevelStar > 5,
+              $"{mapReq2.Keys}K / {mapReq2.LevelLabel} / {mapReq2.LevelStar:F2}★");
+
+        Check("不是推荐请求就别乱解析（「这图多少星」）",
+              !SwaetRequest.ParseMapRequest("这图多少星").Want);
+
+        var suitReq = SwaetRequest.ParseMapRequest("推荐一张适合我水平的切图");
+        Check("推荐任务：认出「适合我水平」→ 要结合自报水平，不是只看现在这张星数",
+              suitReq.Want && suitReq.SuitSelf && suitReq.Pattern == "chordstream",
+              $"{suitReq.SuitSelf} / {suitReq.Pattern}");
+
+        Check("推荐上下文：写死「适合我水平」时别只看当前星数",
+              MapLibrary.Describe(new List<MapLibrary.Candidate>
+              {
+                  new("A - B [Hard]", "k", 5.2, 4, null),
+              }, true, suitReq).Contains("适合我水平"),
+              MapLibrary.Describe(new List<MapLibrary.Candidate>
+              {
+                  new("A - B [Hard]", "k", 5.2, 4, null),
+              }, true, suitReq).Substring(0, 40));
+
+        var levelCands = new List<MapLibrary.Candidate>
+        {
+            new("A", "k1", 3.70, 4, null),
+            new("B", "k2", 6.50, 4, null),
+            new("C", "k3", 6.00, 4, null),
+        };
+
+        var levelFiltered = MapLibrary.FilterByLevel(levelCands, 6.52);
+        Check("按档位筛候选：3.70 星的图会被剔掉（不再拿它充 rf10）",
+              levelFiltered.Count == 2 && levelFiltered.TrueForAll(c => c.Star > 5.5),
+              string.Join("、", levelFiltered.ConvertAll(c => c.Star.ToString("F2"))));
+
+        string noCand = MapLibrary.Describe(new List<MapLibrary.Candidate>(), true, mapReq);
+        Check("没有候选时如实说「没找到 Reform 10」，并写死不许拿 3.x 星硬说对上",
+              noCand.Contains("Reform 10") && noCand.Contains("3.x 星") && noCand.Contains("不许"),
+              noCand.Substring(0, Math.Min(60, noCand.Length)));
+
+        Check("标签筛键型：chordstream / ln 认得出",
+              MapLibrary.PatternMatches("chordstream ln", "chordstream")
+              && MapLibrary.PatternMatches("chordstream ln", "LN")
+              && !MapLibrary.PatternMatches("chordstream", "LN"));
+
+        Console.WriteLine($"================ 通过 {pass} 项，失败 {fail} 项 ================");
+        try { Directory.Delete(dir, true); } catch { }
+        Environment.Exit(fail == 0 ? 0 : 1);
+    }
+
+    /// <summary>从可执行文件所在目录往上找插件源码目录（<c>SwaetPet\SwaetPet.csproj</c> 那一层）。</summary>
+    static string findSourceDir()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+
+        while (dir != null)
+        {
+            string candidate = Path.Combine(dir.FullName, "SwaetPet");
+
+            if (File.Exists(Path.Combine(candidate, "SwaetPet.csproj")))
+                return candidate;
+
+            dir = dir.Parent;
+        }
+
+        return "";
+    }
+
+    /// <summary>从桌面版 oc.py 里读出 API Key（只用于本地测试，不写入任何文件）。</summary>
+    static string ReadKeyFromOcPy()
+    {
+        foreach (string candidate in new[] { @"D:\pl桌宠\本地\oc.py", @"D:\pl桌宠\新建文件夹\oc.py" })
+        {
+            if (!File.Exists(candidate))
+                continue;
+
+            foreach (string line in File.ReadAllLines(candidate))
+            {
+                string t = line.Trim();
+                if (!t.StartsWith("DEEPSEEK_API_KEY"))
+                    continue;
+
+                int i = t.IndexOf('"');
+                int j = t.LastIndexOf('"');
+                if (i >= 0 && j > i)
+                    return t.Substring(i + 1, j - i - 1);
+            }
+        }
+
+        return "";
+    }
+}

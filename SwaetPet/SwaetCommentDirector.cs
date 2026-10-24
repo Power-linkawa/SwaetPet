@@ -1,0 +1,246 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+
+namespace SwaetPet
+{
+    /// <summary>
+    /// **打图评论导演**（用户 2026-10-24 第 2 条）：
+    /// 「目前看见的评论触发只有断连时的评价，而且评价过于单一（‘你的水平不该’‘稳住’等），
+    ///   让她加上更多方面的评论内容，比如准度和段落密度和歌曲段落等……另外打图时可以加入对日常的讨论。
+    ///   总之实现让玩家意识不到她接下来说的话，又应景的效果」。
+    ///
+    /// 为什么以前只有断连：断连是**数值跳变最大**的事件，其他事件要么门槛太高、要么提示词里
+    /// 只有"看连击/miss"，模型自然只会说那两句。
+    ///
+    /// 这里做两件事：
+    ///   ① **挑角度**：每一条评论只从 2~3 个候选角度里挑一个（成绩 / 准度 / 段落密度 / 歌曲进度 /
+    ///      键型 / 他的状态 / 你的日常 / 你陪他的感受），最近说过的角度**降权**，避免连着说同一件事；
+    ///   ② **给材料**：把这一条真正用得上的材料写清楚，并写死「别把材料全念一遍、最多提一个数字」。
+    /// 随机性由 <see cref="Random.Shared"/> 提供；测试用 <see cref="Choose"/> 传固定 roll。
+    /// </summary>
+    public static class SwaetCommentDirector
+    {
+        /// <summary>最近说过的角度（用于降权；最多记 8 条）。</summary>
+        private static readonly List<string> recent = new();
+
+        /// <summary>同一角度在最近这么多条里出现过，就暂时别选。</summary>
+        private const int avoid_window = 3;
+
+        /// <summary>按场景挑角度并生成提示，写进 <see cref="SwaetScene.Focus"/>。</summary>
+        public static string Build(SwaetScene scene)
+        {
+            string angle = Pick(scene);
+            return Hint(angle, scene);
+        }
+
+        /// <summary>测试用：清空"最近说过"。</summary>
+        public static void Reset() => recent.Clear();
+
+        /// <summary>按场景挑一个角度（带随机；同角度最近出现过就降权）。</summary>
+        public static string Pick(SwaetScene scene)
+        {
+            var pool = PoolFor(scene);
+
+            if (pool.Count == 0)
+                return "";
+
+            // 最近说过的先剔掉；全被剔掉（候选太少）就只剔最近一条。
+            var fresh = pool.Where(p => !recent.TakeLast(avoid_window).Contains(p.Angle)).ToList();
+
+            if (fresh.Count == 0)
+                fresh = pool.Where(p => p.Angle != recent.LastOrDefault()).ToList();
+
+            if (fresh.Count == 0)
+                fresh = pool;
+
+            double total = fresh.Sum(p => p.Weight);
+            double roll = Random.Shared.NextDouble() * total;
+
+            foreach (var (angle, weight) in fresh)
+            {
+                roll -= weight;
+
+                if (roll <= 0)
+                {
+                    note(angle);
+                    return angle;
+                }
+            }
+
+            string last = fresh[^1].Angle;
+            note(last);
+            return last;
+        }
+
+        /// <summary>测试用：不随机，按 roll（0~1）落在哪一段来选。</summary>
+        public static string Choose(SwaetScene scene, double roll)
+        {
+            var pool = PoolFor(scene);
+
+            if (pool.Count == 0)
+                return "";
+
+            double total = pool.Sum(p => p.Weight);
+            double target = Math.Clamp(roll, 0, 0.9999) * total;
+
+            foreach (var (angle, weight) in pool)
+            {
+                target -= weight;
+
+                if (target <= 0)
+                    return angle;
+            }
+
+            return pool[^1].Angle;
+        }
+
+        /// <summary>把角度翻成"这一句只挑这个角度说"的提示。</summary>
+        public static string Hint(string angle, SwaetScene scene)
+        {
+            if (string.IsNullOrEmpty(angle))
+                return "";
+
+            var sb = new StringBuilder();
+            sb.AppendLine("【这一句从哪个角度说（**只挑一个**，别把材料全念一遍）】");
+            sb.AppendLine("- " + angle);
+
+            if (scene.FocusMaterial.Length > 0)
+                sb.AppendLine("- 手里能用的材料：" + scene.FocusMaterial);
+            else
+            {
+                string material = MaterialOf(scene);
+
+                if (material.Length > 0)
+                    sb.AppendLine("- 手里能用的材料：" + material);
+            }
+
+            sb.Append("⚠️ 用你自己的话说，别照着材料念；**最多提一个数字**；"
+                      + "别用上一句的开头，也别把「你的水平 / 稳住 / 别慌」当万能句 —— "
+                      + "如果这个角度没材料，就换一个你手里真有的。");
+
+            return sb.ToString();
+        }
+
+        /// <summary>按场景字段凑一行材料（只给这一条用得上的，不把整份数据倒出来）。</summary>
+        private static string MaterialOf(SwaetScene scene)
+        {
+            var parts = new List<string>();
+
+            if (scene.Acc > 0)
+                parts.Add($"准度 {scene.Acc:F2}%");
+
+            if (scene.AccTrend.Length > 0)
+                parts.Add("准度" + scene.AccTrend);
+
+            if (scene.Section.Length > 0)
+                parts.Add("进度 " + scene.Section);
+
+            if (scene.DensityNow > 0)
+                parts.Add($"这一段每秒约 {scene.DensityNow:F0} 个键");
+
+            if (scene.Miss > 0)
+                parts.Add($"累计 miss {scene.Miss}");
+
+            if (scene.Combo > 0)
+                parts.Add($"当前连击 {scene.Combo:F0}");
+
+            if (scene.DailyNote.Length > 0)
+                parts.Add(scene.DailyNote);
+
+            return string.Join("；", parts);
+        }
+
+        private static void note(string angle)
+        {
+            recent.Add(angle);
+
+            if (recent.Count > 8)
+                recent.RemoveAt(0);
+        }
+
+        /// <summary>每个事件能说的角度 + 权重（权重只是"更适合先说"，不是硬顺序）。</summary>
+        private static List<(string Angle, double Weight)> PoolFor(SwaetScene scene)
+        {
+            var pool = new List<(string, double)>();
+
+            switch (scene.Type)
+            {
+                case "finish":
+                    pool.Add(("这局最值得说的一件具体的事（准度 / 最大连击 / 评级 / 全连里挑一个）", 1.0));
+                    pool.Add(("这首歌 / 这张谱本身（节奏、长度、段落、好不好听）", 0.8));
+                    pool.Add(("他这一局最难的段落是怎么扛过去的", 0.8));
+                    pool.Add(("他现在的状态（累不累、手热没热、要不要歇）", 0.7));
+                    pool.Add(("你陪他打完这一局的感受（不许报数据）", 0.5));
+                    break;
+
+                case "break":
+                    pool.Add(("断在什么地方 / 那一段密不密（用这一段的情况，不是整首）", 1.0));
+                    pool.Add(("先看准度还稳不稳，再决定说什么", 0.9));
+                    pool.Add(("安慰他一句（别讲大道理、别复盘）", 0.8));
+                    pool.Add(("嘴硬 / 激将一句（关系近才用，别真伤人）", 0.5));
+                    pool.Add(("把话岔到日常（喝水 / 吃饭 / 天色 / 手冷）", 0.45));
+                    break;
+
+                case "miss":
+                    pool.Add(("累计 miss 和准度的关系（只说一个数）", 0.9));
+                    pool.Add(("这一段是不是本来就密 / 长条多", 0.9));
+                    pool.Add(("安慰他，别让他越打越急", 0.8));
+                    pool.Add(("把话岔到日常（喝口水 / 手放松）", 0.45));
+                    break;
+
+                case "accdrop":
+                    pool.Add(("准度掉了多少、还回不回得来（只说趋势）", 1.0));
+                    pool.Add(("是不是段落变密了 / 长条变多了", 0.9));
+                    pool.Add(("让他歇一下，别硬撑", 0.7));
+                    pool.Add(("把话岔到日常（喝水 / 坐姿 / 天色）", 0.4));
+                    break;
+
+                case "section":
+                    pool.Add(("这一段的密度 / 键型（用「这段的情况」那一行）", 1.0));
+                    pool.Add(("歌走到哪了、后面还有多长（别报整份谱面数据）", 0.8));
+                    pool.Add(("他的体力 / 手速跟不跟得上这一段", 0.8));
+                    pool.Add(("顺口聊一句日常（别抢比赛评）", 0.45));
+                    break;
+
+                case "accrise":
+                    pool.Add(("准度刚回到哪、他稳回来了（夸一句，别分析）", 1.0));
+                    pool.Add(("刚才那一段是不是特别难，现在扛过去了", 0.7));
+                    pool.Add(("就安静看着，说一句很短的话", 0.5));
+                    break;
+
+                case "lowhp":
+                    pool.Add(("先提醒血量，别让他死", 1.0));
+                    pool.Add(("这一段太密了，先稳住", 0.8));
+                    pool.Add(("安慰 / 激将一句", 0.5));
+                    break;
+
+                case "daily":
+                    pool.Add(("纯日常：吃饭 / 喝水 / 天色 / 累不累 / 今天过得怎样", 1.0));
+                    pool.Add(("顺带提一句你在旁边陪着他的感觉", 0.6));
+                    pool.Add(("问他一个和打图无关的小问题（别查户口）", 0.5));
+                    break;
+
+                case "select":
+                    pool.Add(("这张图本身的一个具体点（难度 / 键型 / 长度 / 曲风）", 1.0));
+                    pool.Add(("榜上的一条成绩，或者他和榜一差多少", 0.8));
+                    pool.Add(("他的水平 / 他打这张图合不合适", 0.7));
+                    pool.Add(("顺口聊一句日常（别抢选图）", 0.4));
+                    break;
+
+                case "idle":
+                    pool.Add(("日常：他在干什么 / 天色 / 吃饭 / 累不累", 1.0));
+                    pool.Add(("你刚才自己在干什么 / 你现在的感觉", 0.6));
+                    pool.Add(("一个和打图无关的小问题", 0.5));
+                    break;
+
+                default:
+                    pool.Add(("一个具体的小点，别报整份数据", 1.0));
+                    break;
+            }
+
+            return pool;
+        }
+    }
+}

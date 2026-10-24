@@ -1,0 +1,894 @@
+[
+ {
+  "dir": "charts",
+  "file": "01_stream4k.osu",
+  "azusaNoHo": {
+   "star": 4.6787,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "Reform 3 high",
+   "numericDifficulty": 3.36,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 2.5921,
+   "debug": {
+    "primaryNumeric": 2.5921,
+    "blendNumeric": 3.1969,
+    "danielNumeric": 2.42,
+    "danielNumericForBlend": 0,
+    "danielHasNativeNumeric": false,
+    "sunnyNumeric": 7.44,
+    "notes": 900,
+    "calibratedNumeric": 2.3333,
+    "curveStats": {
+     "anchorImbalance": 0.0474,
+     "chordRate": 0,
+     "jackQ95": 0.6248
+    },
+    "curveGapResidual": 0.2127,
+    "outputNumeric": 3.365,
+    "postCurveGapResidual": 0,
+    "finalNumeric": 3.365,
+    "blend": {
+     "lowGateSource": "0.0000",
+     "lowGate": "1.0000",
+     "highGate": "0.0000",
+     "lowBase": "3.1969",
+     "highBase": "1.5583"
+    }
+   },
+   "sunnyStarExact": 3.4543062006617182
+  },
+  "azusaHo": {
+   "star": 4.6787,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "Reform 3 high",
+   "numericDifficulty": 3.36,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 2.5921,
+   "debug": {
+    "primaryNumeric": 2.5921,
+    "blendNumeric": 3.1969,
+    "danielNumeric": 2.42,
+    "danielNumericForBlend": 0,
+    "danielHasNativeNumeric": false,
+    "sunnyNumeric": 7.44,
+    "notes": 900,
+    "calibratedNumeric": 2.3333,
+    "curveStats": {
+     "anchorImbalance": 0.0474,
+     "chordRate": 0,
+     "jackQ95": 0.6248
+    },
+    "curveGapResidual": 0.2127,
+    "outputNumeric": 3.365,
+    "postCurveGapResidual": 0,
+    "finalNumeric": 3.365,
+    "blend": {
+     "lowGateSource": "0.0000",
+     "lowGate": "1.0000",
+     "highGate": "0.0000",
+     "lowBase": "3.1969",
+     "highBase": "1.5583"
+    }
+   },
+   "sunnyStarExact": 3.4543062006617182
+  },
+  "daniel": {
+   "star": 3.505044713803135,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "< Alpha Low",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "N/A"
+  }
+ },
+ {
+  "dir": "charts",
+  "file": "02_jacks4k.osu",
+  "azusaNoHo": {
+   "star": 5.6777,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "Reform 6 mid",
+   "numericDifficulty": 5.99,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 2.5493,
+   "debug": {
+    "primaryNumeric": 2.5493,
+    "blendNumeric": 5.6426,
+    "danielNumeric": 5.34,
+    "danielNumericForBlend": 0,
+    "danielHasNativeNumeric": false,
+    "sunnyNumeric": 9.07,
+    "notes": 547,
+    "calibratedNumeric": 5.0667,
+    "curveStats": {
+     "anchorImbalance": 0.1054,
+     "chordRate": 0,
+     "jackQ95": 1.8851
+    },
+    "curveGapResidual": 0.5944,
+    "outputNumeric": 5.994,
+    "postCurveGapResidual": 0,
+    "finalNumeric": 5.994,
+    "blend": {
+     "lowGateSource": "0.0000",
+     "lowGate": "1.0000",
+     "highGate": "0.0000",
+     "lowBase": "5.6426",
+     "highBase": "1.8249"
+    }
+   },
+   "sunnyStarExact": 4.674244973117401
+  },
+  "azusaHo": {
+   "star": 5.6777,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "Reform 6 mid",
+   "numericDifficulty": 5.99,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 2.5493,
+   "debug": {
+    "primaryNumeric": 2.5493,
+    "blendNumeric": 5.6426,
+    "danielNumeric": 5.34,
+    "danielNumericForBlend": 0,
+    "danielHasNativeNumeric": false,
+    "sunnyNumeric": 9.07,
+    "notes": 547,
+    "calibratedNumeric": 5.0667,
+    "curveStats": {
+     "anchorImbalance": 0.1054,
+     "chordRate": 0,
+     "jackQ95": 1.8851
+    },
+    "curveGapResidual": 0.5944,
+    "outputNumeric": 5.994,
+    "postCurveGapResidual": 0,
+    "finalNumeric": 5.994,
+    "blend": {
+     "lowGateSource": "0.0000",
+     "lowGate": "1.0000",
+     "highGate": "0.0000",
+     "lowBase": "5.6426",
+     "highBase": "1.8249"
+    }
+   },
+   "sunnyStarExact": 4.674244973117401
+  },
+  "daniel": {
+   "star": 4.704575221527347,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "< Alpha Low",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "N/A"
+  }
+ },
+ {
+  "dir": "charts",
+  "file": "03_chords4k.osu",
+  "azusaNoHo": {
+   "star": 4.7242,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "Reform 3 high",
+   "numericDifficulty": 3.48,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 7.9005,
+   "debug": {
+    "primaryNumeric": 7.9005,
+    "blendNumeric": 2.4876,
+    "danielNumeric": 1.32,
+    "danielNumericForBlend": 0,
+    "danielHasNativeNumeric": false,
+    "sunnyNumeric": 6.77,
+    "notes": 977,
+    "calibratedNumeric": 1.6667,
+    "curveStats": {
+     "anchorImbalance": 0.0665,
+     "chordRate": 1,
+     "jackQ95": 7.116
+    },
+    "curveGapResidual": 1.2,
+    "outputNumeric": 3.4847,
+    "postCurveGapResidual": 0,
+    "finalNumeric": 3.4847,
+    "blend": {
+     "lowGateSource": "0.0000",
+     "lowGate": "1.0000",
+     "highGate": "0.0000",
+     "lowBase": "2.4876",
+     "highBase": "1.7504"
+    }
+   },
+   "sunnyStarExact": 2.9450523823545893
+  },
+  "azusaHo": {
+   "star": 4.7242,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "Reform 3 high",
+   "numericDifficulty": 3.48,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 7.9005,
+   "debug": {
+    "primaryNumeric": 7.9005,
+    "blendNumeric": 2.4876,
+    "danielNumeric": 1.32,
+    "danielNumericForBlend": 0,
+    "danielHasNativeNumeric": false,
+    "sunnyNumeric": 6.77,
+    "notes": 977,
+    "calibratedNumeric": 1.6667,
+    "curveStats": {
+     "anchorImbalance": 0.0665,
+     "chordRate": 1,
+     "jackQ95": 7.116
+    },
+    "curveGapResidual": 1.2,
+    "outputNumeric": 3.4847,
+    "postCurveGapResidual": 0,
+    "finalNumeric": 3.4847,
+    "blend": {
+     "lowGateSource": "0.0000",
+     "lowGate": "1.0000",
+     "highGate": "0.0000",
+     "lowBase": "2.4876",
+     "highBase": "1.7504"
+    }
+   },
+   "sunnyStarExact": 2.9450523823545893
+  },
+  "daniel": {
+   "star": 2.9679985731291163,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "< Alpha Low",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "N/A"
+  }
+ },
+ {
+  "dir": "charts",
+  "file": "04_ln4k.osu",
+  "azusaNoHo": {
+   "star": 4.3845,
+   "lnRatio": 0.22274881516587677,
+   "columnCount": 4,
+   "estDiff": "Reform 3 low",
+   "numericDifficulty": 2.59,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 2.7372,
+   "debug": {
+    "primaryNumeric": 2.7372,
+    "blendNumeric": 3.3312,
+    "danielNumeric": -0.52,
+    "danielNumericForBlend": 0,
+    "danielHasNativeNumeric": false,
+    "sunnyNumeric": 7.54,
+    "notes": 633,
+    "calibratedNumeric": 2.3333,
+    "curveStats": {
+     "anchorImbalance": 0.1111,
+     "chordRate": 0.6667,
+     "jackQ95": 0.4098
+    },
+    "curveGapResidual": -0.208,
+    "outputNumeric": 2.5908,
+    "postCurveGapResidual": 0,
+    "finalNumeric": 2.5908,
+    "blend": {
+     "lowGateSource": "0.0000",
+     "lowGate": "1.0000",
+     "highGate": "0.0000",
+     "lowBase": "3.3312",
+     "highBase": "1.5831"
+    }
+   },
+   "sunnyStarExact": 3.5241805945304874
+  },
+  "azusaHo": {
+   "star": 3.78,
+   "lnRatio": 0.22274881516587677,
+   "columnCount": 4,
+   "estDiff": "Reform 1 mid",
+   "numericDifficulty": 1,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 2.7372,
+   "debug": {
+    "primaryNumeric": 2.7372,
+    "blendNumeric": 1.4856,
+    "danielNumeric": -0.52,
+    "danielNumericForBlend": 0,
+    "danielHasNativeNumeric": false,
+    "sunnyNumeric": 5.3,
+    "notes": 633,
+    "calibratedNumeric": 1,
+    "curveStats": {
+     "anchorImbalance": 0.1111,
+     "chordRate": 0.6667,
+     "jackQ95": 0.4098
+    },
+    "curveGapResidual": 0.3962,
+    "outputNumeric": 1,
+    "postCurveGapResidual": 0,
+    "finalNumeric": 1,
+    "blend": {
+     "lowGateSource": "0.0000",
+     "lowGate": "1.0000",
+     "highGate": "0.0000",
+     "lowBase": "1.4856",
+     "highBase": "1.2135"
+    }
+   },
+   "sunnyStarExact": 1.8416912945659758
+  },
+  "daniel": {
+   "star": 1.8521744877618456,
+   "lnRatio": 0.22274881516587677,
+   "columnCount": 4,
+   "estDiff": "< Alpha Low",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "N/A"
+  }
+ },
+ {
+  "dir": "charts",
+  "file": "05_mixed4k.osu",
+  "azusaNoHo": {
+   "star": 7.3301,
+   "lnRatio": 0.18260188087774296,
+   "columnCount": 4,
+   "estDiff": "Reform 10 high",
+   "numericDifficulty": 10.34,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 6.2954,
+   "debug": {
+    "primaryNumeric": 6.2954,
+    "blendNumeric": 10.1697,
+    "danielNumeric": 8.04,
+    "danielNumericForBlend": 0,
+    "danielHasNativeNumeric": false,
+    "sunnyNumeric": 11.51,
+    "notes": 1276,
+    "calibratedNumeric": 10.3,
+    "curveStats": {
+     "anchorImbalance": 0.0104,
+     "chordRate": 0.442,
+     "jackQ95": 7.116
+    },
+    "curveGapResidual": 1.2,
+    "outputNumeric": 11.4021,
+    "postCurveGapResidual": -1.0598,
+    "finalNumeric": 10.3424,
+    "blend": {
+     "lowGateSource": "0.0000",
+     "lowGate": "1.0000",
+     "highGate": "0.0000",
+     "lowBase": "10.1697",
+     "highBase": "2.4410"
+    }
+   },
+   "sunnyStarExact": 6.509152390093753
+  },
+  "azusaHo": {
+   "star": 6.7191,
+   "lnRatio": 0.18260188087774296,
+   "columnCount": 4,
+   "estDiff": "Reform 9 mid/low",
+   "numericDifficulty": 8.73,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 6.2954,
+   "debug": {
+    "primaryNumeric": 6.2954,
+    "blendNumeric": 7.7368,
+    "danielNumeric": 8.04,
+    "danielNumericForBlend": 0,
+    "danielHasNativeNumeric": false,
+    "sunnyNumeric": 10.28,
+    "notes": 1276,
+    "calibratedNumeric": 7.2,
+    "curveStats": {
+     "anchorImbalance": 0.0104,
+     "chordRate": 0.442,
+     "jackQ95": 7.116
+    },
+    "curveGapResidual": 1.2,
+    "outputNumeric": 8.7346,
+    "postCurveGapResidual": 0,
+    "finalNumeric": 8.7346,
+    "blend": {
+     "lowGateSource": "0.0000",
+     "lowGate": "1.0000",
+     "highGate": "0.0000",
+     "lowBase": "7.7368",
+     "highBase": "2.2380"
+    }
+   },
+   "sunnyStarExact": 5.58492296487166
+  },
+  "daniel": {
+   "star": 5.64390586962261,
+   "lnRatio": 0.18260188087774296,
+   "columnCount": 4,
+   "estDiff": "< Alpha Low",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "N/A"
+  }
+ },
+ {
+  "dir": "charts",
+  "file": "06_stream7k.osu",
+  "azusaNoHo": {
+   "star": null,
+   "lnRatio": 0,
+   "columnCount": 7,
+   "estDiff": "Invalid: Azusa only supports 4K",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "UnsupportedKeys",
+   "rawNumericDifficulty": null,
+   "debug": {},
+   "sunnyStarExact": 4.108201951486927
+  },
+  "azusaHo": {
+   "star": null,
+   "lnRatio": 0,
+   "columnCount": 7,
+   "estDiff": "Invalid: Azusa only supports 4K",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "UnsupportedKeys",
+   "rawNumericDifficulty": null,
+   "debug": {},
+   "sunnyStarExact": 4.108201951486927
+  },
+  "daniel": {
+   "star": 4.108201951486927,
+   "lnRatio": 0,
+   "columnCount": 7,
+   "estDiff": "Regular 0 mid/high",
+   "numericDifficulty": null,
+   "numericDifficultyHint": null
+  }
+ },
+ {
+  "dir": "charts",
+  "file": "07_sparse4k.osu",
+  "azusaNoHo": {
+   "star": 4.3867,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "Reform 3 low",
+   "numericDifficulty": 2.6,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 1.1573,
+   "debug": {
+    "primaryNumeric": 1.1573,
+    "blendNumeric": 1.617,
+    "danielNumeric": -1.78,
+    "danielNumericForBlend": 0,
+    "danielHasNativeNumeric": false,
+    "sunnyNumeric": 3.65,
+    "notes": 200,
+    "calibratedNumeric": 1,
+    "curveStats": {
+     "anchorImbalance": 0,
+     "chordRate": 0,
+     "jackQ95": 0.14
+    },
+    "curveGapResidual": 1.2,
+    "outputNumeric": 2.5965,
+    "postCurveGapResidual": 0,
+    "finalNumeric": 2.5965,
+    "blend": {
+     "lowGateSource": "0.0000",
+     "lowGate": "1.0000",
+     "highGate": "0.0000",
+     "lowBase": "1.6170",
+     "highBase": "0.8512"
+    }
+   },
+   "sunnyStarExact": 0.5987030863552034
+  },
+  "azusaHo": {
+   "star": 4.3867,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "Reform 3 low",
+   "numericDifficulty": 2.6,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 1.1573,
+   "debug": {
+    "primaryNumeric": 1.1573,
+    "blendNumeric": 1.617,
+    "danielNumeric": -1.78,
+    "danielNumericForBlend": 0,
+    "danielHasNativeNumeric": false,
+    "sunnyNumeric": 3.65,
+    "notes": 200,
+    "calibratedNumeric": 1,
+    "curveStats": {
+     "anchorImbalance": 0,
+     "chordRate": 0,
+     "jackQ95": 0.14
+    },
+    "curveGapResidual": 1.2,
+    "outputNumeric": 2.5965,
+    "postCurveGapResidual": 0,
+    "finalNumeric": 2.5965,
+    "blend": {
+     "lowGateSource": "0.0000",
+     "lowGate": "1.0000",
+     "highGate": "0.0000",
+     "lowBase": "1.6170",
+     "highBase": "0.8512"
+    }
+   },
+   "sunnyStarExact": 0.5987030863552034
+  },
+  "daniel": {
+   "star": 0.6063475227933421,
+   "lnRatio": 0,
+   "columnCount": 4,
+   "estDiff": "< Alpha Low",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "N/A"
+  }
+ },
+ {
+  "dir": "charts",
+  "file": "08_random0_4k.osu",
+  "azusaNoHo": {
+   "star": 6.2415,
+   "lnRatio": 0.1504237288135593,
+   "columnCount": 4,
+   "estDiff": "Reform 7 high",
+   "numericDifficulty": 7.48,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 5.9508,
+   "debug": {
+    "primaryNumeric": 5.9508,
+    "blendNumeric": 6.2944,
+    "danielNumeric": 4.1,
+    "danielNumericForBlend": 0,
+    "danielHasNativeNumeric": false,
+    "sunnyNumeric": 9.47,
+    "notes": 472,
+    "calibratedNumeric": 5.8696,
+    "curveStats": {
+     "anchorImbalance": 0.0282,
+     "chordRate": 0.5042,
+     "jackQ95": 7.116
+    },
+    "curveGapResidual": 1.2,
+    "outputNumeric": 7.4776,
+    "postCurveGapResidual": 0,
+    "finalNumeric": 7.4776,
+    "blend": {
+     "lowGateSource": "0.0000",
+     "lowGate": "1.0000",
+     "highGate": "0.0000",
+     "lowBase": "6.2944",
+     "highBase": "2.0847"
+    }
+   },
+   "sunnyStarExact": 4.976501869107451
+  },
+  "azusaHo": {
+   "star": 5.6487,
+   "lnRatio": 0.1504237288135593,
+   "columnCount": 4,
+   "estDiff": "Reform 6 mid",
+   "numericDifficulty": 5.92,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 5.9508,
+   "debug": {
+    "primaryNumeric": 5.9508,
+    "blendNumeric": 4.7737,
+    "danielNumeric": 4.1,
+    "danielNumericForBlend": 0,
+    "danielHasNativeNumeric": false,
+    "sunnyNumeric": 8.48,
+    "notes": 472,
+    "calibratedNumeric": 4.3333,
+    "curveStats": {
+     "anchorImbalance": 0.0282,
+     "chordRate": 0.5042,
+     "jackQ95": 7.116
+    },
+    "curveGapResidual": 1.2,
+    "outputNumeric": 5.9176,
+    "postCurveGapResidual": 0,
+    "finalNumeric": 5.9176,
+    "blend": {
+     "lowGateSource": "0.0000",
+     "lowGate": "1.0000",
+     "highGate": "0.0000",
+     "lowBase": "4.7737",
+     "highBase": "1.9214"
+    }
+   },
+   "sunnyStarExact": 4.2357265696795565
+  },
+  "daniel": {
+   "star": 4.225008343955623,
+   "lnRatio": 0.1504237288135593,
+   "columnCount": 4,
+   "estDiff": "< Alpha Low",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "N/A"
+  }
+ },
+ {
+  "dir": "charts",
+  "file": "08_random1_4k.osu",
+  "azusaNoHo": {
+   "star": 6.1571,
+   "lnRatio": 0.14761904761904762,
+   "columnCount": 4,
+   "estDiff": "Reform 7 mid/high",
+   "numericDifficulty": 7.26,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 5.3311,
+   "debug": {
+    "primaryNumeric": 5.3311,
+    "blendNumeric": 5.581,
+    "danielNumeric": 3.3,
+    "danielNumericForBlend": 0,
+    "danielHasNativeNumeric": false,
+    "sunnyNumeric": 9.01,
+    "notes": 420,
+    "calibratedNumeric": 5.0667,
+    "curveStats": {
+     "anchorImbalance": 0.0508,
+     "chordRate": 0.4952,
+     "jackQ95": 7.116
+    },
+    "curveGapResidual": 1.2,
+    "outputNumeric": 7.2555,
+    "postCurveGapResidual": 0,
+    "finalNumeric": 7.2555,
+    "blend": {
+     "lowGateSource": "0.0000",
+     "lowGate": "1.0000",
+     "highGate": "0.0000",
+     "lowBase": "5.5810",
+     "highBase": "1.9735"
+    }
+   },
+   "sunnyStarExact": 4.6299644564266815
+  },
+  "azusaHo": {
+   "star": 5.1747,
+   "lnRatio": 0.14761904761904762,
+   "columnCount": 4,
+   "estDiff": "Reform 5 low",
+   "numericDifficulty": 4.67,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 5.3311,
+   "debug": {
+    "primaryNumeric": 5.3311,
+    "blendNumeric": 4.0143,
+    "danielNumeric": 3.3,
+    "danielNumericForBlend": 0,
+    "danielHasNativeNumeric": false,
+    "sunnyNumeric": 7.99,
+    "notes": 420,
+    "calibratedNumeric": 3.5787,
+    "curveStats": {
+     "anchorImbalance": 0.0508,
+     "chordRate": 0.4952,
+     "jackQ95": 7.116
+    },
+    "curveGapResidual": 1.2,
+    "outputNumeric": 4.6701,
+    "postCurveGapResidual": 0,
+    "finalNumeric": 4.6701,
+    "blend": {
+     "lowGateSource": "0.0000",
+     "lowGate": "1.0000",
+     "highGate": "0.0000",
+     "lowBase": "4.0143",
+     "highBase": "1.8052"
+    }
+   },
+   "sunnyStarExact": 3.8675626574705326
+  },
+  "daniel": {
+   "star": 3.8952554633635197,
+   "lnRatio": 0.14761904761904762,
+   "columnCount": 4,
+   "estDiff": "< Alpha Low",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "N/A"
+  }
+ },
+ {
+  "dir": "charts",
+  "file": "08_random2_5k.osu",
+  "azusaNoHo": {
+   "star": null,
+   "lnRatio": 0.14634146341463414,
+   "columnCount": 5,
+   "estDiff": "Invalid: Azusa only supports 4K",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "UnsupportedKeys",
+   "rawNumericDifficulty": null,
+   "debug": {},
+   "sunnyStarExact": 4.778912455996687
+  },
+  "azusaHo": {
+   "star": null,
+   "lnRatio": 0.14634146341463414,
+   "columnCount": 5,
+   "estDiff": "Invalid: Azusa only supports 4K",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "UnsupportedKeys",
+   "rawNumericDifficulty": null,
+   "debug": {},
+   "sunnyStarExact": 4.090439021607499
+  },
+  "daniel": {
+   "star": 4.778912455996687,
+   "lnRatio": 0.14634146341463414,
+   "columnCount": 5,
+   "estDiff": "Unknown difficulty",
+   "numericDifficulty": null,
+   "numericDifficultyHint": null
+  }
+ },
+ {
+  "dir": "charts",
+  "file": "08_random3_6k.osu",
+  "azusaNoHo": {
+   "star": null,
+   "lnRatio": 0.14870689655172414,
+   "columnCount": 6,
+   "estDiff": "Invalid: Azusa only supports 4K",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "UnsupportedKeys",
+   "rawNumericDifficulty": null,
+   "debug": {},
+   "sunnyStarExact": 4.575822738005023
+  },
+  "azusaHo": {
+   "star": null,
+   "lnRatio": 0.14870689655172414,
+   "columnCount": 6,
+   "estDiff": "Invalid: Azusa only supports 4K",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "UnsupportedKeys",
+   "rawNumericDifficulty": null,
+   "debug": {},
+   "sunnyStarExact": 3.7715960343506363
+  },
+  "daniel": {
+   "star": 4.575822738005023,
+   "lnRatio": 0.14870689655172414,
+   "columnCount": 6,
+   "estDiff": "Regular 2 mid/low",
+   "numericDifficulty": null,
+   "numericDifficultyHint": null
+  }
+ },
+ {
+  "dir": "charts",
+  "file": "08_random4_10k.osu",
+  "azusaNoHo": {
+   "star": null,
+   "lnRatio": 0.14541387024608501,
+   "columnCount": 10,
+   "estDiff": "Invalid: Azusa only supports 4K",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "UnsupportedKeys",
+   "rawNumericDifficulty": null,
+   "debug": {},
+   "sunnyStarExact": 3.8072839131516525
+  },
+  "azusaHo": {
+   "star": null,
+   "lnRatio": 0.14541387024608501,
+   "columnCount": 10,
+   "estDiff": "Invalid: Azusa only supports 4K",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "UnsupportedKeys",
+   "rawNumericDifficulty": null,
+   "debug": {},
+   "sunnyStarExact": 3.0788666439417907
+  },
+  "daniel": {
+   "star": 3.8072839131516525,
+   "lnRatio": 0.14541387024608501,
+   "columnCount": 10,
+   "estDiff": "Level 4 mid/high",
+   "numericDifficulty": null,
+   "numericDifficultyHint": null
+  }
+ },
+ {
+  "dir": "real",
+  "file": "badapple_REBIRTHED_LunaticReflection.osu",
+  "azusaNoHo": {
+   "star": 4.739,
+   "lnRatio": 0.07916796026078858,
+   "columnCount": 4,
+   "estDiff": "Reform 4 low",
+   "numericDifficulty": 3.52,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 5.0419,
+   "debug": {
+    "primaryNumeric": 5.0419,
+    "blendNumeric": 3.9957,
+    "danielNumeric": 2.73,
+    "danielNumericForBlend": 0,
+    "danielHasNativeNumeric": false,
+    "sunnyNumeric": 7.98,
+    "notes": 3221,
+    "calibratedNumeric": 3.506,
+    "curveStats": {
+     "anchorImbalance": 0.0086,
+     "chordRate": 0.5166,
+     "jackQ95": 0.7207
+    },
+    "curveGapResidual": -0.3141,
+    "outputNumeric": 3.5237,
+    "postCurveGapResidual": 0,
+    "finalNumeric": 3.5237,
+    "blend": {
+     "lowGateSource": "0.0000",
+     "lowGate": "1.0000",
+     "highGate": "0.0000",
+     "lowBase": "3.9957",
+     "highBase": "1.7871"
+    }
+   },
+   "sunnyStarExact": 3.859089371037096
+  },
+  "azusaHo": {
+   "star": 4.3277,
+   "lnRatio": 0.07916796026078858,
+   "columnCount": 4,
+   "estDiff": "Reform 2 high",
+   "numericDifficulty": 2.44,
+   "numericDifficultyHint": "azusa-rc-v1",
+   "rawNumericDifficulty": 5.0419,
+   "debug": {
+    "primaryNumeric": 5.0419,
+    "blendNumeric": 3.5361,
+    "danielNumeric": 2.73,
+    "danielNumericForBlend": 0,
+    "danielHasNativeNumeric": false,
+    "sunnyNumeric": 7.67,
+    "notes": 3221,
+    "calibratedNumeric": 2.3333,
+    "curveStats": {
+     "anchorImbalance": 0.0086,
+     "chordRate": 0.5166,
+     "jackQ95": 0.7207
+    },
+    "curveGapResidual": -0.3951,
+    "outputNumeric": 2.4414,
+    "postCurveGapResidual": 0,
+    "finalNumeric": 2.4414,
+    "blend": {
+     "lowGateSource": "0.0000",
+     "lowGate": "1.0000",
+     "highGate": "0.0000",
+     "lowBase": "3.5361",
+     "highBase": "1.7359"
+    }
+   },
+   "sunnyStarExact": 3.625777890188974
+  },
+  "daniel": {
+   "star": 3.6432308493300134,
+   "lnRatio": 0.07916796026078858,
+   "columnCount": 4,
+   "estDiff": "< Alpha Low",
+   "numericDifficulty": null,
+   "numericDifficultyHint": "N/A"
+  }
+ }
+]

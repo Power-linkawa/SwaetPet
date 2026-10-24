@@ -1,0 +1,409 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text.RegularExpressions;
+
+namespace SwaetPet
+{
+    /// <summary>
+    /// 「他没问数据，她却念了一串数据」闸门。
+    ///
+    /// 用户反馈（2026-10-02）：「她对于问难度的判定太宽松了，导致我随便评价几句
+    /// 『这图挺难的』之类的话她也会跳出 rework 的数据」。
+    ///
+    /// 提示词里已经写清「只有他真的在问数据时才报」，但模型照样会念 —— 所以加一道**代码层**判断：
+    ///   1. 主人那句**是不是问句**（问号 / 疑问词）→ 判断「不是问你数据，只是感慨」；
+    ///   2. 她的回复**有没有念难度数据**（rework / 档位 / 段位 / 占比 / 主类别…）；
+    ///   两条同时成立 → 让她重说一次（重说还念，就走兜底台词）。
+    ///
+    /// ⚠️ 判定要**保守**：只要有一点"像是在问"的迹象就放行（宁可少拦，也别把正常回答拦掉）。
+    ///    另外**只用于聊天**（评论那条路的"user"是场景说明，不是主人原话，判了没意义）。
+    /// </summary>
+    public static class SwaetRemarkGate
+    {
+        /// <summary>
+        /// 「像在问话」的标记 —— 命中任意一个就**不算**"随口评价"。
+        ///
+        /// 注意这里**故意不收「难度」「段位」**这两个词本身：
+        /// 「这图难度挺高的」是一句评价，不是提问（用户举的例子就是这种）。
+        /// </summary>
+        private static readonly string[] question_marks =
+        {
+            "?", "？",
+            "多少", "几段", "几级", "几K", "几k", "几个", "几星",
+            "什么", "多难", "多长", "多久", "多大",
+            "吗", "呢", "怎么", "如何", "是不是", "有没有", "算不算",
+            "请问", "告诉我", "报一下", "说一下", "给我看",
+        };
+
+        /// <summary>「念数据」的标记 —— 这些词基本只会出现在她照抄数据的时候。</summary>
+        private static readonly string[] data_marks =
+        {
+            "rework", "档位", "段位", "占比", "主类别", "明细", "键型",
+            "LN 星", "lnRatio", "%",
+        };
+
+        /// <summary>
+        /// 「他**点名要数据**」的标记（比 <see cref="question_marks"/> 窄，见 <see cref="AsksForDifficulty"/>）。
+        /// </summary>
+        private static readonly string[] difficulty_marks =
+        {
+            "难度", "段位", "档位", "多少", "几段", "几级", "几星", "几k",
+            "数据", "占比", "键型", "明细", "rework", "bpm", "多长", "多久",
+            // ⚠️ 这里**故意不收「名字 / 歌名 / 曲名」**：他问歌名时要求她报难度数据是答非所问
+            //    （真机出现过「这首歌名叫什么」，那条不该被"必须给数据"的闸门逼着念报告）。
+        };
+
+        private static readonly Regex number_re = new(@"\d+(?:[.,]\d+)?", RegexOptions.Compiled);
+
+        /// <summary>「他要的是整份难度报告」的标记（见 <see cref="AsksForFullReport"/>）。</summary>
+        private static readonly string[] full_report_marks = { "难度", "段位", "档位" };
+
+        /// <summary>「判断题」的固定说法（见 <see cref="AsksJudgement"/>）。</summary>
+        private static readonly string[] judgement_marks =
+        {
+            "能不能打", "能打吗", "打得过", "打的过", "打得了", "打的了吗", "能过吗",
+            "能fc", "能 FC", "适合我", "该打", "要不要打", "敢打", "打得动", "打的动",
+            "有戏吗", "过得了", "能玩吗", "能打不", "能不能过", "拿得下", "拿得下来", "能上吗",
+            // 用户第二次反馈补的（「这图能不能行」这类以前漏了）：
+            "能不能行", "能行吗", "行不行", "行吗", "值不值得", "会不会太难", "太难了吗",
+            "推不推荐", "能不能上", "能不能玩", "能不能过", "顶得住", "吃得下",
+        };
+
+        /// <summary>可行性问法的形状：`能不能 / 可不可以 / 行不行 / 会不会 / 要不要 / 该不该 / 值不值得`。</summary>
+        private static readonly Regex feasibility_re = new(
+            @"(能不能|可不可以|行不行|会不会|要不要|该不该|值不值得)", RegexOptions.Compiled);
+
+        /// <summary>结果问法的形状：`打得过 / 打得了 / 能过 / 能打 / 能FC / 能上 / 能玩 / 顶得住 …`。</summary>
+        private static readonly Regex outcome_re = new(
+            @"(打得过|打的过|打得了|打的了吗|能过|能打|能fc|能上|能玩|能吃|能冲|能练|顶得住|敢打|拿得下)",
+            RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+        /// <summary>「如实说没有这份数据」的说法（见 <see cref="SaysNoData"/>）。</summary>
+        private static readonly string[] no_data_marks =
+        {
+            "不知道", "没算出来", "没算好", "还没算", "算不出来", "算不出", "没给", "没有数据",
+            "没这份", "查不到", "不清楚", "没拿到", "等它算完", "等我算",
+        };
+
+        /// <summary>主人这句是不是"只是在评价/感慨"（不是问数据）。</summary>
+        public static bool IsBareRemark(string? userText)
+        {
+            if (string.IsNullOrWhiteSpace(userText))
+                return false;
+
+            string text = userText!;
+
+            foreach (string mark in question_marks)
+            {
+                if (text.Contains(mark, StringComparison.OrdinalIgnoreCase))
+                    return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// 主人这句是不是在**问数据**（和 <see cref="IsBareRemark"/> 正好互补，判定同样保守）。
+        ///
+        /// 用途：他**真的在问**、而她答得一团糟（编了数 / 念了旧图的数据）时，
+        /// 由**代码**把数据如实报给他（见 <see cref="MapDifficulty.AnswerDataQuestion"/>）——
+        /// 宁可机械一句，也不许把别的图的数据说成这张图的。
+        ///
+        /// ⚠️ 判据和 <see cref="IsBareRemark"/> 共用同一份标记表，所以「这图难度挺高的」这种
+        ///    **评价**不会被当成提问（用户 2026-10-02 特意强调过这一点）。
+        /// </summary>
+        public static bool AsksForData(string? userText) =>
+            !string.IsNullOrWhiteSpace(userText) && !IsBareRemark(userText);
+
+        /// <summary>她这句是不是在念难度/键型那串数据。</summary>
+        public static bool DumpsData(string? reply)
+        {
+            if (string.IsNullOrEmpty(reply))
+                return false;
+
+            foreach (string mark in data_marks)
+            {
+                if (reply!.Contains(mark, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// 「他这一句是不是在**点名要数据**」（比 <see cref="AsksForData"/> 更窄）。
+        ///
+        /// 用途：他没要数据、她却一个字都不给 → 那是答非所问，得让她照上下文如实报
+        /// （真机实锤 2026-10-03：问「这张什么难度」，她答「等下，你要我说哪张？」——**反问了**，
+        ///   一个数都没报，而数据就在她上下文里）。
+        ///
+        /// ⚠️ 故意比 <see cref="AsksForData"/> 窄：像「这图我打得了吗」这种**判断题**不算，
+        ///    否则会逼着她对一句"能不能打"念一串数字。
+        /// </summary>
+        public static bool AsksForDifficulty(string? userText)
+        {
+            if (string.IsNullOrWhiteSpace(userText))
+                return false;
+
+            foreach (string mark in difficulty_marks)
+            {
+                if (userText!.Contains(mark, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// 「他这一句要的是**整份难度报告**吗」（难度 / 段位 / 档位）—— 是的话，
+        /// **五项一个都不许漏**（rework 难度 / 米档位 / 面档位 / 长条占比 / 键型；
+        /// 用户 2026-10-02 为「漏项」投诉过两次）。见 <see cref="MapDifficulty.MissingItems"/>。
+        ///
+        /// ⚠️ 故意**不**收「多少星」：他只问星数时，逼她念五项是答非所问。
+        /// </summary>
+        public static bool AsksForFullReport(string? userText)
+        {
+            if (string.IsNullOrWhiteSpace(userText))
+                return false;
+
+            foreach (string mark in full_report_marks)
+            {
+                if (userText!.Contains(mark, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// 「他这一句是**判断题**吗」——「我能不能打 / 打得过吗 / 能不能行 / 行不行 / 会不会太难」这类。
+        ///
+        /// 用户 2026-10-03 反馈（截图）：「我问她我能不能打之类的问题她**无脑回复 rework 数据**」；
+        /// 同日第二次反馈：「问她『这图能不能打』『这图能不能行』时**太容易直接贴脸 rework 数据**了
+        /// 导致答非所问」。
+        ///
+        /// 所以判据要按**问法形状**认，而不是只认几个固定短语：
+        ///   • 可行性词：能不能 / 可不可以 / 行不行 / 会不会 / 要不要 / 该不该 / 值不值得 …
+        ///   • 结果词：打得过 / 打得了 / 能过 / 能打 / 能FC / 能上 / 能玩 / 顶得住 …
+        ///
+        /// ⚠️ 故意**不命中**真正的数据问句（「这图打起来多少难度」「多少星」「jumpstream 占多少」）。
+        /// </summary>
+        public static bool AsksJudgement(string? userText)
+        {
+            if (string.IsNullOrWhiteSpace(userText))
+                return false;
+
+            foreach (string mark in judgement_marks)
+            {
+                if (userText!.Contains(mark, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            // 形状一：可行性问法（后面跟什么动词都算 —— 「能不能行」「能不能打」「能不能上榜」都是判断题）
+            if (feasibility_re.IsMatch(userText!))
+                return true;
+
+            // 形状二：打不打得过的说法
+            return outcome_re.IsMatch(userText!);
+        }
+
+        /// <summary>
+        /// 「他这一句是在让你**推荐 / 挑一张图**吗」——「推荐一张」「打什么好」「有什么图能打」
+        /// 「给我挑一张」「换一张」…
+        ///
+        /// 用户 2026-10-03 反馈：「我让她给我推荐一张图打时，她**直接按照当前选的谱难度**来推荐了，
+        /// 不像真人的回复」→ 我们要给她**真实候选列表**（见 <see cref="MapLibrary"/>）。
+        /// </summary>
+        public static bool AsksRecommendation(string? userText)
+        {
+            if (string.IsNullOrWhiteSpace(userText))
+                return false;
+
+            foreach (string mark in recommend_marks)
+            {
+                if (userText!.Contains(mark, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>「推荐一张」的标记（见 <see cref="AsksRecommendation"/>）。</summary>
+        private static readonly string[] recommend_marks =
+        {
+            "推荐", "建议我打", "打什么", "打哪张", "打哪首", "有什么图", "有什么歌", "挑一张", "挑首",
+            "挑一个", "换一张", "来一张", "找一张", "找首", "选一张", "选首", "哪张好", "哪首好",
+            "随便来", "随便挑", "给点建议", "玩什么", "练什么",
+        };
+
+        /// <summary>「他问的是能不能打，你却念了一串数据」时的重说提醒。</summary>
+        public static string BuildJudgementWarning(string? currentMapName)
+        {
+            string who = string.IsNullOrWhiteSpace(currentMapName) ? "现在这张图" : $"现在这张图（「{currentMapName}」）";
+
+            return "\n\n（⚠️ 主人这一句**是在问「能不能打」**（判断题），**不是**让你报数据 —— "
+                   + "你上一句把 rework 难度、档位、占比、键型念了一遍，那**不是回答**。\n"
+                   + $"**重说一句**：针对{who}给他**判断 + 建议**（能打 / 偏难别硬撑 / 先换一张 / 注意哪一段），"
+                   + "依据是「**他自报的水平 + 这张图的 rework 难度**」（上面都给了）；"
+                   + "**最多提一个数**当依据，**不许**把五项报告念一遍。1~2 句、不超过 80 字。）";
+        }
+
+        /// <summary>
+        /// 她这句里**有没有如实说「我没有这份数据」**（不知道 / 还没算出来…）。
+        ///
+        /// 用途：主人问难度、而这张图**本地真的没算出数据**时，她必须如实说没有
+        /// （用户 2026-10-03：「她会评价上一张识别到的图，而不是**回答不知道**」）。
+        /// </summary>
+        public static bool SaysNoData(string? reply)
+        {
+            if (string.IsNullOrEmpty(reply))
+                return false;
+
+            foreach (string mark in no_data_marks)
+            {
+                if (reply!.Contains(mark, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>「他问数据、可这张图我这边没算出来，她却没说」时的重说提醒。</summary>
+        public static string BuildNoDataWarning(string? currentMapName)
+        {
+            string who = string.IsNullOrWhiteSpace(currentMapName) ? "现在这张图" : $"现在这张图（「{currentMapName}」）";
+
+            return $"\n\n（⚠️ 主人问的是{who}的难度/段位，**可这张图我这边真的没算出数据**（上面写明了）。"
+                   + "你上一句**没把这件事说出来**，也没给他一个明确回答。\n"
+                   + "**重说一句**：如实告诉他「这张图我这边还没算出来 / 我不知道」，"
+                   + "**不许**拿别的图（上一张、或者你以前说过的某张）的数字、档位、占比、键型来顶，"
+                   + "也**不许自己估一个**。1~2 句、不超过 80 字。）";
+        }
+
+        /// <summary>
+        /// 「他这一句问的是**游戏里的事**吗」（难度/数据/键型/多少星/时长/歌名/能不能打/水平…）。
+        ///
+        /// 用途：他问正事的时候，**不许**掺感情/撒娇那种与问题无关的台词
+        /// （用户反馈：「和她讨论图的难度时她时不时蹦出一句『才没有更喜欢你』」）。
+        /// 见 <see cref="SwaetOffTopicGate"/>。
+        ///
+        /// ⚠️ 只覆盖**游戏/数据话题**：日常闲聊（「你在干嘛」「今天好累」）不算，
+        ///    那时候她说点撒娇的话本来就在人设里。
+        /// </summary>
+        public static bool AsksAboutGame(string? userText)
+        {
+            if (string.IsNullOrWhiteSpace(userText))
+                return false;
+
+            foreach (string mark in game_topic_marks)
+            {
+                if (userText!.Contains(mark, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>「他问的是游戏里的事」的标记（见 <see cref="AsksAboutGame"/>）。</summary>
+        private static readonly string[] game_topic_marks =
+        {
+            "难度", "段位", "档位", "数据", "键型", "占比", "明细", "rework", "星", "bpm",
+            "多少", "几段", "几星", "几个", "成绩", "连击", "准度", "acc", "miss", "分数",
+            "名字", "歌名", "曲名", "图", "水平", "多长", "多久", "键位", "速度", "mod",
+            "能不能打", "打得了", "打得过", "能fc", "能 FC",
+        };
+
+        /// <summary>
+        /// 「他**没问你难度数据**，你却贴了整份报告」时的重说提醒。
+        ///
+        /// 用户 2026-10-03 第二次反馈：「让说 rework 的判定再严格一些，问她『这图能不能打』
+        /// 『这图能不能行』时**太容易直接贴脸 rework 数据**了导致答非所问」。
+        /// </summary>
+        public static string BuildFocusWarning(string? message)
+        {
+            string said = string.IsNullOrWhiteSpace(message) ? "他这一句" : $"他这一句（「{message}」）";
+
+            return $"\n\n（⚠️ {said}**不是**在问你难度数据 —— 可你把 rework 难度 / 档位 / 长条占比 / 键型"
+                   + "一口气贴了上去，那是**答非所问**。\n"
+                   + "**重说一句**：**先直接回答他问的那件事**（能不能打 / 行不行 / 要不要 / 好不好…），"
+                   + "数据**最多提一项**当依据（比如那一条星数或 rework 难度）；"
+                   + "他**明确问**「多少难度 / 什么段位 / 键型」时才把五项报全。1~2 句、不超过 80 字。）";
+        }
+
+        /// <summary>
+        /// 「他这一句是在问**多少星**吗」（`多少星 / 几星 / 星数`）。
+        ///
+        /// 用途：离线实测（2026-10-03）「这张图多少星」她拿 **rework 报告**顶上去了 ——
+        /// 官方星数和 rework 难度是两套刻度（踩坑 91），问星数就该报星数。
+        /// </summary>
+        public static bool AsksForStar(string? userText)
+        {
+            if (string.IsNullOrWhiteSpace(userText))
+                return false;
+
+            foreach (string mark in star_marks)
+            {
+                if (userText!.Contains(mark, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>「问星数」的标记。</summary>
+        private static readonly string[] star_marks = { "多少星", "几星", "星数", "多少★", "几★" };
+
+        /// <summary>她这句里**有没有报数据**（难度数字 / 档位名 / 占比 / 键型）。</summary>
+        public static bool RecitesData(string? reply)
+        {
+            if (string.IsNullOrEmpty(reply))
+                return false;
+
+            if (DumpsData(reply) || SwaetTierGate.HasLabel(reply))
+                return true;
+
+            foreach (Match m in number_re.Matches(reply!))
+            {
+                if (!double.TryParse(m.Value.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double v))
+                    continue;
+
+                bool integer = Math.Abs(v - Math.Round(v)) < 1e-9;
+
+                if (!integer || Math.Abs(v) >= 21)
+                    return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>「他在问数据，你却一个数都没给」时的重说提醒。</summary>
+        public static string BuildAnswerWarning(string? currentMapName)
+        {
+            string who = string.IsNullOrWhiteSpace(currentMapName)
+                ? "上下文里**最新给出的那张图**"
+                : $"上下文里**最新给出的那张图**（「{currentMapName}」）";
+
+            return "\n\n（⚠️ 主人这一句**是在问数据**（难度 / 段位 / 多少 / 键型…），"
+                   + "可你上一句**一个数据都没给**（反问、打岔、只说了句「挺难的」都算）。\n"
+                   + $"**重说一句**：直接照{who}的数据报 —— **rework 难度、米档位、面档位（LN）、"
+                   + "长条占比、键型**，上面给了几项就报几项（**数字照抄、档位名照抄**）；"
+                   + "**不许反问、不许说「我不知道」、不许说「你要我说哪张」** —— 数据就在上面；"
+                   + "历史里别的图的数据一律作废。1~2 句、不超过 80 字。）";
+        }
+
+        /// <summary>「他问的是难度/段位，你却漏项了」时的重说提醒。</summary>
+        public static string BuildMissingWarning(List<string> missing) =>
+            $"\n\n（⚠️ 主人这一句问的是**难度/段位**，这几项你上一句**没报**：{string.Join("、", missing)}。"
+            + "他要求的是**一项都不许漏**（rework 难度 / 米档位 / 面档位（LN）/ 长条占比 / 键型）。\n"
+            + "**重说一句**：把上面这几项**照抄**补上（数字照抄、档位名照抄，一个都不许漏、不许只报一项）；"
+            + "上面没给的项就别提。1~2 句、不超过 80 字。）";
+
+        /// <summary>重生成时追加在她那句话后面的提醒。</summary>
+        public static string BuildWarning() =>
+            "\n\n（⚠️ 主人刚才那句**只是在评价、不是在问数据**（比如「这图挺难的」这种感慨）——"
+            + "回答里**不许**出现 rework 难度、档位名、段位、占比、键型明细这类数据。"
+            + "**重说一句**：就当他在跟你聊感受，接他的话就行（附和 / 吐槽 / 关心都可以），"
+            + "1~2 句、不超过 80 字。）";
+    }
+}

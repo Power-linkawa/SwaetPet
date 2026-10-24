@@ -1,0 +1,2113 @@
+[
+ {
+  "dir": "_pattern_extra",
+  "file": "x01_stream4k.osu",
+  "report": {
+   "Category": "Minitrills",
+   "ModeTag": "RC",
+   "LNPercent": 0,
+   "HBRowRatio": 0,
+   "SVAmount": 0,
+   "Duration": 17875,
+   "Clusters": [
+    {
+     "Pattern": "Stream",
+     "SpecificTypes": [
+      [
+       "Minitrills",
+       0.25
+      ],
+      [
+       "Rolls",
+       0.13043478260869565
+      ],
+      [
+       "Trills",
+       0.05434782608695652
+      ]
+     ],
+     "Amount": 56875,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.3333333333333333
+    }
+   ]
+  },
+  "topFive": [
+   "Stream"
+  ],
+  "merged": [
+   {
+    "Pattern": "Stream",
+    "Amount": 56875,
+    "BPM": 120,
+    "SpecificTypes": [
+     [
+      "Minitrills",
+      0.25
+     ],
+     [
+      "Rolls",
+      0.13043478260869565
+     ],
+     [
+      "Trills",
+      0.05434782608695652
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "dir": "_pattern_extra",
+  "file": "x02_trill4k.osu",
+  "report": {
+   "Category": "Trills",
+   "ModeTag": "RC",
+   "LNPercent": 0,
+   "HBRowRatio": 0,
+   "SVAmount": 0,
+   "Duration": 15875,
+   "Clusters": [
+    {
+     "Pattern": "Stream",
+     "SpecificTypes": [
+      [
+       "Trills",
+       0.125
+      ],
+      [
+       "Minitrills",
+       0.125
+      ]
+     ],
+     "Amount": 10000,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.3333333333333333
+    }
+   ]
+  },
+  "topFive": [
+   "Stream"
+  ],
+  "merged": [
+   {
+    "Pattern": "Stream",
+    "Amount": 10000,
+    "BPM": 120,
+    "SpecificTypes": [
+     [
+      "Trills",
+      0.125
+     ],
+     [
+      "Minitrills",
+      0.125
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "dir": "_pattern_extra",
+  "file": "x03_roll4k.osu",
+  "report": {
+   "Category": "Minitrills",
+   "ModeTag": "RC",
+   "LNPercent": 0,
+   "HBRowRatio": 0,
+   "SVAmount": 0,
+   "Duration": 4375,
+   "Clusters": [
+    {
+     "Pattern": "Stream",
+     "SpecificTypes": [
+      [
+       "Minitrills",
+       0.19230769230769232
+      ],
+      [
+       "Rolls",
+       0.15384615384615385
+      ],
+      [
+       "Trills",
+       0.15384615384615385
+      ]
+     ],
+     "Amount": 15625,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.3333333333333333
+    }
+   ]
+  },
+  "topFive": [
+   "Stream"
+  ],
+  "merged": [
+   {
+    "Pattern": "Stream",
+    "Amount": 15625,
+    "BPM": 120,
+    "SpecificTypes": [
+     [
+      "Minitrills",
+      0.19230769230769232
+     ],
+     [
+      "Rolls",
+      0.15384615384615385
+     ],
+     [
+      "Trills",
+      0.15384615384615385
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "dir": "_pattern_extra",
+  "file": "x04_jacks4k.osu",
+  "report": {
+   "Category": "Chordjacks",
+   "ModeTag": "RC",
+   "LNPercent": 0,
+   "HBRowRatio": 0,
+   "SVAmount": 0,
+   "Duration": 4875,
+   "Clusters": [
+    {
+     "Pattern": "Jacks",
+     "SpecificTypes": [
+      [
+       "Chordjacks",
+       0.25
+      ],
+      [
+       "Minijacks",
+       0.25
+      ],
+      [
+       "Longjacks",
+       0.125
+      ],
+      [
+       "Gluts",
+       0.125
+      ]
+     ],
+     "Amount": 2500,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.9
+    }
+   ]
+  },
+  "topFive": [
+   "Jacks"
+  ],
+  "merged": [
+   {
+    "Pattern": "Jacks",
+    "Amount": 2500,
+    "BPM": 120,
+    "SpecificTypes": [
+     [
+      "Chordjacks",
+      0.25
+     ],
+     [
+      "Minijacks",
+      0.25
+     ],
+     [
+      "Longjacks",
+      0.125
+     ],
+     [
+      "Gluts",
+      0.125
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "dir": "_pattern_extra",
+  "file": "x05_jumpstream4k.osu",
+  "report": {
+   "Category": "Jumpstream",
+   "ModeTag": "RC",
+   "LNPercent": 0,
+   "HBRowRatio": 0,
+   "SVAmount": 0,
+   "Duration": 2875,
+   "Clusters": [
+    {
+     "Pattern": "Chordstream",
+     "SpecificTypes": [
+      [
+       "Jumpstream",
+       1
+      ]
+     ],
+     "Amount": 3875,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.65
+    }
+   ]
+  },
+  "topFive": [
+   "Chordstream"
+  ],
+  "merged": [
+   {
+    "Pattern": "Chordstream",
+    "Amount": 3875,
+    "BPM": 120,
+    "SpecificTypes": [
+     [
+      "Jumpstream",
+      1
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "dir": "_pattern_extra",
+  "file": "x06_handstream4k.osu",
+  "report": {
+   "Category": "Minijacks",
+   "ModeTag": "RC",
+   "LNPercent": 0,
+   "HBRowRatio": 0,
+   "SVAmount": 0,
+   "Duration": 1875,
+   "Clusters": [
+    {
+     "Pattern": "Jacks",
+     "SpecificTypes": [
+      [
+       "Minijacks",
+       1
+      ]
+     ],
+     "Amount": 750,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.9
+    }
+   ]
+  },
+  "topFive": [
+   "Jacks"
+  ],
+  "merged": [
+   {
+    "Pattern": "Jacks",
+    "Amount": 750,
+    "BPM": 120,
+    "SpecificTypes": [
+     [
+      "Minijacks",
+      1
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "dir": "_pattern_extra",
+  "file": "x07_jumptrill4k.osu",
+  "report": {
+   "Category": "Jumptrill",
+   "ModeTag": "RC",
+   "LNPercent": 0,
+   "HBRowRatio": 0,
+   "SVAmount": 0,
+   "Duration": 5875,
+   "Clusters": [
+    {
+     "Pattern": "Chordstream",
+     "SpecificTypes": [
+      [
+       "Jumptrill",
+       0.5
+      ],
+      [
+       "Split Trill",
+       0.5
+      ]
+     ],
+     "Amount": 19500,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.65
+    }
+   ]
+  },
+  "topFive": [
+   "Chordstream"
+  ],
+  "merged": [
+   {
+    "Pattern": "Chordstream",
+    "Amount": 19500,
+    "BPM": 120,
+    "SpecificTypes": [
+     [
+      "Jumptrill",
+      0.5
+     ],
+     [
+      "Split Trill",
+      0.5
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "dir": "_pattern_extra",
+  "file": "x08_splittrill4k.osu",
+  "report": {
+   "Category": "Split Trill",
+   "ModeTag": "RC",
+   "LNPercent": 0,
+   "HBRowRatio": 0,
+   "SVAmount": 0,
+   "Duration": 6875,
+   "Clusters": [
+    {
+     "Pattern": "Chordstream",
+     "SpecificTypes": [
+      [
+       "Split Trill",
+       1
+      ]
+     ],
+     "Amount": 23500,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.65
+    }
+   ]
+  },
+  "topFive": [
+   "Chordstream"
+  ],
+  "merged": [
+   {
+    "Pattern": "Chordstream",
+    "Amount": 23500,
+    "BPM": 120,
+    "SpecificTypes": [
+     [
+      "Split Trill",
+      1
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "dir": "_pattern_extra",
+  "file": "x09_quadstream4k.osu",
+  "report": {
+   "Category": "Quadstream",
+   "ModeTag": "RC",
+   "LNPercent": 0,
+   "HBRowRatio": 0,
+   "SVAmount": 0,
+   "Duration": 1875,
+   "Clusters": [
+    {
+     "Pattern": "Jacks",
+     "SpecificTypes": [
+      [
+       "Quadstream",
+       1
+      ]
+     ],
+     "Amount": 1375,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.9
+    }
+   ]
+  },
+  "topFive": [
+   "Jacks"
+  ],
+  "merged": [
+   {
+    "Pattern": "Jacks",
+    "Amount": 1375,
+    "BPM": 120,
+    "SpecificTypes": [
+     [
+      "Quadstream",
+      1
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "dir": "_pattern_extra",
+  "file": "x10_sparse4k.osu",
+  "report": {
+   "Category": "Uncategorised",
+   "ModeTag": "RC",
+   "LNPercent": 0,
+   "HBRowRatio": 0,
+   "SVAmount": 0,
+   "Duration": 4900,
+   "Clusters": []
+  },
+  "topFive": [],
+  "merged": []
+ },
+ {
+  "dir": "_pattern_extra",
+  "file": "x11_ln4k.osu",
+  "report": {
+   "Category": "Uncategorised",
+   "ModeTag": "RC",
+   "LNPercent": 0.09090909090909091,
+   "HBRowRatio": 0.125,
+   "SVAmount": 0,
+   "Duration": 4600,
+   "Clusters": []
+  },
+  "topFive": [],
+  "merged": []
+ },
+ {
+  "dir": "_pattern_extra",
+  "file": "x12_ln_inverse4k.osu",
+  "report": {
+   "Category": "Coordination",
+   "ModeTag": "Mix",
+   "LNPercent": 0.875,
+   "HBRowRatio": 0,
+   "SVAmount": 0,
+   "Duration": 10000,
+   "Clusters": [
+    {
+     "Pattern": "Coordination",
+     "SpecificTypes": [],
+     "Amount": 7375,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.75
+    },
+    {
+     "Pattern": "Density",
+     "SpecificTypes": [],
+     "Amount": 2250,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.9
+    },
+    {
+     "Pattern": "Wildcard",
+     "SpecificTypes": [],
+     "Amount": 1875,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 1
+    },
+    {
+     "Pattern": "Coordination",
+     "SpecificTypes": [
+      [
+       "Shield",
+       1
+      ]
+     ],
+     "Amount": 4375,
+     "BPM": 60,
+     "Mixed": true,
+     "RatingMultiplier": 0.8
+    },
+    {
+     "Pattern": "Wildcard",
+     "SpecificTypes": [
+      [
+       "Jacky WC",
+       1
+      ]
+     ],
+     "Amount": 8500,
+     "BPM": 36,
+     "Mixed": true,
+     "RatingMultiplier": 0.45
+    },
+    {
+     "Pattern": "Density",
+     "SpecificTypes": [
+      [
+       "Inverse",
+       1
+      ]
+     ],
+     "Amount": 6875,
+     "BPM": 0,
+     "Mixed": true,
+     "RatingMultiplier": 0
+    }
+   ]
+  },
+  "topFive": [
+   "Coordination",
+   "Density",
+   "Wildcard",
+   "Coordination",
+   "Wildcard"
+  ],
+  "merged": [
+   {
+    "Pattern": "Coordination",
+    "Amount": 11750,
+    "BPM": 120,
+    "SpecificTypes": [
+     [
+      "Shield",
+      0.3723404255319149
+     ]
+    ]
+   },
+   {
+    "Pattern": "Density",
+    "Amount": 9125,
+    "BPM": 120,
+    "SpecificTypes": [
+     [
+      "Inverse",
+      0.7534246575342466
+     ]
+    ]
+   },
+   {
+    "Pattern": "Wildcard",
+    "Amount": 10375,
+    "BPM": 120,
+    "SpecificTypes": [
+     [
+      "Jacky WC",
+      0.8192771084337349
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "dir": "_pattern_extra",
+  "file": "x13_sv4k.osu",
+  "report": {
+   "Category": "Minitrills",
+   "ModeTag": "RC",
+   "LNPercent": 0,
+   "HBRowRatio": 0,
+   "SVAmount": 9875,
+   "Duration": 11875,
+   "Clusters": [
+    {
+     "Pattern": "Stream",
+     "SpecificTypes": [
+      [
+       "Minitrills",
+       0.3382352941176471
+      ],
+      [
+       "Rolls",
+       0.16176470588235295
+      ],
+      [
+       "Trills",
+       0.16176470588235295
+      ]
+     ],
+     "Amount": 41875,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.3333333333333333
+    }
+   ]
+  },
+  "topFive": [
+   "Stream"
+  ],
+  "merged": [
+   {
+    "Pattern": "Stream",
+    "Amount": 41875,
+    "BPM": 120,
+    "SpecificTypes": [
+     [
+      "Minitrills",
+      0.3382352941176471
+     ],
+     [
+      "Rolls",
+      0.16176470588235295
+     ],
+     [
+      "Trills",
+      0.16176470588235295
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "dir": "_pattern_extra",
+  "file": "x14_sv_extreme4k.osu",
+  "report": {
+   "Category": "Uncategorised",
+   "ModeTag": "RC",
+   "LNPercent": 0,
+   "HBRowRatio": 0,
+   "SVAmount": 2001,
+   "Duration": 200,
+   "Clusters": []
+  },
+  "topFive": [],
+  "merged": []
+ },
+ {
+  "dir": "_pattern_extra",
+  "file": "x15_sv_bpm_ratio4k.osu",
+  "report": {
+   "Category": "Rolls",
+   "ModeTag": "RC",
+   "LNPercent": 0,
+   "HBRowRatio": 0,
+   "SVAmount": 3000,
+   "Duration": 5000,
+   "Clusters": [
+    {
+     "Pattern": "Stream",
+     "SpecificTypes": [
+      [
+       "Rolls",
+       0.19047619047619047
+      ],
+      [
+       "Minitrills",
+       0.14285714285714285
+      ]
+     ],
+     "Amount": 14000,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.3333333333333333
+    }
+   ]
+  },
+  "topFive": [
+   "Stream"
+  ],
+  "merged": [
+   {
+    "Pattern": "Stream",
+    "Amount": 14000,
+    "BPM": 120,
+    "SpecificTypes": [
+     [
+      "Rolls",
+      0.19047619047619047
+     ],
+     [
+      "Minitrills",
+      0.14285714285714285
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "dir": "_pattern_extra",
+  "file": "x16_stacked4k.osu",
+  "error": "Error: Stacked note at 250, column 1, coincides with 3\n    at addNote (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/parser/patternOsuParser.js:91:19)\n    at convertHitObjects (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/parser/patternOsuParser.js:117:13)\n    at parseOsuManiaFromText (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/parser/patternOsuParser.js:261:19)\n    at analyzePatternFromText (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/patterns/service.js:6:19)\n    at file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/_pattern_dump_extra.mjs:67:45\n    at ModuleJob.run (node:internal/modules/esm/module_job:377:25)\n    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:671:26)\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)"
+ },
+ {
+  "dir": "_pattern_extra",
+  "file": "x17_stream5k.osu",
+  "report": {
+   "Category": "Stream",
+   "ModeTag": "RC",
+   "LNPercent": 0,
+   "HBRowRatio": 0,
+   "SVAmount": 0,
+   "Duration": 17875,
+   "Clusters": [
+    {
+     "Pattern": "Stream",
+     "SpecificTypes": [],
+     "Amount": 71750,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.3333333333333333
+    }
+   ]
+  },
+  "topFive": [
+   "Stream"
+  ],
+  "merged": [
+   {
+    "Pattern": "Stream",
+    "Amount": 71750,
+    "BPM": 120,
+    "SpecificTypes": []
+   }
+  ]
+ },
+ {
+  "dir": "_pattern_extra",
+  "file": "x18_chords6k.osu",
+  "report": {
+   "Category": "Dense Chordstream",
+   "ModeTag": "RC",
+   "LNPercent": 0,
+   "HBRowRatio": 0,
+   "SVAmount": 0,
+   "Duration": 3625,
+   "Clusters": [
+    {
+     "Pattern": "Chordstream",
+     "SpecificTypes": [
+      [
+       "Dense Chordstream",
+       0.5714285714285714
+      ],
+      [
+       "Light Chordstream",
+       0.2857142857142857
+      ],
+      [
+       "Double Stream",
+       0.14285714285714285
+      ]
+     ],
+     "Amount": 3000,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.65
+    },
+    {
+     "Pattern": "Jacks",
+     "SpecificTypes": [
+      [
+       "Minijacks",
+       1
+      ]
+     ],
+     "Amount": 250,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.9
+    }
+   ]
+  },
+  "topFive": [
+   "Chordstream",
+   "Jacks"
+  ],
+  "merged": [
+   {
+    "Pattern": "Chordstream",
+    "Amount": 3000,
+    "BPM": 120,
+    "SpecificTypes": [
+     [
+      "Dense Chordstream",
+      0.5714285714285714
+     ],
+     [
+      "Light Chordstream",
+      0.2857142857142857
+     ],
+     [
+      "Double Stream",
+      0.14285714285714285
+     ]
+    ]
+   },
+   {
+    "Pattern": "Jacks",
+    "Amount": 250,
+    "BPM": 120,
+    "SpecificTypes": [
+     [
+      "Minijacks",
+      1
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "dir": "_pattern_extra",
+  "file": "x19_stream7k.osu",
+  "report": {
+   "Category": "Stream",
+   "ModeTag": "RC",
+   "LNPercent": 0,
+   "HBRowRatio": 0,
+   "SVAmount": 0,
+   "Duration": 19375,
+   "Clusters": [
+    {
+     "Pattern": "Stream",
+     "SpecificTypes": [],
+     "Amount": 90000,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.3333333333333333
+    }
+   ]
+  },
+  "topFive": [
+   "Stream"
+  ],
+  "merged": [
+   {
+    "Pattern": "Stream",
+    "Amount": 90000,
+    "BPM": 120,
+    "SpecificTypes": []
+   }
+  ]
+ },
+ {
+  "dir": "_pattern_extra",
+  "file": "x20_brackets7k.osu",
+  "report": {
+   "Category": "Minijacks",
+   "ModeTag": "RC",
+   "LNPercent": 0,
+   "HBRowRatio": 0,
+   "SVAmount": 0,
+   "Duration": 1625,
+   "Clusters": [
+    {
+     "Pattern": "Jacks",
+     "SpecificTypes": [
+      [
+       "Minijacks",
+       1
+      ]
+     ],
+     "Amount": 500,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.9
+    }
+   ]
+  },
+  "topFive": [
+   "Jacks"
+  ],
+  "merged": [
+   {
+    "Pattern": "Jacks",
+    "Amount": 500,
+    "BPM": 120,
+    "SpecificTypes": [
+     [
+      "Minijacks",
+      1
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "dir": "_pattern_extra",
+  "file": "x21_chordroll7k.osu",
+  "report": {
+   "Category": "Dense Chordstream",
+   "ModeTag": "RC",
+   "LNPercent": 0,
+   "HBRowRatio": 0,
+   "SVAmount": 0,
+   "Duration": 5875,
+   "Clusters": [
+    {
+     "Pattern": "Chordstream",
+     "SpecificTypes": [
+      [
+       "Dense Chordstream",
+       1
+      ]
+     ],
+     "Amount": 19500,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.65
+    }
+   ]
+  },
+  "topFive": [
+   "Chordstream"
+  ],
+  "merged": [
+   {
+    "Pattern": "Chordstream",
+    "Amount": 19500,
+    "BPM": 120,
+    "SpecificTypes": [
+     [
+      "Dense Chordstream",
+      1
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "dir": "_pattern_extra",
+  "file": "x22_ln7k.osu",
+  "report": {
+   "Category": "Double Stream Tech",
+   "ModeTag": "HB",
+   "LNPercent": 0.15384615384615385,
+   "HBRowRatio": 0.1111111111111111,
+   "SVAmount": 0,
+   "Duration": 4450,
+   "Clusters": [
+    {
+     "Pattern": "Chordstream",
+     "SpecificTypes": [
+      [
+       "Double Stream",
+       0.3333333333333333
+      ],
+      [
+       "Dense Chordstream",
+       0.3333333333333333
+      ],
+      [
+       "Light Chordstream",
+       0.3333333333333333
+      ]
+     ],
+     "Amount": 4200,
+     "BPM": 90,
+     "Mixed": true,
+     "RatingMultiplier": 0.65
+    },
+    {
+     "Pattern": "Coordination",
+     "SpecificTypes": [],
+     "Amount": 2625,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.75
+    },
+    {
+     "Pattern": "Coordination",
+     "SpecificTypes": [],
+     "Amount": 1450,
+     "BPM": 60,
+     "Mixed": false,
+     "RatingMultiplier": 0.75
+    },
+    {
+     "Pattern": "Wildcard",
+     "SpecificTypes": [
+      [
+       "Jacky WC",
+       1
+      ]
+     ],
+     "Amount": 1000,
+     "BPM": 83,
+     "Mixed": true,
+     "RatingMultiplier": 0.65
+    },
+    {
+     "Pattern": "Density",
+     "SpecificTypes": [],
+     "Amount": 250,
+     "BPM": 43,
+     "Mixed": false,
+     "RatingMultiplier": 0.9
+    }
+   ]
+  },
+  "topFive": [
+   "Chordstream",
+   "Coordination",
+   "Coordination",
+   "Wildcard",
+   "Density"
+  ],
+  "merged": [
+   {
+    "Pattern": "Chordstream",
+    "Amount": 4200,
+    "BPM": 90,
+    "SpecificTypes": [
+     [
+      "Double Stream",
+      0.3333333333333333
+     ],
+     [
+      "Dense Chordstream",
+      0.3333333333333333
+     ],
+     [
+      "Light Chordstream",
+      0.3333333333333333
+     ]
+    ]
+   },
+   {
+    "Pattern": "Coordination",
+    "Amount": 4075,
+    "BPM": 120,
+    "SpecificTypes": []
+   },
+   {
+    "Pattern": "Wildcard",
+    "Amount": 1000,
+    "BPM": 83,
+    "SpecificTypes": [
+     [
+      "Jacky WC",
+      1
+     ]
+    ]
+   },
+   {
+    "Pattern": "Density",
+    "Amount": 250,
+    "BPM": 43,
+    "SpecificTypes": []
+   }
+  ]
+ },
+ {
+  "dir": "_pattern_extra",
+  "file": "x23_ln5k.osu",
+  "report": {
+   "Category": "Double Stream Tech",
+   "ModeTag": "RC",
+   "LNPercent": 0.1,
+   "HBRowRatio": 0.125,
+   "SVAmount": 0,
+   "Duration": 4450,
+   "Clusters": [
+    {
+     "Pattern": "Chordstream",
+     "SpecificTypes": [
+      [
+       "Double Stream",
+       0.375
+      ],
+      [
+       "Dense Chordstream",
+       0.375
+      ],
+      [
+       "Light Chordstream",
+       0.25
+      ]
+     ],
+     "Amount": 5150,
+     "BPM": 64,
+     "Mixed": true,
+     "RatingMultiplier": 0.65
+    }
+   ]
+  },
+  "topFive": [
+   "Chordstream"
+  ],
+  "merged": [
+   {
+    "Pattern": "Chordstream",
+    "Amount": 5150,
+    "BPM": 64,
+    "SpecificTypes": [
+     [
+      "Double Stream",
+      0.375
+     ],
+     [
+      "Dense Chordstream",
+      0.375
+     ],
+     [
+      "Light Chordstream",
+      0.25
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "dir": "_pattern_extra",
+  "file": "x24_ln6k.osu",
+  "report": {
+   "Category": "Coordination",
+   "ModeTag": "HB",
+   "LNPercent": 0.18181818181818182,
+   "HBRowRatio": 0.125,
+   "SVAmount": 0,
+   "Duration": 4450,
+   "Clusters": [
+    {
+     "Pattern": "Coordination",
+     "SpecificTypes": [],
+     "Amount": 2325,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.75
+    },
+    {
+     "Pattern": "Chordstream",
+     "SpecificTypes": [
+      [
+       "Dense Chordstream",
+       1
+      ]
+     ],
+     "Amount": 2950,
+     "BPM": 69,
+     "Mixed": true,
+     "RatingMultiplier": 0.65
+    },
+    {
+     "Pattern": "Wildcard",
+     "SpecificTypes": [
+      [
+       "Jacky WC",
+       1
+      ]
+     ],
+     "Amount": 1000,
+     "BPM": 83,
+     "Mixed": true,
+     "RatingMultiplier": 0.65
+    },
+    {
+     "Pattern": "Density",
+     "SpecificTypes": [],
+     "Amount": 250,
+     "BPM": 43,
+     "Mixed": false,
+     "RatingMultiplier": 0.9
+    }
+   ]
+  },
+  "topFive": [
+   "Coordination",
+   "Chordstream",
+   "Wildcard",
+   "Density"
+  ],
+  "merged": [
+   {
+    "Pattern": "Coordination",
+    "Amount": 2325,
+    "BPM": 120,
+    "SpecificTypes": []
+   },
+   {
+    "Pattern": "Chordstream",
+    "Amount": 2950,
+    "BPM": 69,
+    "SpecificTypes": [
+     [
+      "Dense Chordstream",
+      1
+     ]
+    ]
+   },
+   {
+    "Pattern": "Wildcard",
+    "Amount": 1000,
+    "BPM": 83,
+    "SpecificTypes": [
+     [
+      "Jacky WC",
+      1
+     ]
+    ]
+   },
+   {
+    "Pattern": "Density",
+    "Amount": 250,
+    "BPM": 43,
+    "SpecificTypes": []
+   }
+  ]
+ },
+ {
+  "dir": "_pattern_extra",
+  "file": "x25_chordstream6k.osu",
+  "report": {
+   "Category": "Double Stream",
+   "ModeTag": "RC",
+   "LNPercent": 0,
+   "HBRowRatio": 0,
+   "SVAmount": 0,
+   "Duration": 3125,
+   "Clusters": [
+    {
+     "Pattern": "Chordstream",
+     "SpecificTypes": [
+      [
+       "Double Stream",
+       0.5
+      ],
+      [
+       "Dense Chordstream",
+       0.5
+      ]
+     ],
+     "Amount": 1500,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.65
+    }
+   ]
+  },
+  "topFive": [
+   "Chordstream"
+  ],
+  "merged": [
+   {
+    "Pattern": "Chordstream",
+    "Amount": 1500,
+    "BPM": 120,
+    "SpecificTypes": [
+     [
+      "Double Stream",
+      0.5
+     ],
+     [
+      "Dense Chordstream",
+      0.5
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "dir": "_pattern_extra",
+  "file": "x26_ln_heads7k.osu",
+  "report": {
+   "Category": "DCS Density",
+   "ModeTag": "LN",
+   "LNPercent": 1,
+   "HBRowRatio": 0,
+   "SVAmount": 0,
+   "Duration": 2875,
+   "Clusters": [
+    {
+     "Pattern": "Density",
+     "SpecificTypes": [
+      [
+       "DCS Density",
+       0.6071428571428571
+      ],
+      [
+       "DS Density",
+       0.21428571428571427
+      ],
+      [
+       "LCS Density",
+       0.07142857142857142
+      ]
+     ],
+     "Amount": 4750,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.9
+    },
+    {
+     "Pattern": "Wildcard",
+     "SpecificTypes": [],
+     "Amount": 2750,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 1
+    },
+    {
+     "Pattern": "Coordination",
+     "SpecificTypes": [],
+     "Amount": 2750,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.75
+    },
+    {
+     "Pattern": "Chordstream",
+     "SpecificTypes": [
+      [
+       "Dense Chordstream",
+       0.6666666666666666
+      ],
+      [
+       "Double Stream",
+       0.25
+      ],
+      [
+       "Light Chordstream",
+       0.08333333333333333
+      ]
+     ],
+     "Amount": 8500,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.195
+    }
+   ]
+  },
+  "topFive": [
+   "Density",
+   "Wildcard",
+   "Coordination",
+   "Chordstream"
+  ],
+  "merged": [
+   {
+    "Pattern": "Density",
+    "Amount": 4750,
+    "BPM": 120,
+    "SpecificTypes": [
+     [
+      "DCS Density",
+      0.6071428571428571
+     ],
+     [
+      "DS Density",
+      0.21428571428571427
+     ],
+     [
+      "LCS Density",
+      0.07142857142857142
+     ]
+    ]
+   },
+   {
+    "Pattern": "Wildcard",
+    "Amount": 2750,
+    "BPM": 120,
+    "SpecificTypes": []
+   },
+   {
+    "Pattern": "Coordination",
+    "Amount": 2750,
+    "BPM": 120,
+    "SpecificTypes": []
+   },
+   {
+    "Pattern": "Chordstream",
+    "Amount": 8500,
+    "BPM": 120,
+    "SpecificTypes": [
+     [
+      "Dense Chordstream",
+      0.6666666666666666
+     ],
+     [
+      "Double Stream",
+      0.25
+     ],
+     [
+      "Light Chordstream",
+      0.08333333333333333
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "dir": "_pattern_extra",
+  "file": "x27_ln_heads4k.osu",
+  "report": {
+   "Category": "Wildcard",
+   "ModeTag": "LN",
+   "LNPercent": 1,
+   "HBRowRatio": 0,
+   "SVAmount": 0,
+   "Duration": 2375,
+   "Clusters": [
+    {
+     "Pattern": "Wildcard",
+     "SpecificTypes": [],
+     "Amount": 2250,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 1
+    },
+    {
+     "Pattern": "Density",
+     "SpecificTypes": [
+      [
+       "HS Density",
+       0.16666666666666666
+      ],
+      [
+       "JS Density",
+       0.05555555555555555
+      ]
+     ],
+     "Amount": 2250,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.9
+    },
+    {
+     "Pattern": "Coordination",
+     "SpecificTypes": [],
+     "Amount": 2250,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.75
+    },
+    {
+     "Pattern": "Chordstream",
+     "SpecificTypes": [
+      [
+       "Handstream",
+       0.3
+      ],
+      [
+       "Split Trill",
+       0.1
+      ],
+      [
+       "Jumpstream",
+       0.1
+      ]
+     ],
+     "Amount": 5000,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.195
+    }
+   ]
+  },
+  "topFive": [
+   "Wildcard",
+   "Density",
+   "Coordination",
+   "Chordstream"
+  ],
+  "merged": [
+   {
+    "Pattern": "Wildcard",
+    "Amount": 2250,
+    "BPM": 120,
+    "SpecificTypes": []
+   },
+   {
+    "Pattern": "Density",
+    "Amount": 2250,
+    "BPM": 120,
+    "SpecificTypes": [
+     [
+      "HS Density",
+      0.16666666666666666
+     ],
+     [
+      "JS Density",
+      0.05555555555555555
+     ]
+    ]
+   },
+   {
+    "Pattern": "Coordination",
+    "Amount": 2250,
+    "BPM": 120,
+    "SpecificTypes": []
+   },
+   {
+    "Pattern": "Chordstream",
+    "Amount": 5000,
+    "BPM": 120,
+    "SpecificTypes": [
+     [
+      "Handstream",
+      0.3
+     ],
+     [
+      "Split Trill",
+      0.1
+     ],
+     [
+      "Jumpstream",
+      0.1
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "dir": "_pattern_extra",
+  "file": "x28_ln_columnlock4k.osu",
+  "report": {
+   "Category": "Column Lock",
+   "ModeTag": "HB",
+   "LNPercent": 0.2,
+   "HBRowRatio": 0.2,
+   "SVAmount": 0,
+   "Duration": 3000,
+   "Clusters": [
+    {
+     "Pattern": "Coordination",
+     "SpecificTypes": [
+      [
+       "Column Lock",
+       0.16666666666666666
+      ]
+     ],
+     "Amount": 2875,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 1.5
+    },
+    {
+     "Pattern": "Wildcard",
+     "SpecificTypes": [
+      [
+       "Jacky WC",
+       1
+      ]
+     ],
+     "Amount": 1500,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.65
+    },
+    {
+     "Pattern": "Density",
+     "SpecificTypes": [],
+     "Amount": 500,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.9
+    }
+   ]
+  },
+  "topFive": [
+   "Coordination",
+   "Wildcard",
+   "Density"
+  ],
+  "merged": [
+   {
+    "Pattern": "Coordination",
+    "Amount": 2875,
+    "BPM": 120,
+    "SpecificTypes": [
+     [
+      "Column Lock",
+      0.16666666666666666
+     ]
+    ]
+   },
+   {
+    "Pattern": "Wildcard",
+    "Amount": 1500,
+    "BPM": 120,
+    "SpecificTypes": [
+     [
+      "Jacky WC",
+      1
+     ]
+    ]
+   },
+   {
+    "Pattern": "Density",
+    "Amount": 500,
+    "BPM": 120,
+    "SpecificTypes": []
+   }
+  ]
+ },
+ {
+  "dir": "_pattern_extra",
+  "file": "x31_handstream4k.osu",
+  "report": {
+   "Category": "Split Trill",
+   "ModeTag": "RC",
+   "LNPercent": 0,
+   "HBRowRatio": 0,
+   "SVAmount": 0,
+   "Duration": 3000,
+   "Clusters": [
+    {
+     "Pattern": "Chordstream",
+     "SpecificTypes": [
+      [
+       "Split Trill",
+       0.4
+      ],
+      [
+       "Handstream",
+       0.13333333333333333
+      ],
+      [
+       "Jumptrill",
+       0.13333333333333333
+      ],
+      [
+       "Jumpstream",
+       0.06666666666666667
+      ]
+     ],
+     "Amount": 7500,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.65
+    }
+   ]
+  },
+  "topFive": [
+   "Chordstream"
+  ],
+  "merged": [
+   {
+    "Pattern": "Chordstream",
+    "Amount": 7500,
+    "BPM": 120,
+    "SpecificTypes": [
+     [
+      "Split Trill",
+      0.4
+     ],
+     [
+      "Handstream",
+      0.13333333333333333
+     ],
+     [
+      "Jumptrill",
+      0.13333333333333333
+     ],
+     [
+      "Jumpstream",
+      0.06666666666666667
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "dir": "_pattern_extra",
+  "file": "x32_brackets7k.osu",
+  "report": {
+   "Category": "Brackets",
+   "ModeTag": "RC",
+   "LNPercent": 0,
+   "HBRowRatio": 0,
+   "SVAmount": 0,
+   "Duration": 1500,
+   "Clusters": [
+    {
+     "Pattern": "Chordstream",
+     "SpecificTypes": [
+      [
+       "Brackets",
+       0.5
+      ],
+      [
+       "Dense Chordstream",
+       0.5
+      ]
+     ],
+     "Amount": 500,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.65
+    },
+    {
+     "Pattern": "Jacks",
+     "SpecificTypes": [
+      [
+       "Minijacks",
+       1
+      ]
+     ],
+     "Amount": 250,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.9
+    }
+   ]
+  },
+  "topFive": [
+   "Chordstream",
+   "Jacks"
+  ],
+  "merged": [
+   {
+    "Pattern": "Chordstream",
+    "Amount": 500,
+    "BPM": 120,
+    "SpecificTypes": [
+     [
+      "Brackets",
+      0.5
+     ],
+     [
+      "Dense Chordstream",
+      0.5
+     ]
+    ]
+   },
+   {
+    "Pattern": "Jacks",
+    "Amount": 250,
+    "BPM": 120,
+    "SpecificTypes": [
+     [
+      "Minijacks",
+      1
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "dir": "_pattern_extra",
+  "file": "x33_chordroll7k.osu",
+  "report": {
+   "Category": "Dense Chordstream",
+   "ModeTag": "RC",
+   "LNPercent": 0,
+   "HBRowRatio": 0,
+   "SVAmount": 0,
+   "Duration": 2250,
+   "Clusters": [
+    {
+     "Pattern": "Chordstream",
+     "SpecificTypes": [
+      [
+       "Dense Chordstream",
+       1
+      ]
+     ],
+     "Amount": 5000,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.65
+    }
+   ]
+  },
+  "topFive": [
+   "Chordstream"
+  ],
+  "merged": [
+   {
+    "Pattern": "Chordstream",
+    "Amount": 5000,
+    "BPM": 120,
+    "SpecificTypes": [
+     [
+      "Dense Chordstream",
+      1
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "dir": "_pattern_extra",
+  "file": "x34_ln_shield4k.osu",
+  "report": {
+   "Category": "Shield",
+   "ModeTag": "Mix",
+   "LNPercent": 0.3333333333333333,
+   "HBRowRatio": 0,
+   "SVAmount": 0,
+   "Duration": 3900,
+   "Clusters": [
+    {
+     "Pattern": "Coordination",
+     "SpecificTypes": [
+      [
+       "Shield",
+       0.3
+      ]
+     ],
+     "Amount": 3800,
+     "BPM": 150,
+     "Mixed": false,
+     "RatingMultiplier": 0.8
+    },
+    {
+     "Pattern": "Wildcard",
+     "SpecificTypes": [
+      [
+       "Jacky WC",
+       1
+      ]
+     ],
+     "Amount": 3800,
+     "BPM": 150,
+     "Mixed": false,
+     "RatingMultiplier": 0.45
+    },
+    {
+     "Pattern": "Density",
+     "SpecificTypes": [],
+     "Amount": 1000,
+     "BPM": 150,
+     "Mixed": false,
+     "RatingMultiplier": 0.9
+    }
+   ]
+  },
+  "topFive": [
+   "Coordination",
+   "Wildcard",
+   "Density"
+  ],
+  "merged": [
+   {
+    "Pattern": "Coordination",
+    "Amount": 3800,
+    "BPM": 150,
+    "SpecificTypes": [
+     [
+      "Shield",
+      0.3
+     ]
+    ]
+   },
+   {
+    "Pattern": "Wildcard",
+    "Amount": 3800,
+    "BPM": 150,
+    "SpecificTypes": [
+     [
+      "Jacky WC",
+      1
+     ]
+    ]
+   },
+   {
+    "Pattern": "Density",
+    "Amount": 1000,
+    "BPM": 150,
+    "SpecificTypes": []
+   }
+  ]
+ },
+ {
+  "dir": "_pattern_extra",
+  "file": "x35_ln_release4k.osu",
+  "report": {
+   "Category": "Coordination",
+   "ModeTag": "Mix",
+   "LNPercent": 0.2,
+   "HBRowRatio": 0,
+   "SVAmount": 0,
+   "Duration": 3375,
+   "Clusters": [
+    {
+     "Pattern": "Coordination",
+     "SpecificTypes": [],
+     "Amount": 375,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.75
+    }
+   ]
+  },
+  "topFive": [
+   "Coordination"
+  ],
+  "merged": [
+   {
+    "Pattern": "Coordination",
+    "Amount": 375,
+    "BPM": 120,
+    "SpecificTypes": []
+   }
+  ]
+ },
+ {
+  "dir": "_pattern_extra",
+  "file": "x36_ln_speed4k.osu",
+  "report": {
+   "Category": "Release",
+   "ModeTag": "LN",
+   "LNPercent": 1,
+   "HBRowRatio": 0,
+   "SVAmount": 0,
+   "Duration": 4320,
+   "Clusters": [
+    {
+     "Pattern": "Coordination",
+     "SpecificTypes": [
+      [
+       "Release",
+       0.96875
+      ]
+     ],
+     "Amount": 16560,
+     "BPM": 333,
+     "Mixed": false,
+     "RatingMultiplier": 0.8
+    },
+    {
+     "Pattern": "Wildcard",
+     "SpecificTypes": [
+      [
+       "Speedy WC",
+       1
+      ]
+     ],
+     "Amount": 12555,
+     "BPM": 333,
+     "Mixed": false,
+     "RatingMultiplier": 0.8
+    },
+    {
+     "Pattern": "Density",
+     "SpecificTypes": [],
+     "Amount": 4275,
+     "BPM": 333,
+     "Mixed": false,
+     "RatingMultiplier": 0.9
+    }
+   ]
+  },
+  "topFive": [
+   "Coordination",
+   "Wildcard",
+   "Density"
+  ],
+  "merged": [
+   {
+    "Pattern": "Coordination",
+    "Amount": 16560,
+    "BPM": 333,
+    "SpecificTypes": [
+     [
+      "Release",
+      0.96875
+     ]
+    ]
+   },
+   {
+    "Pattern": "Wildcard",
+    "Amount": 12555,
+    "BPM": 333,
+    "SpecificTypes": [
+     [
+      "Speedy WC",
+      1
+     ]
+    ]
+   },
+   {
+    "Pattern": "Density",
+    "Amount": 4275,
+    "BPM": 333,
+    "SpecificTypes": []
+   }
+  ]
+ },
+ {
+  "dir": "_pattern_extra",
+  "file": "x37_chordroll6k.osu",
+  "report": {
+   "Category": "Dense Chordstream",
+   "ModeTag": "RC",
+   "LNPercent": 0,
+   "HBRowRatio": 0,
+   "SVAmount": 0,
+   "Duration": 2250,
+   "Clusters": [
+    {
+     "Pattern": "Chordstream",
+     "SpecificTypes": [
+      [
+       "Dense Chordstream",
+       0.7857142857142857
+      ],
+      [
+       "Chord Rolls",
+       0.21428571428571427
+      ]
+     ],
+     "Amount": 5000,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.65
+    },
+    {
+     "Pattern": "Jacks",
+     "SpecificTypes": [
+      [
+       "Minijacks",
+       1
+      ]
+     ],
+     "Amount": 250,
+     "BPM": 120,
+     "Mixed": false,
+     "RatingMultiplier": 0.9
+    }
+   ]
+  },
+  "topFive": [
+   "Chordstream",
+   "Jacks"
+  ],
+  "merged": [
+   {
+    "Pattern": "Chordstream",
+    "Amount": 5000,
+    "BPM": 120,
+    "SpecificTypes": [
+     [
+      "Dense Chordstream",
+      0.7857142857142857
+     ],
+     [
+      "Chord Rolls",
+      0.21428571428571427
+     ]
+    ]
+   },
+   {
+    "Pattern": "Jacks",
+    "Amount": 250,
+    "BPM": 120,
+    "SpecificTypes": [
+     [
+      "Minijacks",
+      1
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "dir": "_pattern_extra",
+  "file": "x38_no_redline.osu",
+  "error": "Error: Beatmap has no BPM points set\n    at findBpmDurations (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/parser/patternOsuParser.js:134:15)\n    at convertTimingPoints (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/parser/patternOsuParser.js:155:23)\n    at parseOsuManiaFromText (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/parser/patternOsuParser.js:271:21)\n    at analyzePatternFromText (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/patterns/service.js:6:19)\n    at file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/_pattern_dump_extra.mjs:67:45\n    at ModuleJob.run (node:internal/modules/esm/module_job:377:25)\n    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:671:26)\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)"
+ },
+ {
+  "dir": "_pattern_extra",
+  "file": "x39_no_objects.osu",
+  "error": "Error: Beatmap has no hitobjects after conversion\n    at parseOsuManiaFromText (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/parser/patternOsuParser.js:263:15)\n    at analyzePatternFromText (file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/counter/js/patterns/service.js:6:19)\n    at file:///D:/pl%E6%A1%8C%E5%AE%A0/osu-lazer%E6%8F%92%E4%BB%B6/%E6%B5%8B%E8%AF%95/sunny_ref/_pattern_dump_extra.mjs:67:45\n    at ModuleJob.run (node:internal/modules/esm/module_job:377:25)\n    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:671:26)\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)"
+ }
+]

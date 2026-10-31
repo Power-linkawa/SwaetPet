@@ -462,7 +462,7 @@ class TestMain
             Mode = "mania", Mods = "4K", Combo = 200, Acc = 0, Milestone = 200
         };
         string noAccUsr = Persona.BuildScene(noAcc);
-        Check("准度读不到时提示里不提准度", !noAccUsr.Contains("准度") && noAccUsr.Contains("连击刚刚达到"),
+        Check("准度读不到时提示里不提准度", !noAccUsr.Contains("准度") && noAccUsr.Contains("连击到 200 了"),
               noAccUsr[..Math.Min(90, noAccUsr.Length)] + "…");
 
         var selectScene = new SwaetScene
@@ -1036,8 +1036,8 @@ class TestMain
               $"{cmpEasy.Verdict} / 差 {cmpEasy.Diff:F2}");
 
         var cmpSame = PlayerLevel.CompareTo(lvSame, selfAlpha);
-        Check("水平比较：和他水平相当",
-              cmpSame.Ok && cmpSame.Verdict.Contains("相当"), $"{cmpSame.Verdict} / 差 {cmpSame.Diff:F2}");
+        Check("水平比较：和他平时差不多",
+              cmpSame.Ok && cmpSame.Verdict.Contains("差不多"), $"{cmpSame.Verdict} / 差 {cmpSame.Diff:F2}");
 
         Check("水平比较：他没填 → 比不了（不许硬猜档位）",
               !PlayerLevel.CompareTo(lvEasy, new PlayerLevel.Self("未设置", "未设置")).Ok);
@@ -1050,7 +1050,7 @@ class TestMain
 
         string lvComment = PlayerLevel.DescribeForComment(lvEasy, selfAlpha, 96.77, 2, 709, true);
         Check("打图评价：按他水平判断这局成绩，且写死「只许用这一行的数据」",
-              lvComment.Contains("偏简单") && lvComment.Contains("低于他的水平") && lvComment.Contains("只许用这一行"),
+              lvComment.Contains("偏简单") && lvComment.Contains("比他平时差") && lvComment.Contains("只许用这一行"),
               lvComment);
 
         // 用户 2026-10-03：「她对用户打图的评价应该取决于当前图的 rework 难度，而不是星数」
@@ -1739,7 +1739,8 @@ class TestMain
               !atStart.Contains("准度 100.00%") && !atStart.Contains("连击 0"),
               atStart.Contains("他这局目前") ? "还带着「他这局目前」" : "ok（只给了难度基准）");
         Check("真打起来了（有连击）就照常给「这局」判定",
-              midRun.Contains("他这局目前") && midRun.Contains("连击 300"), "len=" + midRun.Length);
+              midRun.Contains("他这局目前") && midRun.Contains("300 连") && midRun.Contains("acc"),
+              "len=" + midRun.Length);
 
         // ② 她的评价必须和眼前这一局对得上（真机图二：成绩单 98.01% / 2995 连 / miss 5，
         //    她说「miss 0 是干净，可 218 连…」）
@@ -1756,8 +1757,8 @@ class TestMain
               SwaetCommentGate.FindContradictions("miss 5 有点可惜，2995 连也不错，准度 98 还能再压一点。",
                                                   98.01, 5, 2995, false, true).Count == 0);
         Check("对不上的重说提醒会报出真实成绩",
-              SwaetCommentGate.BuildWarning(contradict, 98.01, 5, 2995).Contains("准度 98.01%")
-              && SwaetCommentGate.BuildWarning(contradict, 98.01, 5, 2995).Contains("miss 5"));
+              SwaetCommentGate.BuildWarning(contradict, 98.01, 5, 2995).Contains("acc 98.01%")
+              && SwaetCommentGate.BuildWarning(contradict, 98.01, 5, 2995).Contains("5 miss"));
 
         // ③ 加 mod 要按加完 mod 的数据算（用户第 3 条）—— 口径照抄计数器
         Check("mod 口径：HR → 6.462 + 0.715×OD、EZ → -20.761 + 2.566×OD（照抄它 JS 那三行）",
@@ -2268,9 +2269,9 @@ class TestMain
             Type = "finish", Song = "A - B", Acc = 98.95, Miss = 0,
             Combo = 488, MaxCombo = 1035, Rank = "S", OnResults = true,
         });
-        Check("结算场景文本：最高连击取 MaxCombo（不是当前连击 488），同一个数也不重复拼两遍",
-              finishText.Contains("最高连击 1035") && !finishText.Contains("488")
-              && !finishText.Contains("最大连击")
+        Check("结算场景文本：最高连取 MaxCombo（不是当前连 488），同一个数也不重复拼两遍",
+              finishText.Contains("最高连 1035") && !finishText.Contains("488")
+              && !finishText.Contains("最大连")
               && System.Text.RegularExpressions.Regex.Matches(finishText, "1035").Count == 1,
               finishText);
 
@@ -2412,9 +2413,18 @@ class TestMain
 
         Check("评论闸门：认出「以你的水平 / 稳住」这类万能句，并给换角度提醒",
               SwaetCommentGate.FindBoilerplate("以你的水平这图不该打成这样") == "以你的水平"
+              && SwaetCommentGate.FindBoilerplate("以你水平这图不该打成这样") == "以你水平"
               && SwaetCommentGate.FindBoilerplate("稳住，别慌") != null
               && SwaetCommentGate.AngleWarning("稳住").Contains("换一个**具体的点**"),
               SwaetCommentGate.FindBoilerplate("稳住，别慌") ?? "null");
+
+        string natural = SwaetSpeech.Naturalize("（凑近屏幕）S 评级，准度 98.50%，最高连击 1035，miss 5 个，谱面这段，血量只剩 12%。");
+        Check("口癖归一：准度→acc、谱面→图、S 评级→S 级、最高连击→最高连、miss 5 个→5 miss",
+              natural == "（凑近屏幕）S 级，acc 98.50%，最高连 1035，5 miss，图这段，血只剩 12%。",
+              natural);
+        Check("口癖归一：连击 2784 → 2784 连、成绩单 → 结算页、断连 → 断",
+              SwaetSpeech.Naturalize("连击 2784，成绩单上写着断连了") == "2784 连，结算页上写着断了",
+              SwaetSpeech.Naturalize("连击 2784，成绩单上写着断连了"));
 
         string focus = SwaetCommentDirector.Build(sectionScene);
         Check("评论导演的输出是「只挑一个角度」+ 这一条用得上的材料",
@@ -2562,8 +2572,8 @@ class TestMain
               && bingHits[1].Url.EndsWith("/download", StringComparison.Ordinal),
               bingHits.Count == 0 ? "没解析出来" : $"{bingHits.Count} 条：{bingHits[0].Title}｜{bingHits[1].Title}");
 
-        Check("默认搜索后端是 bing（可改 duckduckgo / custom）",
-              new SwaetConfig().WebSearchProvider == "bing");
+        Check("默认搜索后端是 DeepSeek 官方（可改 bing / duckduckgo / custom）",
+              new SwaetConfig().WebSearchProvider == "deepseek");
 
         // ★ 用户 2026-10-04：「她不能根据我的话**来检索网上适合的信息**来回答吗」→ 自动判断 + 自己拼查询词
         var autoWeather = SwaetWeb.AutoQuery("帮我看看明天南宁什么天气");
@@ -2636,10 +2646,92 @@ class TestMain
               && aiBlock.Contains("南宁明天多云") && aiBlock.Contains("只能用上面这些"),
               aiBlock.Split('\n')[1]);
 
+        // ★ 2026-10-25：DeepSeek 官方 Search API（V4.1 Flash 自带搜索；论坛/玩家问答）
+        var deepseekHits = SwaetWeb.ParseDeepSeek(
+            "{\"results\":[{\"title\":\"玩家评价：这图怎么练\",\"url\":\"https://osu.ppy.sh/forum/1\",\"summary\":\"有人说先练切，再练叠，别一上来就推分。\",\"authority\":3}]}");
+        Check("DeepSeek Search 解析：title / url / summary（玩家问答）",
+              deepseekHits.Item1.Count == 1 && deepseekHits.Item1[0].Url.Contains("osu.ppy.sh")
+              && deepseekHits.Item1[0].Snippet.Contains("先练切"),
+              deepseekHits.Item1.Count == 0 ? "没解析出来" : deepseekHits.Item1[0].Snippet);
+
+        string dsBlock = SwaetWeb.Format("osu 玩家怎么练切", deepseekHits.Item1, "deepseek");
+        Check("DeepSeek 搜索块：玩家讨论要标明「网上有人提到」，不许当官方数据",
+              dsBlock.Contains("DeepSeek") && dsBlock.Contains("玩家问答")
+              && dsBlock.Contains("网上有人提到") && dsBlock.Contains("不许"));
+
+        var officialConfig = new SwaetConfig
+        {
+            ApiBaseUrl = "https://api.deepseek.com/chat/completions",
+            Model = "deepseek-chat",
+        };
+        officialConfig.NormalizeModel();
+
+        var searchDefault = new SwaetConfig { WebSearchProvider = "bing" };
+        searchDefault.NormalizeWebSearch();
+
+        var searchWithKey = new SwaetConfig { WebSearchProvider = "bing", WebSearchApiKey = "x" };
+        searchWithKey.NormalizeWebSearch();
+
+        Check("官方 DeepSeek 强制用最新 flash：老模型名会迁移，第三方 / 自定义不覆盖",
+              officialConfig.Model == "deepseek-flash" && officialConfig.EffectiveModel == "deepseek-flash"
+              && new SwaetConfig { ApiBaseUrl = "https://example.com/v1", Model = "my-model" }.EffectiveModel == "my-model"
+              && new SwaetConfig { ApiBaseUrl = "https://api.deepseek.com/chat/completions", CustomModel = "my-custom" }.EffectiveModel == "my-custom");
+
+        var proConfig = new SwaetConfig
+        {
+            ApiBaseUrl = "https://api.deepseek.com/chat/completions",
+            Model = "deepseek-v4-pro",
+        };
+        proConfig.NormalizeModel();
+        Check("官方两个选项都是最新分支：flash 自动升级，v4-pro 保留用户选择",
+              SwaetModels.Current.Length == 2
+              && SwaetModels.Current.Contains("deepseek-flash") && SwaetModels.Current.Contains("deepseek-v4-pro")
+              && proConfig.Model == "deepseek-v4-pro" && proConfig.EffectiveModel == "deepseek-v4-pro");
+
+        Check("追搜：只发「帮我搜一下」不再把「一下」当查询词，并会接上一轮",
+              SwaetWeb.QueryFromUserText("那你帮我搜一下") == null
+              && SwaetWeb.IsFollowUpSearch("那你帮我搜一下")
+              && SwaetWeb.IsFollowUpSearch("那你去找一下信息喂")
+              && (SwaetWeb.BuildFollowUpQuery("那你帮我搜一下", "哪个明星",
+                      "我这边没有名字，就只看到韩国那边一位男星的讣闻。") ?? "").Contains("韩国")
+              && !(SwaetWeb.BuildFollowUpQuery("那你帮我搜一下", "哪个明星",
+                      "我这边没有名字，就只看到韩国那边一位男星的讣闻。") ?? "").Contains("一下"),
+              $"q='{SwaetWeb.QueryFromUserText("那你帮我搜一下")}' "
+              + $"follow1={SwaetWeb.IsFollowUpSearch("那你帮我搜一下")} "
+              + $"follow2={SwaetWeb.IsFollowUpSearch("那你去找一下信息喂")} "
+              + $"built='{SwaetWeb.BuildFollowUpQuery("那你帮我搜一下", "哪个明星", "我这边没有名字，就只看到韩国那边一位男星的讣闻。")}'");
+
+        Check("新闻查询带日期 + 新闻热点，不再搜「今天发生了 大事」",
+              SwaetWeb.BuildNewsQuery("今天发生了什么大事").Contains("新闻")
+              && SwaetWeb.BuildNewsQuery("今天发生了什么大事").Contains(DateTime.Now.ToString("yyyy年M月d日"))
+              && SwaetWeb.BuildNewsQuery("今天发生了什么大事").Contains("site:news.sina.com.cn")
+              && SwaetWeb.AutoQuery("今天发生了什么大事").Need
+              && SwaetWeb.AutoQuery("今天发生了什么大事").Query.Contains("新闻"));
+
+        Check("DeepSeek 结果里的万年历/教材噪声会被过滤（不让模型拿它编新闻）",
+              SwaetWeb.ParseDeepSeek(
+                  "{\"results\":[{\"title\":\"2026年万年历 黄历查询\",\"url\":\"https://calendar.example/\"},"
+                  + "{\"title\":\"语文教材\",\"url\":\"https://book.example/\"}]}").Item1.Count == 0);
+
+        Check("短追问会结合上一轮（哪个明星 → 韩国男星讣闻），不是只搜「明星」",
+              SwaetWeb.ContextualizeQuery("哪个明星", "明星",
+                  "今天发生了什么大事",
+                  "我这边没有名字，就只看到韩国那边一位男星的讣闻。").Contains("韩国"));
+
+        Check("老搜索后端 bing 会迁到 DeepSeek；填了搜索 Key 的 bing 保留",
+              searchDefault.WebSearchProvider == "deepseek" && searchWithKey.WebSearchProvider == "bing");
+
+        var autoCommunity = SwaetWeb.AutoQuery("这张图玩家怎么评价");
+        Check("玩家问答/社区讨论会联网（即使带「图」字），并补上 osu 语境",
+              autoCommunity.Need && autoCommunity.Query.Contains("玩家")
+              && autoCommunity.Query.Contains("osu!", StringComparison.OrdinalIgnoreCase),
+              autoCommunity.Query);
+
         Check("AI 搜索后端要 Key：设置里能填、并按各家规矩发（源码级）",
               File.ReadAllText(Path.Combine(sourceDir, "SwaetSettingsPanel.cs")).Contains("\"tavily\"")
               && webSource.Contains("api.tavily.com") && webSource.Contains("api.bochaai.com")
               && webSource.Contains("google.serper.dev") && webSource.Contains("api.exa.ai")
+              && webSource.Contains("api.deepseek.com/v1/tools/search") && webSource.Contains("ParseDeepSeek")
               && webSource.Contains("X-API-KEY") && webSource.Contains("x-api-key"));
 
         Check("AI 搜索后端没配 Key / 报错时**自动退回免 Key 的 Bing**（源码级）",
@@ -2676,7 +2768,7 @@ class TestMain
 
         Check("联网搜索的两条路都接在聊天里（源码级）",
               brainSource.Contains("SwaetWeb.QueryFromUserText(text)")
-              && brainSource.Contains("SwaetWeb.SearchAsync(config, q, token)")
+              && brainSource.Contains("SwaetWeb.SearchAsync(config, q, token, text)")
               && brainSource.Contains("wantSearch")
               && brainSource.Contains("fakeSearch")
               && brainSource.Contains("SwaetWeb.Format("), "SwaetBrain.cs");
@@ -2890,8 +2982,8 @@ class TestMain
               && sensesSource.Contains("Environment.TickCount64") && sensesSource.Contains("stale_after_ms"),
               "SwaetIdle.cs / SwaetSenses.cs");
 
-        Check("实时块排在「当前话题 / 上下文账本」之后、「长期记忆」之前（先接话，再接眼前，再才是旧事）",
-              brainSource.Contains("new[] { currentTopic, context, senses, summary, important")
+        Check("实时块排在「当前话题 / 上下文账本 / 活动记录」之后、「长期记忆」之前（先接话，再接眼前，再才是旧事）",
+              brainSource.Contains("new[] { currentTopic, context, activity, senses, summary, important")
               && brainSource.Contains("SwaetSenses.Describe()"),
               "SwaetBrain.cs");
 
@@ -3184,6 +3276,29 @@ class TestMain
         Check("messages 只留真聊天：场景记录（她自己打图评论）不进去，免得被当成他说的",
               sceneSnap.Count == 2 && !sceneSnap.Exists(m => m.IsScene),
               string.Join(" | ", sceneSnap.ConvertAll(m => m.Role + ":" + m.Content)));
+
+        string activity = sceneMem.ActivityBlock();
+        Check("每句评论/行为都进活动记录：场上事件 + 她自己的话，标明不是主人说的",
+              activity.Contains("场上：") && activity.Contains("你说：")
+              && activity.Contains("[场景 idle]") && activity.Contains("别一直坐着")
+              && activity.Contains("不是主人说的"));
+
+        string memoryBlock = SwaetBrain.BuildMemoryBlock(sceneMem);
+        Check("活动记录 + 「每次开口先对记忆」都进 system（不会被当成 messages 的 user）",
+              memoryBlock.Contains("你最近的活动记录") && memoryBlock.Contains("每次开口前，先对一遍记忆"));
+
+        var activityNum = new SwaetMemory();
+        activityNum.AddSwaetScene("刚才 342 连断了");
+        Check("活动记录保留原话，但数字闸门会把整块剥掉（旧成绩不当允许值）",
+              activityNum.ActivityBlock().Contains("342")
+              && !SwaetMemory.StripActivityBlock(activityNum.ActivityBlock()).Contains("342"));
+
+        Check("评论尝试先登记、兜底/指令/走神台词也进短期记忆（源码级）",
+              brainSource.Contains("Memory?.AddScene(Persona.BuildSceneRecord(scene))")
+              && brainSource.Contains("AddSwaetScene(fallback)")
+              && brainSource.Contains("AddSwaetScene(line)")
+              && brainSource.Contains("刚才走神了")
+              && brainSource.Contains("searchBlock == null"), "SwaetBrain.cs");
 
 
         SwaetRequest.Reset();

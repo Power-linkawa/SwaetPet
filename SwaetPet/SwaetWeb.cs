@@ -30,7 +30,7 @@ namespace SwaetPet
     {
         private static readonly HttpClient http = new HttpClient
         {
-            Timeout = TimeSpan.FromSeconds(12)
+            Timeout = TimeSpan.FromSeconds(20)
         };
 
         /// <summary>一条检索结果。</summary>
@@ -58,8 +58,9 @@ namespace SwaetPet
 
             string t = text!.Trim();
 
-            // 问游戏里的事（难度/键型/星数/这张图）→ 她手里有数据，不搜
-            if (SwaetRemarkGate.AsksAboutGame(t))
+            // 问游戏里的事（难度/键型/星数/这张图）→ 她手里有数据，不搜。
+            // 例外：问的是**玩家/论坛/贴吧/Reddit 的评价或讨论** —— 那是外面的事，该搜。
+            if (SwaetRemarkGate.AsksAboutGame(t) && !LooksLikeCommunity(t))
                 return (false, "", "");
 
             // 关于他自己/她自己的话（心情、日常）→ 不搜
@@ -80,6 +81,13 @@ namespace SwaetPet
 
             if (q.Length < 2)
                 return (false, "", "");
+
+            // 新闻/时事：必须带日期 + 新闻热点，否则「今天发生了 大事」只会搜到教材
+            if (LooksLikeNews(t))
+                q = BuildNewsQuery(t);
+            // 玩家问答/讨论：补上 osu 语境，搜出来才像玩家社区而不是泛泛的网页
+            else if (LooksLikeCommunity(t) && !q.Contains("osu", StringComparison.OrdinalIgnoreCase))
+                q = "osu! " + q;
 
             return (true, q.Length > 120 ? q[..120] : q, hit);
         }
@@ -126,16 +134,37 @@ namespace SwaetPet
             // 新闻 / 时效
             "新闻", "最近", "最新", "今天发生", "昨天发生", "发生了什么", "热点", "热搜", "头条", "近期",
             // 事实性询问
-            "是谁", "谁是", "哪位", "什么牌子", "哪个国家", "哪一年", "哪年", "什么时候", "多少钱",
+            "是谁", "谁是", "哪位", "哪个", "明星", "叫什么", "名字",
+            "什么牌子", "哪个国家", "哪一年", "哪年", "什么时候", "多少钱",
             "价格", "在哪", "哪里买", "怎么样才能", "几号", "几点", "多远", "多重", "多高",
             // 作品 / 资料
             "攻略", "怎么打", "怎么玩", "教程", "资料", "百科", "官网", "下载地址", "版本号",
             "更新了", "发布会", "bpm 是多少",
             // 赛事 / 榜单
             "比赛", "赛事", "世界第一", "排名", "冠军", "选手",
+            // 玩家社区 / 问答 / 讨论（用户 2026-10-25：「玩家问答和对话」）
+            "玩家", "论坛", "贴吧", "reddit", "discord", "问答", "评测", "评价", "风评",
+            "讨论", "心得", "经验", "网友", "大家", "别人", "怎么练", "练习", "手法", "打法",
+            "外设", "键盘", "轴体", "键帽", "推荐",
             // 通用"查一下"的口头表达
             "帮我看看", "帮我查", "搜一下", "查一下", "查查", "上网", "网上",
         };
+
+        /// <summary>「玩家问答/社区讨论」类标记 —— 这类即使带「图」字也该联网，因为答案在别人嘴里。</summary>
+        private static readonly string[] community_marks =
+        {
+            "玩家", "论坛", "贴吧", "reddit", "discord", "问答", "评测", "评价", "风评",
+            "讨论", "心得", "经验", "网友", "大家", "别人", "怎么练", "练习", "手法", "打法",
+            "外设", "键盘", "轴体", "键帽",
+        };
+
+        public static bool LooksLikeCommunity(string? text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return false;
+
+            return FirstHit(text!, community_marks) != null;
+        }
 
         /// <summary>顺手把口语剥掉，尽量留下"查询词"。</summary>
         public static string CleanQuery(string text)
@@ -216,17 +245,152 @@ namespace SwaetPet
 
             string t = text!.Trim();
 
-            // 「搜一下 / 查一下 / 帮我查 / 搜索 / 查查 / 上网看看」后面那截就是查询词
+            // 「搜一下 / 查一下 / 帮我查 / 搜索 / 查查 / 上网看看 / 找一下」后面那截就是查询词。
+            // ⚠️ 这里必须**优先匹配长短语**，而且允许查询词为空（"那你帮我搜一下"）——
+            //    以前正则会退回裸「搜」，把「一下」当成查询词发出去（真机 2026-10-25 实锤）。
             var m = Regex.Match(t,
-                @"(?:帮我)?(?:搜一下|搜搜|搜一搜|搜索|查一下|查查|查找|联网查|上网查|上网看看|搜|查)\s*[:：,，]?\s*(.+)");
+                @"(?:帮我|给我|你帮我|那你帮我|请你)?\s*"
+                + @"(?:搜一下|搜搜|搜一搜|搜索|查一下|查查|查找|联网查|上网查|上网看看|找一下|找找)"
+                + @"\s*[:：,，]?\s*(?<q>.*)$");
 
-            if (!m.Success)
+            if (m.Success)
+            {
+                string q0 = m.Groups["q"].Value.Trim().Trim('。', '！', '？', '!', '?', '"', '「', '」');
+
+                // 没带查询词：交给 IsFollowUpSearch + 上下文补全，不要拿"一下"去搜
+                if (q0.Length < 2)
+                    return null;
+
+                // 「找一下信息喂」这种泛词不是查询词，交给上下文补全
+                string generic = q0.TrimEnd('喂', '啊', '呀', '吧', '嘛', '哦').Trim();
+
+                if (generic is "信息" or "资料" or "一下" or "一下信息" or "信息一下")
+                    return null;
+
+                return q0.Length > 120 ? q0[..120] : q0;
+            }
+
+            // 裸「查/搜」只在有明确内容时用（「帮我查天气」）
+            var bare = Regex.Match(t, @"(?:搜|查)\s*(?<q>.{2,})$");
+
+            if (!bare.Success)
                 return null;
 
-            string q = m.Groups[1].Value.Trim().Trim('。', '！', '？', '!', '?', '"', '「', '」');
-
-            // 太短的（"查"、"搜"）不算查询，免得把普通聊天当搜索
+            string q = bare.Groups["q"].Value.Trim().Trim('。', '！', '？', '!', '?', '"', '「', '」');
             return q.Length >= 2 ? (q.Length > 120 ? q[..120] : q) : null;
+        }
+
+        /// <summary>「那你帮我搜一下 / 再查查 / 找一下信息」这种**没带关键词的追问**。</summary>
+        public static bool IsFollowUpSearch(string? text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return false;
+
+            if (QueryFromUserText(text) != null)
+                return false;
+
+            return Regex.IsMatch(text!,
+                @"(?:帮我|给我|你帮我|那你|再|重新)?.{0,6}"
+                + @"(?:搜一下|搜搜|搜一搜|查一下|查查|找一下|找找)"
+                + @"(?:信息|资料|一下)?\s*[。！!？?啊呀吧喂]*$");
+        }
+
+        /// <summary>「哪个明星 / 谁 / 叫什么 / 具体是」这种短追问，需要接上一轮上下文。</summary>
+        public static bool IsShortFollowUp(string? text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return false;
+
+            return Regex.IsMatch(text!.Trim(),
+                @"^(哪个|哪一个|哪位|谁|叫什么|名字|具体|然后|后来|真的|是哪个)[^，。！？,.!?]{0,20}$");
+        }
+
+        private static readonly string[] news_marks =
+        {
+            "今天发生", "今天", "今日", "最近", "刚刚", "新闻", "大事", "热点", "热搜", "头条",
+            "要闻", "明星", "男星", "女星", "去世", "讣闻", "暴雨", "降温", "事故", "发布会",
+        };
+
+        public static bool LooksLikeNews(string? text)
+            => !string.IsNullOrWhiteSpace(text) && FirstHit(text!, news_marks) != null;
+
+        /// <summary>
+        /// 新闻/时事查询：**必须带日期和「新闻/热点」**。
+        /// 真机 2026-10-25：只发「今天发生了 大事」，DeepSeek 返回的是语文教材 / 泛泛网页，
+        /// 她只能说出「有地方暴雨」却拿不到名字。
+        /// </summary>
+        public static string BuildNewsQuery(string seed)
+        {
+            string date = DateTime.Now.ToString("yyyy年M月d日");
+            const string sites = "site:news.sina.com.cn OR site:thepaper.cn OR site:cctv.com OR site:cn.yna.co.kr";
+
+            string topic = Regex.Replace(seed ?? "",
+                @"(今天|今日|最近|刚刚|发生了什么|发生了|发生|什么|大事|新闻|热点|热搜|头条|要闻|"
+                + @"哪一个|哪个|哪位|谁|叫什么|名字|具体|然后|后来|真的|的|了|吗|呢|吧|啊|？|。|！)",
+                " ");
+
+            topic = Regex.Replace(topic, @"\s+", " ").Trim();
+            topic = Regex.Replace(topic, @"[，,、；;：:（）()【】\[\]…\-—""“”]", " ");
+            topic = Regex.Replace(topic, @"(那边|一位|就|还|也)", " ");
+            topic = Regex.Replace(topic, @"\s+", " ").Trim();
+
+            if (topic.Length < 2)
+                return $"{date} 今日重大新闻 热点 {sites}";
+
+            return $"{date} {topic} 新闻 {sites}";
+        }
+
+        /// <summary>
+        /// 把「帮我搜一下 / 哪个明星」这种追问，接到上一轮的用户话和她的回答上。
+        /// 没有上下文就返回 null（宁可让她说不知道，也别拿"一下"去搜）。
+        /// </summary>
+        public static string? BuildFollowUpQuery(string current, string? lastUser, string? lastAssistant)
+        {
+            string seed = "";
+
+            if (IsShortFollowUp(current) && !string.IsNullOrWhiteSpace(lastAssistant))
+                seed = lastAssistant!;
+            else
+            {
+                if (!string.IsNullOrWhiteSpace(lastUser) && lastUser != current)
+                    seed = lastUser!.Trim();
+
+                if (!string.IsNullOrWhiteSpace(lastAssistant))
+                    seed = (seed + " " + lastAssistant!).Trim();
+            }
+
+            if (!string.IsNullOrWhiteSpace(current) && !IsFollowUpSearch(current))
+                seed = (seed + " " + current.Trim()).Trim();
+
+            // 去掉她上一轮回答里的口语/自指，留下话题词
+            seed = Regex.Replace(seed,
+                @"(我这边|没有名字|没查到|记不清|真没|不沾边|语文教材|搜出来|结果|要不|你说说|"
+                + @"在哪儿看到|你是在|只看到|那一条|再具体|是谁|哪个|讣闻的说法|说法|之类)",
+                " ");
+
+            seed = Regex.Replace(seed, @"\s+", " ").Trim();
+
+            if (seed.Length < 2)
+                return null;
+
+            if (LooksLikeNews(seed) || LooksLikeNews(current))
+                return BuildNewsQuery(seed);
+
+            return seed.Length > 120 ? seed[..120] : seed;
+        }
+
+        /// <summary>AutoQuery 拿到基础查询词后，再结合上一轮追问补全。</summary>
+        public static string ContextualizeQuery(string current, string baseQuery, string? lastUser, string? lastAssistant)
+        {
+            if (IsShortFollowUp(current))
+            {
+                string? follow = BuildFollowUpQuery(current, lastUser, lastAssistant);
+
+                if (!string.IsNullOrWhiteSpace(follow))
+                    return follow!;
+            }
+
+            return baseQuery;
         }
 
         /// <summary>把结果拼成给模型的一段（带硬规矩）。</summary>
@@ -234,7 +398,8 @@ namespace SwaetPet
                                     string? aiAnswer = null)
         {
             var sb = new StringBuilder();
-            sb.Append($"【联网检索结果：{query}】（来源：{provider}）\n");
+            string label = string.Equals(provider, "deepseek", StringComparison.OrdinalIgnoreCase) ? "DeepSeek" : provider;
+            sb.Append($"【联网检索结果：{query}】（来源：{label}）\n");
 
             bool hasAnswer = !string.IsNullOrWhiteSpace(aiAnswer);
 
@@ -271,13 +436,23 @@ namespace SwaetPet
               .Append("不许编时间/数字/人名，也不许说「我查到很多资料」这种没内容的话；")
               .Append("上面没提到的部分就如实说没查到。回答用你自己的语气，**别把这段原样念出来**。");
 
+            if (string.Equals(provider, "deepseek", StringComparison.OrdinalIgnoreCase))
+            {
+                sb.Append("\n⚠️ 如果上面是**玩家问答/论坛/贴吧/Reddit 的讨论**：可以说「网上有人提到…」")
+                  .Append("或「看到有人说…」，但**不许**把它当成官方数据，也不许假装是你认识的人/你自己的经历；")
+                  .Append("几个人的说法互相矛盾时，就说「说法不一样」，别替他们统一。");
+            }
+
             return sb.ToString();
         }
 
         /// <summary>按配置搜一次（失败时**自动退回免 Key 的 Bing**）。失败返回空表 + error 文案（不抛）。</summary>
-        public static async Task<Found> SearchAsync(SwaetConfig config, string query, CancellationToken token)
+        /// <param name="oriQuestion">触发搜索的原始问题；DeepSeek Search 用它理解意图（可空）。</param>
+        public static async Task<Found> SearchAsync(SwaetConfig config, string query, CancellationToken token,
+                                                    string? oriQuestion = null)
         {
-            var first = await SearchOnceAsync(config, config.WebSearchProvider ?? "bing", query, token).ConfigureAwait(false);
+            var first = await SearchOnceAsync(config, config.WebSearchProvider ?? "deepseek", query, token, oriQuestion)
+                .ConfigureAwait(false);
 
             // ★ 带 Key 的"AI 搜索"后端可能没配 Key / 欠费 / 被墙 —— 那样也得让她有东西可用，
             //   所以自动退回免 Key 的 Bing（并如实记日志，别假装它成功了）。
@@ -287,18 +462,27 @@ namespace SwaetPet
             {
                 SwaetLog.Log($"[搜索] {first.Provider} 没成（{first.Error}）→ 自动退回 Bing（免 Key）");
 
-                var fallback = await SearchOnceAsync(config, "bing", query, token).ConfigureAwait(false);
+                var fallback = await SearchOnceAsync(config, "bing", query, token, oriQuestion).ConfigureAwait(false);
                 return fallback with { Error = fallback.Error ?? $"（{first.Provider}：{first.Error}）" };
             }
 
             return first;
         }
 
-        private static async Task<Found> SearchOnceAsync(SwaetConfig config, string providerName, string query, CancellationToken token)
+        private static async Task<Found> SearchOnceAsync(SwaetConfig config, string providerName, string query,
+                                                         CancellationToken token, string? oriQuestion = null)
         {
             var hits = new List<Hit>();
             string answer = "";
-            providerName = (providerName ?? "bing").Trim().ToLowerInvariant();
+            providerName = (providerName ?? "deepseek").Trim().ToLowerInvariant();
+
+            query = (query ?? "").Trim();
+
+            if (query.Length > 128)
+                query = query[..128];
+
+            if (oriQuestion != null && oriQuestion.Length > 128)
+                oriQuestion = oriQuestion[..128];
 
             if (!config.WebSearchEnabled)
                 return new Found(hits, answer, providerName, "联网搜索没打开");
@@ -308,6 +492,7 @@ namespace SwaetPet
                 string url = providerName switch
                 {
                     "custom" => BuildCustomUrl(config, query),
+                    "deepseek" => DeepSeekSearchUrl(config),
                     "tavily" => "https://api.tavily.com/search",
                     "bocha" => "https://api.bochaai.com/v1/web-search",
                     "serper" => "https://google.serper.dev/search",
@@ -318,7 +503,7 @@ namespace SwaetPet
                     _ => "https://www.bing.com/search?setlang=zh-CN&q=" + Uri.EscapeDataString(query),
                 };
 
-                bool isApi = providerName is "tavily" or "bocha" or "serper" or "exa" or "custom";
+                bool isApi = providerName is "deepseek" or "tavily" or "bocha" or "serper" or "exa" or "custom";
                 var request = new HttpRequestMessage(isApi ? HttpMethod.Post : HttpMethod.Get, url);
 
                 request.Headers.TryAddWithoutValidation("User-Agent",
@@ -326,10 +511,24 @@ namespace SwaetPet
 
                 string key = config.WebSearchApiKey?.Trim() ?? "";
 
+                // DeepSeek 官方搜索默认复用主 API Key（设置里不用再填一遍）
+                if (providerName == "deepseek" && key.Length == 0)
+                    key = config.ApiKey?.Trim() ?? "";
+
+                int resultCount = Math.Clamp(config.WebSearchMaxResults + (LooksLikeNews(query) ? 2 : 0), 1, 8);
+
                 if (isApi)
                 {
                     string body = providerName switch
                     {
+                        "deepseek" => JsonSerializer.Serialize(new Dictionary<string, object?>
+                        {
+                            ["query"] = query,
+                            ["count"] = resultCount,
+                            // 新闻/时事需要正文里的名字；摘要不够时用 content 补（解析时截断，不会爆 token）
+                            ["need_content"] = true,
+                            ["ori_question"] = string.IsNullOrWhiteSpace(oriQuestion) ? null : oriQuestion!.Trim(),
+                        }),
                         "tavily" => JsonSerializer.Serialize(new Dictionary<string, object?>
                         {
                             ["api_key"] = key,
@@ -366,6 +565,11 @@ namespace SwaetPet
 
                     switch (providerName)
                     {
+                        case "deepseek":
+                            if (key.Length > 0)
+                                request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + key);
+                            break;
+
                         case "bocha":
                             if (key.Length > 0)
                                 request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + key);
@@ -407,6 +611,14 @@ namespace SwaetPet
 
                 switch (providerName)
                 {
+                    case "deepseek":
+                    {
+                        var (h, a) = ParseDeepSeek(text);
+                        hits = h;
+                        answer = a;
+                        break;
+                    }
+
                     case "tavily":
                     {
                         var (h, a) = ParseTavily(text);
@@ -460,9 +672,11 @@ namespace SwaetPet
                              + $"（{query}）");
 
                 string? err = hits.Count == 0 && answer.Length == 0
-                    ? (config.WebSearchApiKey?.Trim().Length == 0 && providerName is "tavily" or "bocha" or "serper" or "exa"
-                        ? "这个后端需要 API Key（设置 → 联网搜索 里填）"
-                        : "没解析出结果（对方可能改版了）")
+                    ? (providerName == "deepseek" && string.IsNullOrWhiteSpace(config.ApiKey)
+                        ? "DeepSeek 搜索要用主 API Key（设置 → AI 接口 里填）"
+                        : config.WebSearchApiKey?.Trim().Length == 0 && providerName is "tavily" or "bocha" or "serper" or "exa"
+                            ? "这个后端需要 API Key（设置 → 联网搜索 里填）"
+                            : "没解析出结果（对方可能改版了）")
                     : null;
 
                 return new Found(hits, answer, providerName, err);
@@ -630,6 +844,90 @@ namespace SwaetPet
             }
 
             return (hits, answer);
+        }
+
+        /// <summary>DeepSeek 官方 Search API（2026-10-17 上线；V4.1 Flash 的搜索能力）。</summary>
+        private static string DeepSeekSearchUrl(SwaetConfig config)
+        {
+            string endpoint = config.WebSearchEndpoint?.Trim() ?? "";
+
+            // 只有明确的完整 URL 才当覆盖；custom 的 {q} 模板不适用于 JSON API
+            if (endpoint.Length > 0 && !endpoint.Contains("{q}", StringComparison.Ordinal))
+                return endpoint;
+
+            return "https://api.deepseek.com/v1/tools/search";
+        }
+
+        /// <summary>
+        /// 解析 DeepSeek Search 的响应：
+        /// <c>{"results":[{"title","url","snippet","summary","content","site_name","date","authority"}]}</c>。
+        /// 优先用 <c>summary</c>（600~800 字，官方说适合给模型阅读）；没有就退 <c>snippet</c>/<c>content</c>。
+        /// </summary>
+        public static (List<Hit>, string) ParseDeepSeek(string json)
+        {
+            var hits = new List<Hit>();
+
+            try
+            {
+                using var doc = JsonDocument.Parse(json);
+
+                if (!doc.RootElement.TryGetProperty("results", out var arr) || arr.ValueKind != JsonValueKind.Array)
+                    return (hits, "");
+
+                foreach (var item in arr.EnumerateArray())
+                {
+                    string title = Str(item, "title") ?? "";
+                    string url = Str(item, "url") ?? "";
+                    string summary = Str(item, "summary") ?? Str(item, "snippet") ?? "";
+                    string content = Str(item, "content") ?? "";
+
+                    string snippet = summary;
+
+                    // 新闻里的「名字」经常只在正文里；summary 不够时补一段 content
+                    if (content.Length > 0)
+                    {
+                        string extra = content.Length > 900 ? content[..900] + "…" : content;
+                        snippet = snippet.Length > 0 ? snippet + " … " + extra : extra;
+                    }
+
+                    if (snippet.Length > 1800)
+                        snippet = snippet[..1800] + "…";
+
+                    if (IsJunkResult(title, url))
+                        continue;
+
+                    if (title.Length > 0 || url.Length > 0)
+                        hits.Add(new Hit(title, snippet, url));
+
+                    if (hits.Count >= 10)
+                        break;
+                }
+            }
+            catch (Exception e)
+            {
+                SwaetLog.Warn(e, "[搜索] DeepSeek Search 返回解析失败");
+            }
+
+            return (hits, "");
+        }
+
+        /// <summary>明显是日历/黄历/教材/词典的噪声结果：宁可少几条，也不让模型拿它编新闻。</summary>
+        private static bool IsJunkResult(string title, string url)
+        {
+            string t = (title + " " + url).ToLowerInvariant();
+
+            return t.Contains("万年历", StringComparison.Ordinal)
+                   || t.Contains("黄历", StringComparison.Ordinal)
+                   || t.Contains("干支", StringComparison.Ordinal)
+                   || t.Contains("农历", StringComparison.Ordinal)
+                   || t.Contains("语文教材", StringComparison.Ordinal)
+                   || t.Contains("教材", StringComparison.Ordinal)
+                   || t.Contains("词典", StringComparison.Ordinal)
+                   || t.Contains("字典", StringComparison.Ordinal)
+                   || t.Contains("八字", StringComparison.Ordinal)
+                   || t.Contains("星座", StringComparison.Ordinal)
+                   || t.Contains("calendar", StringComparison.Ordinal)
+                   || t.Contains("almanac", StringComparison.Ordinal);
         }
 
         private static string BuildCustomUrl(SwaetConfig config, string query)

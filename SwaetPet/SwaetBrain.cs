@@ -130,6 +130,11 @@ namespace SwaetPet
             if (!config.Enabled)
                 return;
 
+            // ★ 用户 2026-10-31：「每句对话和行为都要登记」——
+            //   连被冷却 / 安静 / 后台挡下的**行为尝试**也要记进短期记忆；
+            //   之前这一步在冷却之后，被挡下的评论就没有记录。
+            SwaetPlugin.Instance.Memory?.AddScene(Persona.BuildSceneRecord(scene));
+
             // ★ 后台不烧 token：osu! 不在前台时，主动评论 / 读图 / 结算评价全部停。
             //   主人主动来碰她（interactive）不算；他主动聊天走 Chat，也不受影响。
             if (!interactive && SwaetPresence.AutoPaused)
@@ -259,6 +264,7 @@ namespace SwaetPet
 
                 keyHintShown = true;
                 overlay.Say(line);
+                SwaetPlugin.Instance.Memory?.AddSwaetScene(line);
 
                 if (config.CommentVoice)
                     overlay.Tts?.Speak(line);
@@ -287,7 +293,6 @@ namespace SwaetPet
             //   而 SnapshotForRequest() 会把末尾这条还没被回答的 user 去掉，
             //   避免和下面这次请求的 user 重复。
             string user = Persona.BuildScene(scene);
-            memory?.AddScene(Persona.BuildSceneRecord(scene));
 
             // ★ 用户 2026-10-04 第 3 条：她经历的每件事也**实时改心情**
             //   （结算打好/打砸、miss、断连、残血、被摸头…）——心情又会写进下一次的 system。
@@ -430,8 +435,13 @@ namespace SwaetPet
                         if (overlay.Say(fallback) && config.CommentVoice)
                             overlay.Tts?.Speak(fallback);
 
+                        // 生成/说出的兜底台词也要登记进短期记忆（用户要求每句都记录）
+                        memory?.AddSwaetScene(fallback);
+
                         return;
                     }
+
+                    reply.Text = SwaetSpeech.Naturalize(reply.Text);
 
                     bool spoken = overlay.Say(reply.Text);
 
@@ -494,6 +504,7 @@ namespace SwaetPet
             //   她念过数据的旧回答会被剔出 messages（见 SwaetMemory.IsDataDump），
             //   所以这里把「她刚才说过的话」逐字补进 system（明确标注那是她说过的话、不是本局数据）。
             string recall = memory.RecallBlock();
+            string activity = memory.ActivityBlock();
 
             // ★ 用户 2026-10-03：「她的每一句回答都要**基于记忆的权重**来回答」——
             //   把"最该先依据的事"按权重排好放进来（长期记忆 + 权重最高的那几句主人的话）。
@@ -525,11 +536,18 @@ namespace SwaetPet
             // ★ 顺序就是优先级：**此刻正在聊的话题**排最前面（用户 2026-10-24 第 2 条），
             //   然后是**此刻看见 / 听见的**（实时感官），再才是长期记忆 / 旧重话（important）、
             //   心情、边界、账号笔记、她说过的话、开头清单。
-            foreach (string part in new[] { currentTopic, context, senses, summary, important, mood, emotionNow, grounding, notes, recall, recent })
+            foreach (string part in new[] { currentTopic, context, activity, senses, summary, important, mood, emotionNow, grounding, notes, recall, recent })
             {
                 if (!string.IsNullOrWhiteSpace(part))
                     parts.Add(part);
             }
+
+            // ★ 用户反复强调：「每句对话和行为都要进短期记忆，每次生成都要根据记忆生成」。
+            //   记忆块已经把他的旧话、她刚说过的话、最近活动都放进来了；这里再写死一条硬规则，
+            //   防止模型无视记忆另起炉灶。
+            parts.Add("【每次开口前，先对一遍记忆】先看【你们此刻正在聊的话题】【你最近的活动记录】"
+                      + "【你刚才说过的话】；至少接住其中一件正在发生的事，再决定说什么。"
+                      + "**不许**装作没发生过、**不许**把旧事当新事、也**不许**完全无视记忆另起一个无关话题。");
 
             return string.Join("\n\n", parts);
         }
@@ -619,6 +637,7 @@ namespace SwaetPet
                 return;
 
             SwaetLog.Log($"关系进入「{Persona.TierName(config.Favor)}」阶段（{oldTier} → {newTier}）：{line}");
+            SwaetPlugin.Instance.Memory?.AddSwaetScene(line);
             SwaetPlugin.PostDelayed(() => SwaetPlugin.Instance.PetOverlay?.Say(line), 800);
         }
 
@@ -818,6 +837,7 @@ namespace SwaetPet
             try
             {
                 var cand = candidates ?? new List<MapLibrary.Candidate>();
+                string gateSystem = SwaetMemory.StripActivityBlock(system);
 
                 // 允许集合 = 她这次看到的全部文本（system + 主人说过的话 + 主人这句）。
                 // ⚠️ 只收 **user 侧**的历史，不收她自己的旧回答：
@@ -829,7 +849,7 @@ namespace SwaetPet
                 //    她却说「miss 0 是干净，可 218 连……准度该往 98 以上压」—— 218 是**以前某一局**的连击。
                 //    场景记录是 user 消息，以前全被算进"允许数字"，等于旧数据永远合法 ✗。
                 //    他的**聊天**话（chat）仍然算允许（他说过的数字可以复述），场景记录不算。
-                var sources = new List<string?> { system, user };
+                var sources = new List<string?> { gateSystem, user };
 
                 foreach (var m in history)
                 {
@@ -1029,7 +1049,7 @@ namespace SwaetPet
                                  + (recommendMissed ? MapLibrary.BuildMissedWarning(cand) : "")
                                  + (starMissed
                                      ? $"\n\n（⚠️ 主人问的是**多少星** —— 报**官方星数 {report!.OfficialStar:F2} 星**"
-                                       + "（就是他谱面信息里那个数）；rework 难度是**另一套刻度**，问星数时别拿它顶。"
+                                       + "（就是他图上那行的数）；rework 难度是**另一套刻度**，问星数时别拿它顶。"
                                        + "1~2 句、不超过 80 字。）"
                                      : "")
                                  + (meta.Count > 0 ? SwaetMetaGate.BuildWarning(meta) : "")
@@ -1384,10 +1404,21 @@ namespace SwaetPet
                 //   但**不弹气泡、不念语音、不写记忆** —— 结果只进日志，方便开发者核对。
                 SwaetLog.Log($"[自检] 自动问句（dry-run，不会出声也不会写记忆）：{text}");
             }
-            else
+
+            var memory = SwaetPlugin.Instance.Memory;
+
+            // 追搜用：这句话之前，你们最后一句真聊天（不拿打图场景记录当上下文）
+            string? lastUser = memory?.History.LastOrDefault(m => m.IsUser && !m.IsScene)?.Content;
+            string? lastAssistant = memory?.History.LastOrDefault(m => !m.IsUser && !m.IsScene)?.Content;
+
+            if (!dryRun)
             {
                 SwaetLog.Log($"主人对她说：{text}");
-                SwaetPlugin.Instance.Memory?.AddPlayer(text);
+
+                // 搜索拿到结果后会**重跑一次 Chat**（searchBlock != null）：
+                // 原话在第一次已经记过，重跑不能再记一遍，否则同一句话出现两次。
+                if (searchBlock == null)
+                    memory?.AddPlayer(text);
             }
 
             // ★ 先看是不是**指令**（安静 / 开始说话）—— 这类要立刻执行，不能等接口、也不能靠模型自觉。
@@ -1413,6 +1444,20 @@ namespace SwaetPet
             string? userSearchQuery = SwaetWeb.QueryFromUserText(text);
             string? autoQuery = null;
 
+            // ★ 2026-10-25 真机：他说「那你帮我搜一下」时原句没带关键词，旧逻辑干脆不搜，
+            //   或者把「一下」当查询词（返回语文教材）。这里用上一轮真聊天补全。
+            if (userSearchQuery == null && config.WebSearchEnabled && !dryRun
+                && SwaetWeb.IsFollowUpSearch(text))
+            {
+                string? follow = SwaetWeb.BuildFollowUpQuery(text, lastUser, lastAssistant);
+
+                if (!string.IsNullOrWhiteSpace(follow))
+                {
+                    userSearchQuery = follow;
+                    SwaetLog.Log($"[搜索] 追问没带关键词 → 用上一轮上下文查「{follow}」");
+                }
+            }
+
             // ★ 用户 2026-10-04：「她不能根据我的话**来检索网上适合的信息**来回答吗」——
             //   第三条路：**自动判断**。他明说的那条优先；没明说就看她能不能从这句话里
             //   自己看出"这得查网上"（天气/新闻/谁/多少钱/攻略…），并**自己拼查询词**。
@@ -1423,8 +1468,9 @@ namespace SwaetPet
 
                 if (need)
                 {
-                    autoQuery = q;
-                    SwaetLog.Log($"[搜索] 自动判断需要联网（命中「{why}」）→ 查询词「{q}」");
+                    // 短追问（「哪个明星」）要接上一轮，不是拿「明星」两个字去搜
+                    autoQuery = SwaetWeb.ContextualizeQuery(text, q, lastUser, lastAssistant);
+                    SwaetLog.Log($"[搜索] 自动判断需要联网（命中「{why}」）→ 查询词「{autoQuery}」");
                 }
             }
 
@@ -1447,7 +1493,7 @@ namespace SwaetPet
 
                 Task.Run(async () =>
                 {
-                    var found = await SwaetWeb.SearchAsync(config, q, token).ConfigureAwait(false);
+                    var found = await SwaetWeb.SearchAsync(config, q, token, text).ConfigureAwait(false);
                     SwaetLog.Log($"[搜索] {(auto ? "自动" : "他让我")}查「{q}」→ {found.Provider} 查到 {found.Hits.Count} 条"
                                  + (found.Answer.Length > 0 ? "（带 AI 归纳答案）" : "")
                                  + $"（{found.Error ?? "正常"}）");
@@ -1459,8 +1505,6 @@ namespace SwaetPet
 
                 return;
             }
-
-            var memory = SwaetPlugin.Instance.Memory;
 
             // ★ 用户 2026-10-03 要求「全程监测我在游戏里的操作」：把**主人的原话**写进日志。
             //   以前日志里只有她说了什么 —— 于是"她说忘了刚才说过的话 / 答非所问"这类问题
@@ -1926,7 +1970,7 @@ namespace SwaetPet
                 {
                     try
                     {
-                        var found = await SwaetWeb.SearchAsync(config, wantSearch, token).ConfigureAwait(false);
+                        var found = await SwaetWeb.SearchAsync(config, wantSearch, token, text).ConfigureAwait(false);
                         SwaetLog.Log($"[搜索] 她自己要求查「{wantSearch}」→ {found.Provider} 查到 {found.Hits.Count} 条"
                                      + (found.Answer.Length > 0 ? "（带 AI 归纳答案）" : "")
                                      + $"（{found.Error ?? "正常"}）");
@@ -2042,6 +2086,8 @@ namespace SwaetPet
 
                     if (infoScore <= 1)
                         reply.Text = SwaetLength.FitShort(reply.Text, lengthMax, infoScore <= 0 ? 1.2 : 1.6);
+
+                    reply.Text = SwaetSpeech.Naturalize(reply.Text);
                 }
 
                 if (reply == null || string.IsNullOrWhiteSpace(reply.Text))
@@ -2067,14 +2113,16 @@ namespace SwaetPet
                                 return;
                             }
 
+                            string honest = SwaetSpeech.Naturalize(honestAnswer);
+
                             // 代码报的数：照说、照记（记忆卫生那边会把含数据的旧回答挡在请求之外）
-                            bool spoken = overlay.Say(honestAnswer);
+                            bool spoken = overlay.Say(honest);
 
                             if (spoken && config.ChatVoice)
-                                overlay.Tts?.Speak(honestAnswer);
+                                overlay.Tts?.Speak(honest);
 
-                            SwaetLog.Log($"她说（数据由代码如实报，模型那条被她自己编掉了）：{honestAnswer}");
-                            memory?.AddSwaet(honestAnswer);
+                            SwaetLog.Log($"她说（数据由代码如实报，模型那条被她自己编掉了）：{honest}");
+                            memory?.AddSwaet(honest);
                             return;
                         }
 
@@ -2085,6 +2133,7 @@ namespace SwaetPet
                         }
 
                         overlay.Say("唔……刚才走神了，你再说一次？");
+                        memory?.AddSwaet("唔……刚才走神了，你再说一次？");
                         return;
                     }
 

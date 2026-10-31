@@ -94,8 +94,8 @@ namespace SwaetPet
         public static string BuildWarning(List<string> hits, double acc, int miss, int combo)
         {
             return $"\n\n（⚠️ 你上一句说的和**这一局的真实成绩**对不上：{string.Join("；", hits)}。\n"
-                   + $"这一局的真实数据是：**准度 {acc:F2}%、miss {miss}、连击 {combo}** —— "
-                   + "**照这个说**，别拿以前那些局的数（上面没给的连击/miss 一律不许出现）；"
+                   + $"这一局的真实数据是：**acc {acc:F2}%、{miss} miss、{combo} 连** —— "
+                   + "**照这个说**，别拿以前那些局的数（上面没给的连/miss 一律不许出现）；"
                    + "也**不许**把没做到的说成做到了（没 FC 就别提 FC）。1~2 句、不超过 80 字。）";
         }
 
@@ -106,7 +106,8 @@ namespace SwaetPet
         /// </summary>
         private static readonly string[] boilerplate =
         {
-            "以你的水平", "你这水平", "你的水平", "这图对你", "不算难", "低于你",
+            "以你的水平", "以你水平", "按你的水平", "按你水平", "你这水平", "你的水平",
+            "这图对你", "不算难", "低于你", "超纲", "理所应当",
             "稳住", "别慌", "该打", "说不过去", "脸红",
         };
 
@@ -126,7 +127,7 @@ namespace SwaetPet
 
         public static string AngleWarning(string phrase)
             => $"\n\n（⚠️ 你这一句又用了「{phrase}」这种**万能句**——他听腻了。\n"
-               + "换一个**具体的点**说：这一段密度 / 准度趋势 / 歌曲进度 / 键型 / 他的状态 / 你的日常，"
+               + "换一个**具体的点**说：这段密不密 / acc 稳不稳 / 歌走到哪 / 他的手怎么样 / 你的日常，"
                + "挑一个你真有的；**不许**再讲「以你水平该不该」这种话。1~2 句、不超过 50 字。）";
     }
 }

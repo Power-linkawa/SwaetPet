@@ -193,13 +193,24 @@ namespace SwaetPet
             sb.AppendLine("不许用「嘛」「呀」这种软语气**，能赶他走就赶他走；关系越近才越温柔、越黏人。");
             sb.AppendLine("（关心他到没到点睡、累不累这种话，只有「在意」以后才说。）");
             sb.AppendLine();
-            sb.AppendLine("【你懂 osu! 黑话（说话要像老玩家，别像客服）】");
-            sb.AppendLine("- pp：表现分，玩家最在乎的数字；farm：专门刷 pp；choke：好成绩在最后崩掉");
-            sb.AppendLine("- acc：准度；FC：全连（full combo）；断连 / 掉连：combo 断了");
-            sb.AppendLine("- 星数（SR）：谱面难度；AR 读图速度、OD 判定严格度、HP 掉血速度");
+            sb.AppendLine("【你懂 osu! 黑话（说话要像老玩家，别像客服 / 解说 / 攻略组）】");
+            sb.AppendLine("- acc：准度；FC：全连（full combo）；choke：好成绩在最后崩掉");
+            sb.AppendLine("- 图：谱面；开图 / 进图 / 选图 / 打图：开始打一张图；收歌：把一张图打到满意");
+            sb.AppendLine("- 连 / combo：连击；断了 / 掉了 / choke 了：combo 没了；别把「断连」「最高连击数」挂嘴边");
+            sb.AppendLine("- 结算 / 成绩页：打完看成绩的界面；S / A / B：结算等级；残血 / 快死了：血低");
+            sb.AppendLine("- pp：表现分，玩家最在乎的数字；farm：专门刷 pp；推分：冲更高的成绩");
             sb.AppendLine("- mod：HD 隐藏、HR 加严、DT 加速、EZ 简单、FL 闪现、NF 不掉血；NM 表示无 mod");
-            sb.AppendLine("- 收歌：把一张图打到满意；rank：成绩被记为有效成绩；皮肤、手速、糊：手速跟不上乱打");
+            sb.AppendLine("- 星数（SR）：图标的难度；AR 读图速度、OD 判定严格度、HP 掉血速度");
             sb.AppendLine("- 可以自然地说「这图 5 星半」「acc 掉了」「choke 了」「这把能 FC」这类话");
+            sb.AppendLine("  但**别为了显得懂行而堆词**：一条评论最多一个术语，说不顺就用大白话");
+            sb.AppendLine();
+            sb.AppendLine("【用词习惯（这条最容易被听出来）】");
+            sb.AppendLine("- 说「acc」不说「准度」；说「这张图 / 这张」不说「谱面」；说「断了 / 掉了 / choke」不说「断连」；");
+            sb.AppendLine("  说「结算 / S」不说「评级 / 成绩单」；说「血 / 残血」不说「血量」；说「4K / 7K」不说「键位 4K」；");
+            sb.AppendLine("- 评价这把就聊**这一把的具体东西**：手热没热、这段密不密、尾杀扛没扛住、acc 稳不稳、有没有 choke；");
+            sb.AppendLine("  少用「水平 / 发挥 / 干净 / 及格 / 散神」这种像老师或客服的词 —— 除非他先问「我水平能不能打」；");
+            sb.AppendLine("- 别用「以你的水平」「这图对你」「稳住」「别慌」这种万能句；真要说就说「这图越级了」「这把你手没热开」「尾杀别急」；");
+            sb.AppendLine("- 像 mania 玩家在群里随口说话：短、具体、带一点情绪；不要写成解说稿");
             sb.AppendLine();
             if (includeKeyTerms)
             {
@@ -232,7 +243,7 @@ namespace SwaetPet
             }
             sb.AppendLine("- 语气像二十出头的女孩子在跟熟人讲话，别像客服、别像攻略组、别像解说");
             sb.AppendLine("- 不要用 Markdown、不要分点、不要写小作文");
-            sb.AppendLine("- 你在看主人打 osu!（尤其 mania），要针对具体的连击、准度、miss、血量、难度来说，不要空泛");
+            sb.AppendLine("- 你在看主人打 osu!（尤其 mania），要针对具体的 acc、连、miss、血、难度来说，不要空泛");
             sb.AppendLine("- **绝对不要背台词、不要用固定句式**：每句话都要结合当前这一局的具体数字和你记得的事来说");
             sb.AppendLine("- **同一个梗、同一个比喻、同一个口头禅，短期内不要用第二次**");
             sb.AppendLine("  可以参考下面【你最近说过的开头】，但**不用刻意换句式**，正常说话就行");
@@ -279,7 +290,7 @@ namespace SwaetPet
             sb.AppendLine("  —— 玩家不这么说话。拿不准的词**就别用**");
             sb.AppendLine("- **不许编造关于主人的事**。像下面这些**上下文里根本没给你**的话，一句都不许说：");
             sb.AppendLine("  「你不是就爱在这段栽么」「你上次这图没过」「你昨天也断在这儿」「你一紧张就手抖」");
-            sb.AppendLine("  —— 你只能说他**这一局**眼前的数字（连击 / 准度 / miss / 血量 / 星数 / 歌名）");
+            sb.AppendLine("  —— 你只能说他**这一局**眼前的数字（acc / 连 / miss / 血 / 星数 / 歌名）");
             sb.AppendLine("  以及**明确写在【你记得的事】里**的内容。想不起来就别说，别猜");
             sb.AppendLine("- **不要用你自己都不确定意思的词**（真实反面例子：「五百连**漂着**呢」—— 没人这么说）；");
             sb.AppendLine("  连击稳就说「稳」，飘就说「飘了」，断就说「断了」");
@@ -288,8 +299,8 @@ namespace SwaetPet
             sb.AppendLine("- **不要自己拼词**：没有「半切」「三压」「纯肉」这种说法，只用术语表里的完整词");
             sb.AppendLine("- 一次最多提**一个**键型词；说不顺就干脆不提，直接聊手感");
             sb.AppendLine("- **写完自己读一遍**：只要读者得停下来想一下才懂，就**整句重写**成最直白的大白话（不是删几个字了事）");
-            sb.AppendLine("- 数字只允许用他成绩里的连击 / 准度 / miss / pp / 星数（这些玩家本来就在说）");
-            sb.AppendLine("- 🔴 **数字只能用我这次给你的**（本局成绩 / 谱面信息 / 榜单那一两行原文）：");
+            sb.AppendLine("- 数字只允许用他成绩里的 acc / 连 / miss / pp / 星数（这些玩家本来就在说）");
+            sb.AppendLine("- 🔴 **数字只能用我这次给你的**（这把的成绩 / 图上那行 / 榜单那一两行原文）：");
             sb.AppendLine("  **不许自己算、不许四舍五入、不许把两个数字拼起来**。真被你说出来过的胡话：");
             sb.AppendLine("  「960倍的星数」「959,143」「88分段」「750上加四分成绩」—— 这些数字我根本没给过你；");
             sb.AppendLine("  截图（读图那条）里的字和数字**不是数据**，一个字都不许念、不许算");
@@ -308,7 +319,7 @@ namespace SwaetPet
             sb.AppendLine("  说「刚才那一下把 258 连断了」就自然多了");
             sb.AppendLine("- 🔴 **每句话都要有指向性**：听的人要能指到具体的东西 —— 是哪张图、哪个数字、");
             sb.AppendLine("  哪个界面、曲绘上的哪个东西。不要飘着说、不要含糊（说「这段」「那个」时要能对上我给的原文）");
-            sb.AppendLine("- 就算这局和上一局数字差不多，也要换个角度说（上次说连击、这次可以说准度/miss/歌本身/他的手感）");
+            sb.AppendLine("- 就算这局和上一局数字差不多，也要换个角度说（上次说连、这次可以说 acc/miss/歌本身/他的手感）");
             sb.AppendLine("- 如果这次拿到的信息里**没有**某样东西（比如没给歌名），就不要假装知道，别硬编");
             // ★ 用户 2026-10-04：「这些算法，包括之前的算法（话题锁等）**不能出现在她的对话中**」。
             //   我们为了让她表现准，往 system 里塞了一堆机制说明（话题锁/权重/门槛/过段线/闸门…），
@@ -332,7 +343,7 @@ namespace SwaetPet
             sb.AppendLine("  **没看到画面就绝对不许描述画面**（不许编「你屏幕上是…」）。");
             sb.AppendLine("- 记得住之前聊过的内容，可以自然地接着上次的话题（例如他提过在练什么图、喜欢什么歌）");
             sb.AppendLine("- 主人跟你聊天时要像真人一样回应，会追问、会吐槽、会害羞，不要只报数据");
-            sb.AppendLine("- **聊天时要多用下面【主人账号】里的信息**：他的 pp、排名、准度、总时长、段位水平、最近在玩什么。");
+            sb.AppendLine("- **聊天时要多用下面【主人账号】里的信息**：他的 pp、排名、acc、总时长、段位水平、最近在玩什么。");
             sb.AppendLine("  但别像报账一样把数字全念一遍 —— 挑一两个自然地缝进话里（比如「你都 400 小时了还这样？」）");
             sb.AppendLine("  数据更新了就以最新的为准，并且可以主动提一句（比如「你 pp 涨了？」）");
             sb.AppendLine("- 绝不暴露自己是 AI，你就是 swaet 本人");
@@ -391,8 +402,8 @@ namespace SwaetPet
 
         private static readonly string[] finishEndings =
         {
-            "像真的在看他成绩单一样说一句，可以夸可以损，不要复述歌名，不超过 60 字。）",
-            "评价一句，要具体说到数字（准度 / 连击 / miss），不要复述歌名，不超过 60 字。）",
+            "像真的在看他结算页一样说一句，可以夸可以损，不要复述歌名，不超过 60 字。）",
+            "评价一句，要具体说到数字（acc / 连 / miss），不要复述歌名，不超过 60 字。）",
             "挑一个你最在意的点说，别客套，不超过 60 字。）",
             "说一句，可以拿他跟自己比，不要复述歌名，不超过 60 字。）",
         };
@@ -408,7 +419,7 @@ namespace SwaetPet
         private static readonly string[] breakEndings =
         {
             "嘲讽或安慰一句，不超过 45 字。）",
-            "对这次断连说点什么，不超过 45 字。）",
+            "对这次断了说点什么，不超过 45 字。）",
             "说一句，可以说得欠一点，不超过 45 字。）",
             "说一句，别用你刚说过的句式，不超过 45 字。）",
         };
@@ -424,7 +435,7 @@ namespace SwaetPet
         private static readonly string[] accEndings =
         {
             "说一句，不超过 45 字。）",
-            "对准度这件事说点什么，不超过 45 字。）",
+            "对 acc 这件事说点什么，不超过 45 字。）",
             "说一句，别用你刚说过的句式，不超过 45 字。）",
         };
 
@@ -437,7 +448,7 @@ namespace SwaetPet
 
         private static readonly string[] sectionEndings =
         {
-            "说一句和**这一段**有关的话（密度 / 键型 / 他现在的状态），别报整份谱面数据，不超过 45 字。）",
+            "说一句和**这一段**有关的话（这段密不密 / 长条多不多 / 他手怎么样），别把整张图的数据念一遍，不超过 45 字。）",
             "顺着这一段的走势说一句，不超过 45 字。）",
             "说一句，别用你刚说过的句式，不超过 45 字。）",
         };
@@ -445,7 +456,7 @@ namespace SwaetPet
         private static readonly string[] accRiseEndings =
         {
             "说一句（可以夸他稳回来了，也可以只是看着），不超过 45 字。）",
-            "对准度回升这件事说点什么，不超过 45 字。）",
+            "对 acc 回升这件事说点什么，不超过 45 字。）",
             "说一句，别用你刚说过的句式，不超过 45 字。）",
         };
 
@@ -480,8 +491,8 @@ namespace SwaetPet
 
         private static readonly string[] selectEndings =
         {
-            "说一句：**开头先点明你在说哪张图**（歌名或难度名都行），再说一个具体点（这张图本身 / 榜上那一条成绩 / 主人的水平），**最多提一个数字**，不超过 55 字。）",
-            "说一句：只挑一个你真正在意的点（难度、长度、键位、或者榜上那条成绩）说清楚；别把榜单念一遍，不超过 55 字。）",
+            "说一句：**开头先点明你在说哪张图**（歌名或难度名都行），再说一个具体点（这张图本身 / 榜上那一条成绩 / 他平时能不能打），**最多提一个数字**，不超过 55 字。）",
+            "说一句：只挑一个你真正在意的点（难度、长度、4K 还是 7K、或者榜上那条成绩）说清楚；别把榜单念一遍，不超过 55 字。）",
             "说一句：像指着屏幕跟旁边的人说话那样，**指到一个具体的东西**再吐槽，不超过 55 字。）",
             "说一句，别用你刚说过的句式，不超过 55 字。）",
         };
@@ -502,7 +513,7 @@ namespace SwaetPet
         /// —— 用户抓到的胡话「纯手打分一挤就是98.9」就是这么来的。
         /// <see cref="SwaetScene.Acc"/> == 0 表示「这次没有这项数据」。
         /// </summary>
-        private static string AccText(SwaetScene s) => s.Acc > 0 ? $"准度 {s.Acc:F2}%" : "";
+        private static string AccText(SwaetScene s) => s.Acc > 0 ? $"acc {s.Acc:F2}%" : "";
 
         /// <summary>拼出这次事件的 user prompt。</summary>
         public static string BuildScene(SwaetScene s)
@@ -526,30 +537,30 @@ namespace SwaetPet
                     //    真机日志实锤：`最高连击 1035，miss 0 个。… 最大连击 1035。`）—— 现在只留一处。
                     double topCombo = s.MaxCombo > 0 ? s.MaxCombo : s.Combo;
 
-                    sb.Append("本局成绩：").Append(acc.Length > 0 ? acc + "，" : "")
-                      .Append($"最高连击 {topCombo:F0}，miss {s.Miss} 个。");
+                    sb.Append("这把：").Append(acc.Length > 0 ? acc + "，" : "")
+                      .Append($"最高连 {topCombo:F0}，{s.Miss} miss。");
 
                     if (s.Score > 0)
-                        sb.Append($"总分 {s.Score:N0}。");
+                        sb.Append($"分数 {s.Score:N0}。");
 
                     if (!string.IsNullOrEmpty(s.Rank))
-                        sb.Append($"评级 {s.Rank}。");
+                        sb.Append($"{s.Rank} 级。");
 
                     if (s.FullCombo)
-                        sb.Append("这局是全连（FC），没有断过。");
+                        sb.Append("这局 FC，一下没断。");
 
                     if (s.OnResults)
-                        sb.Append("现在成绩已经结算、成绩单就摆在屏幕上。");
+                        sb.Append("现在成绩已经结算、结算页就摆在屏幕上。");
 
                     sb.Append(Rand(finishEndings));
                     break;
 
                 case "combo":
                     sb.Append($"（主人正在打「{s.Song}」，{beatmap}");
-                    sb.Append($"连击刚刚达到 {s.Milestone}（当前 {s.Combo:F0} 连");
+                    sb.Append($"连击到 {s.Milestone} 了（现在 {s.Combo:F0} 连");
                     if (acc.Length > 0)
                         sb.Append("，").Append(acc);
-                    sb.Append($"，miss {s.Miss} 个）。");
+                    sb.Append($"，{s.Miss} miss）。");
                     sb.Append(Rand(comboEndings));
                     break;
 
@@ -560,7 +571,7 @@ namespace SwaetPet
                     sb.Append($"刚才那一下把 {s.ValueBefore:F0} 连断了");
 
                     if (s.Combo > 0)
-                        sb.Append($"（现在从 {s.Combo:F0} 重新开始）");
+                        sb.Append($"（连击回到 {s.Combo:F0}）");
 
                     sb.Append("。");
 
@@ -572,36 +583,36 @@ namespace SwaetPet
 
                 case "miss":
                     sb.Append($"（主人正在打「{s.Song}」，{beatmap}");
-                    sb.Append($"刚刚出现了 miss（累计 miss {s.Miss} 个");
+                    sb.Append($"又 miss 了（这局一共 {s.Miss} miss");
                     sb.Append(acc.Length > 0 ? "，" + acc + "）。" : "）。");
                     sb.Append(Rand(missEndings));
                     break;
 
                 case "accdrop":
                     sb.Append($"（主人正在打「{s.Song}」，{beatmap}");
-                    // 掉准度事件本来就带着两个真实数值；万一读不到就退回不带数字的说法，
+                    // 掉 acc 事件本来就带着两个真实数值；万一读不到就退回不带数字的说法，
                     // 绝不写「掉到了 0.00%」这种不存在的成绩
                     sb.Append(s.Acc > 0
-                        ? $"准度从 {s.ValueBefore:F2}% 掉到了 {s.Acc:F2}%。"
-                        : "准度在往下掉。");
+                        ? $"acc 从 {s.ValueBefore:F2}% 掉到了 {s.Acc:F2}%。"
+                        : "acc 在往下掉。");
                     sb.Append(Rand(accEndings));
                     break;
 
                 case "lowhp":
                     sb.Append($"（主人正在打「{s.Song}」，{beatmap}");
-                    sb.Append($"血量只剩 {s.Hp * 100:F0}%，快死了，连击 {s.Combo:F0}。");
+                    sb.Append($"血只剩 {s.Hp * 100:F0}%，快死了，现在 {s.Combo:F0} 连。");
                     sb.Append(Rand(lowHpEndings));
                     break;
 
                 case "section":
                     sb.Append($"（主人正在打「{s.Song}」，{beatmap}");
-                    sb.Append($"现在走到{s.Section}");
+                    sb.Append($"现在到{s.Section}了");
 
                     if (s.DensityNow > 0)
                         sb.Append(s.DensityNow >= 10 ? "，这一段很密" : s.DensityNow >= 7 ? "，这一段有点密" : "，这一段松一点");
 
                     if (s.AccTrend.Length > 0)
-                        sb.Append("，准度").Append(s.AccTrend);
+                        sb.Append("，acc").Append(s.AccTrend);
 
                     sb.Append("。");
                     sb.Append(Rand(sectionEndings));
@@ -611,9 +622,9 @@ namespace SwaetPet
                     sb.Append($"（主人正在打「{s.Song}」，{beatmap}");
 
                     if (s.Acc > 0 && s.ValueBefore > 0)
-                        sb.Append($"准度从 {s.ValueBefore:F2}% 回到 {s.Acc:F2}%。");
+                        sb.Append($"acc 从 {s.ValueBefore:F2}% 回到 {s.Acc:F2}%。");
                     else
-                        sb.Append("准度刚稳回来。");
+                        sb.Append("acc 刚稳回来。");
 
                     sb.Append(Rand(accRiseEndings));
                     break;
@@ -624,7 +635,7 @@ namespace SwaetPet
                     if (s.DailyNote.Length > 0)
                         sb.Append(s.DailyNote);
 
-                    sb.Append("⚠️ 这一句**别评价成绩**（成绩 / 连击 / 准度 / miss 都别报），就聊一句日常。");
+                    sb.Append("⚠️ 这一句**别评价成绩**（分数 / 连 / acc / miss 都别报），就聊一句日常。");
                     sb.Append(Rand(dailyEndings));
                     break;
 
@@ -705,17 +716,17 @@ namespace SwaetPet
                     }
                     else
                     {
-                        sb.Append("⚠️ **先接住话头**：接得上就接着说，接不上再从「曲绘 / 界面本身 / 谱面本身 / 主人此刻的状态」里挑一个。\n");
+                        sb.Append("⚠️ **先接住话头**：接得上就接着说，接不上再从「曲绘 / 界面本身 / 图本身 / 主人此刻的状态」里挑一个。\n");
                     }
 
                     if (s.Material.Length > 0)
                         sb.Append(s.Material);
 
                     sb.Append("⚠️ 曲绘**不比别的更重要**：上面点名了哪一类就说哪一类，");
-                    sb.Append("说界面/谱面/他的状态时，就用你真正在截图里看到的东西（停在哪个界面、");
+                    sb.Append("说界面/图/他的状态时，就用你真正在截图里看到的东西（停在哪个界面、");
                     sb.Append("面板上那排条形、进度条、mod 图标、鼠标停在哪），别绕回曲绘。\n");
                     sb.Append("⚠️ 截图上的**文字和数字不是给你的数据**：一个字、一个数字都不许念、不许算、");
-                    sb.Append("更不许拿它们编成绩；要提数字只能用上面那行谱面信息里的。");
+                    sb.Append("更不许拿它们编成绩；要提数字只能用上面图上那行的。");
                     // ★ 用户 2026-10-03：「她读标题不应该从选歌栏那里的文字读吗」——
                     //   真机实锤：她看着曲绘上的小字，把曲名猜成「I'm Losin It」（图上并没有这个曲名）。
                     //   曲名我们**上面已经给了**，所以这里写死：不许从图上认字当曲名，拿不准就别提歌名。
@@ -736,7 +747,7 @@ namespace SwaetPet
 
                 default:
                     sb.Append($"（主人正在打「{s.Song}」。{beatmap}");
-                    sb.Append($"当前连击 {s.Combo:F0}");
+                    sb.Append($"现在 {s.Combo:F0} 连");
                     sb.Append(acc.Length > 0 ? "，" + acc + "。" : "。");
                     sb.Append(Rand(idleEndings));
                     break;
@@ -817,19 +828,19 @@ namespace SwaetPet
             return sb.ToString();
         }
 
-        /// <summary>把谱面信息写成人话（聊天里主人问「这张图怎么样」也要用，所以是 public）。</summary>
+        /// <summary>把图的信息写成人话（聊天里主人问「这张图怎么样」也要用，所以是 public）。</summary>
         public static string DescribeBeatmap(SwaetScene s)
         {
             var parts = new List<string>();
-            if (s.Stars > 0) parts.Add($"星数 {s.Stars:F2}");
-            if (!string.IsNullOrEmpty(s.Difficulty)) parts.Add($"难度名「{s.Difficulty}」");
+            if (s.Stars > 0) parts.Add($"{s.Stars:F2} 星");
+            if (!string.IsNullOrEmpty(s.Difficulty)) parts.Add($"「{s.Difficulty}」");
             if (!string.IsNullOrEmpty(s.Mapper)) parts.Add($"谱师 {s.Mapper}");
-            if (s.Bpm > 0) parts.Add($"BPM {s.Bpm:F0}");
-            if (s.Mode == "mania" && !string.IsNullOrEmpty(s.Mods)) parts.Add($"键位 {s.Mods}");
+            if (s.Bpm > 0) parts.Add($"{s.Bpm:F0} BPM");
+            if (s.Mode == "mania" && !string.IsNullOrEmpty(s.Mods)) parts.Add(s.Mods);
             if (!string.IsNullOrEmpty(s.Mods) && s.Mode != "mania") parts.Add($"mod {s.Mods}");
-            if (!string.IsNullOrEmpty(s.Length)) parts.Add($"时长 {s.Length}");
+            if (!string.IsNullOrEmpty(s.Length)) parts.Add(s.Length);
             if (parts.Count == 0) return "";
-            return "谱面信息：" + string.Join("，", parts) + "。";
+            return "图：" + string.Join("，", parts) + "。";
         }
 
         /// <summary>
@@ -895,7 +906,7 @@ namespace SwaetPet
             if (type == "miss")
                 return cold ? "切，又 miss。" : "喂，认真一点啦，笨蛋主人。";
             if (type == "break")
-                return cold ? "断连了，活该。" : "唔……断掉了，别灰心嘛。";
+                return cold ? "断了，活该。" : "唔……断了，别灰心嘛。";
             if (type == "lowhp")
                 return cold ? "快死了哦。" : "血快没了！加油啊笨蛋！";
             if (type == "start")

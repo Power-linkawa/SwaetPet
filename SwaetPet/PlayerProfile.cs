@@ -220,11 +220,11 @@ namespace SwaetPet
             {
                 // 不同规则集 / 接口版本给的准度有的是 0~1 的比例、有的已经是 0~100，统一归一成百分比
                 double acc = s.Accuracy <= 1 ? s.Accuracy * 100 : s.Accuracy;
-                parts.Add($"准度 {acc:F2}%");
+                parts.Add($"acc {acc:F2}%");
             }
 
             if (s.PlayCount > 0)
-                parts.Add($"游玩 {s.PlayCount:N0} 次");
+                parts.Add($"打了 {s.PlayCount:N0} 次");
 
             if (s.PlayTime.HasValue && s.PlayTime.Value > 0)
                 parts.Add($"时长 {s.PlayTime.Value / 3600.0:F1} 小时");
@@ -233,7 +233,7 @@ namespace SwaetPet
                 parts.Add($"等级 {s.Level.Current}");
 
             if (s.MaxCombo > 0)
-                parts.Add($"最大连击 {s.MaxCombo:N0}");
+                parts.Add($"最高连 {s.MaxCombo:N0}");
 
             if (s.TotalScore > 0)
                 parts.Add($"总分 {s.TotalScore:N0}");

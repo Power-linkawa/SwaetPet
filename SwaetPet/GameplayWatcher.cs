@@ -184,8 +184,8 @@ namespace SwaetPet
                 {
                     if (score != null)
                     {
-                        sb.AppendLine($"他打到第 {now / 1000:F0} 秒，连击 {score.Combo.Value}，" +
-                                      $"准度 {normaliseAcc(score.Accuracy.Value):F2}%。");
+                        sb.AppendLine($"他打到第 {now / 1000:F0} 秒，现在 {score.Combo.Value} 连，" +
+                                      $"acc {normaliseAcc(score.Accuracy.Value):F2}%。");
                     }
                 }
                 catch
@@ -1082,10 +1082,10 @@ namespace SwaetPet
 
         private static string sectionName(double progress) => progress <= 0
             ? ""
-            : progress < 0.25 ? "前段"
-            : progress < 0.5 ? "中段"
-            : progress < 0.75 ? "后段"
-            : "尾段";
+            : progress < 0.25 ? "开头"
+            : progress < 0.5 ? "中间"
+            : progress < 0.75 ? "后半"
+            : "尾杀";
 
         private double currentNps()
         {

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 
 namespace SwaetPet
 {
@@ -965,7 +966,8 @@ namespace SwaetPet
             }
 
             if (scenes > 0)
-                SwaetLog.Log($"[记忆] 本次请求不带 {scenes} 条打图/主动开口的场景记录（免得把她的评论当成主人说的）");
+                SwaetLog.Log($"[记忆] 本次请求把 {scenes} 条打图/主动开口的场景记录放进 system 的【活动记录】"
+                             + "（不混进 messages，避免把她的评论当成主人说的）");
 
             while (list.Count > 0 && list[^1].IsUser)
                 list.RemoveAt(list.Count - 1);
@@ -1021,7 +1023,8 @@ namespace SwaetPet
         /// </summary>
         public string RecallBlock(int count = 5)
         {
-            var mine = History.Where(m => !m.IsUser && !string.IsNullOrWhiteSpace(m.Content))
+            // 打图评论 / 主动开口属于 scene，由 ActivityBlock 单独列（避免同一个 system 里出现两遍）
+            var mine = History.Where(m => !m.IsUser && !m.IsScene && !string.IsNullOrWhiteSpace(m.Content))
                               .TakeLast(Math.Max(1, count))
                               .ToList();
 
@@ -1040,6 +1043,74 @@ namespace SwaetPet
 
             return sb.ToString();
         }
+
+        /// <summary>
+        /// 【你最近的活动记录】—— 用户反复强调：「每句对话和行为都要登记进短期记忆，
+        /// 每次生成都要根据记忆生成」。
+        ///
+        /// 为什么不能直接把这些 scene 记录塞进 messages：
+        ///   2026-10-24 真机实锤 —— 她自己的「打了个哈欠 / 别一直坐着」以 user 角色混进 messages，
+        ///   主人只回一句「不能浪费时间」，她就接成「睡觉怎么算浪费时间」，把自己的话当成主人说的。
+        ///
+        /// 所以这里以 **system** 形式列出，并逐条标「场上 / 你说」，角色不会错；
+        /// 对话/行为的文字保留，但闸门会把这一段排除（旧数字不许当本局数据）。
+        /// </summary>
+        public string ActivityBlock(int count = 24)
+        {
+            var scenes = History.Where(m => m.IsScene && !string.IsNullOrWhiteSpace(m.Content))
+                                .TakeLast(Math.Max(1, count))
+                                .ToList();
+
+            if (scenes.Count == 0)
+                return "";
+
+            var sb = new StringBuilder();
+            sb.AppendLine("【你最近的活动记录（都是**你自己**或场上发生的，不是主人说的话）】");
+
+            foreach (var m in scenes)
+            {
+                string text = m.Content.Trim().Replace("\n", " ");
+
+                // 场上事件（[miss 3] / [断连…] 这种）只保留事件标签，别把整张图的数据再灌一遍
+                if (m.IsUser)
+                {
+                    var label = Regex.Match(text, @"^\s*\[(.*?)\]");
+
+                    if (label.Success)
+                        text = "[" + label.Groups[1].Value + "]";
+                }
+
+                if (text.Length > 200)
+                    text = text[..200] + "…";
+
+                sb.AppendLine($"- （{RelativeLabel(m)}）" + (m.IsUser ? "场上：" : "你说：") + text);
+            }
+
+            sb.AppendLine("⚠️ 这些是你/场上发生过的事，**不是主人说的**：接话时可以用，但别把「场上」当成他的话，");
+            sb.Append("旧数字只是当时的记录，**不许当成本局数据再念**；每次开口前先扫一眼这里 + 【你刚才说过的话】+ 当前话题，");
+            sb.Append("**至少接住其中一件**，别装作没发生过、也别另起一个完全无关的话题。");
+
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// 把【活动记录】从一段 system 里剥掉，只给**数字/键型/档位闸门**用：
+        /// 旧评论里的 342 连、miss 3 不能被当成这一局允许的数字。
+        /// </summary>
+        public static string StripActivityBlock(string? system)
+        {
+            if (string.IsNullOrEmpty(system))
+                return system ?? "";
+
+            int start = system.IndexOf("【你最近的活动记录", StringComparison.Ordinal);
+
+            if (start < 0)
+                return system;
+
+            int end = system.IndexOf("\n\n【", start + 2, StringComparison.Ordinal);
+            return end < 0 ? system[..start] : system[..start] + system[(end + 2)..];
+        }
+
 
         /// <summary>
         /// 【她回答时要先依据的事】—— 用户 2026-10-03：
@@ -1145,7 +1216,7 @@ namespace SwaetPet
 
             if (!string.IsNullOrWhiteSpace(Profile))
             {
-                sb.AppendLine("【主人账号（随时会变，以这份为准）】" + Profile);
+                sb.AppendLine("【主人账号（随时会变，以这份为准）】" + SwaetSpeech.Naturalize(Profile));
 
                 // 数据刚变过就提醒她一句，聊天时更容易主动提到
                 if (ProfileUpdatedAt > 0 && DateTimeOffset.Now.ToUnixTimeMilliseconds() - ProfileUpdatedAt < 30 * 60 * 1000)

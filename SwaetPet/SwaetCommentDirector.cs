@@ -117,7 +117,7 @@ namespace SwaetPet
             }
 
             sb.Append("⚠️ 用你自己的话说，别照着材料念；**最多提一个数字**；"
-                      + "别用上一句的开头，也别把「你的水平 / 稳住 / 别慌」当万能句 —— "
+                      + "别用上一句的开头，也别把「以你的水平 / 这图对你 / 稳住 / 别慌」当万能句 —— "
                       + "如果这个角度没材料，就换一个你手里真有的。");
 
             return sb.ToString();
@@ -129,22 +129,22 @@ namespace SwaetPet
             var parts = new List<string>();
 
             if (scene.Acc > 0)
-                parts.Add($"准度 {scene.Acc:F2}%");
+                parts.Add($"acc {scene.Acc:F2}%");
 
             if (scene.AccTrend.Length > 0)
-                parts.Add("准度" + scene.AccTrend);
+                parts.Add("acc" + scene.AccTrend);
 
             if (scene.Section.Length > 0)
-                parts.Add("进度 " + scene.Section);
+                parts.Add("打到 " + scene.Section);
 
             if (scene.DensityNow > 0)
-                parts.Add($"这一段每秒约 {scene.DensityNow:F0} 个键");
+                parts.Add($"这段大概 {scene.DensityNow:F0} 键/秒");
 
             if (scene.Miss > 0)
-                parts.Add($"累计 miss {scene.Miss}");
+                parts.Add($"已经 {scene.Miss} miss");
 
             if (scene.Combo > 0)
-                parts.Add($"当前连击 {scene.Combo:F0}");
+                parts.Add($"现在 {scene.Combo:F0} 连");
 
             if (scene.DailyNote.Length > 0)
                 parts.Add(scene.DailyNote);
@@ -168,8 +168,8 @@ namespace SwaetPet
             switch (scene.Type)
             {
                 case "finish":
-                    pool.Add(("这局最值得说的一件具体的事（准度 / 最大连击 / 评级 / 全连里挑一个）", 1.0));
-                    pool.Add(("这首歌 / 这张谱本身（节奏、长度、段落、好不好听）", 0.8));
+                    pool.Add(("这局最值得说的一件具体的事（acc / 最高连 / 结算等级 / FC 里挑一个）", 1.0));
+                    pool.Add(("这首歌 / 这张图本身（节奏、长度、尾杀、好不好听）", 0.8));
                     pool.Add(("他这一局最难的段落是怎么扛过去的", 0.8));
                     pool.Add(("他现在的状态（累不累、手热没热、要不要歇）", 0.7));
                     pool.Add(("你陪他打完这一局的感受（不许报数据）", 0.5));
@@ -177,41 +177,41 @@ namespace SwaetPet
 
                 case "break":
                     pool.Add(("断在什么地方 / 那一段密不密（用这一段的情况，不是整首）", 1.0));
-                    pool.Add(("先看准度还稳不稳，再决定说什么", 0.9));
+                    pool.Add(("先看 acc 还稳不稳，再决定说什么", 0.9));
                     pool.Add(("安慰他一句（别讲大道理、别复盘）", 0.8));
                     pool.Add(("嘴硬 / 激将一句（关系近才用，别真伤人）", 0.5));
                     pool.Add(("把话岔到日常（喝水 / 吃饭 / 天色 / 手冷）", 0.45));
                     break;
 
                 case "miss":
-                    pool.Add(("累计 miss 和准度的关系（只说一个数）", 0.9));
+                    pool.Add(("这局 miss 和 acc 的关系（只说一个数）", 0.9));
                     pool.Add(("这一段是不是本来就密 / 长条多", 0.9));
                     pool.Add(("安慰他，别让他越打越急", 0.8));
                     pool.Add(("把话岔到日常（喝口水 / 手放松）", 0.45));
                     break;
 
                 case "accdrop":
-                    pool.Add(("准度掉了多少、还回不回得来（只说趋势）", 1.0));
-                    pool.Add(("是不是段落变密了 / 长条变多了", 0.9));
+                    pool.Add(("acc 掉了多少、还回不回得来（只说趋势）", 1.0));
+                    pool.Add(("是不是这一段变密了 / 长条变多了", 0.9));
                     pool.Add(("让他歇一下，别硬撑", 0.7));
                     pool.Add(("把话岔到日常（喝水 / 坐姿 / 天色）", 0.4));
                     break;
 
                 case "section":
-                    pool.Add(("这一段的密度 / 键型（用「这段的情况」那一行）", 1.0));
-                    pool.Add(("歌走到哪了、后面还有多长（别报整份谱面数据）", 0.8));
-                    pool.Add(("他的体力 / 手速跟不跟得上这一段", 0.8));
+                    pool.Add(("这一段的密度 / 长条多不多（用「这段的情况」那一行）", 1.0));
+                    pool.Add(("歌走到哪了、后面还有多长（别把整张图的数据念一遍）", 0.8));
+                    pool.Add(("他的手速 / 体力跟不跟得上这一段", 0.8));
                     pool.Add(("顺口聊一句日常（别抢比赛评）", 0.45));
                     break;
 
                 case "accrise":
-                    pool.Add(("准度刚回到哪、他稳回来了（夸一句，别分析）", 1.0));
+                    pool.Add(("acc 刚回到哪、他稳回来了（夸一句，别分析）", 1.0));
                     pool.Add(("刚才那一段是不是特别难，现在扛过去了", 0.7));
                     pool.Add(("就安静看着，说一句很短的话", 0.5));
                     break;
 
                 case "lowhp":
-                    pool.Add(("先提醒血量，别让他死", 1.0));
+                    pool.Add(("先提醒血，别让他死", 1.0));
                     pool.Add(("这一段太密了，先稳住", 0.8));
                     pool.Add(("安慰 / 激将一句", 0.5));
                     break;
@@ -223,9 +223,9 @@ namespace SwaetPet
                     break;
 
                 case "select":
-                    pool.Add(("这张图本身的一个具体点（难度 / 键型 / 长度 / 曲风）", 1.0));
+                    pool.Add(("这张图本身的一个具体点（难度 / 长条多不多 / 长度 / 曲风）", 1.0));
                     pool.Add(("榜上的一条成绩，或者他和榜一差多少", 0.8));
-                    pool.Add(("他的水平 / 他打这张图合不合适", 0.7));
+                    pool.Add(("他平时打不打得动这张图", 0.7));
                     pool.Add(("顺口聊一句日常（别抢选图）", 0.4));
                     break;
 

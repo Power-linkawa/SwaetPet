@@ -271,7 +271,7 @@ namespace SwaetPet
     {
         protected override LocalisableString Header => "联网搜索";
 
-        private static readonly string[] providers = { "bing", "tavily", "bocha", "serper", "exa", "duckduckgo", "custom" };
+        private static readonly string[] providers = { "deepseek", "bing", "tavily", "bocha", "serper", "exa", "duckduckgo", "custom" };
 
         [BackgroundDependencyLoader]
         private void load()
@@ -289,9 +289,9 @@ namespace SwaetPet
             Add(SwaetSettingsUi.Dropdown("搜索后端",
                 () => SwaetSettingsUi.Config.WebSearchProvider, v => SwaetSettingsUi.Config.WebSearchProvider = v,
                 providers,
-                hint: "bing = 免 Key（实测可用）· tavily / bocha = **AI 搜索**（自带归纳好的答案，要 Key）· "
-                      + "serper = Google 结果（要 Key）· exa = 语义搜索（要 Key）· custom = 自建",
-                keywords: new[] { "provider", "后端", "搜索", "duckduckgo", "searx" }));
+                hint: "deepseek = 官方 V4.1 Flash 搜索（推荐，用上面的主 API Key，按次计费）· "
+                      + "bing = 免 Key · tavily / bocha = AI 搜索（自带归纳）· serper = Google · exa = 语义 · custom = 自建",
+                keywords: new[] { "provider", "后端", "搜索", "deepseek", "duckduckgo", "searx" }));
 
             Add(SwaetSettingsUi.TextBox("自定义接口地址",
                 () => SwaetSettingsUi.Config.WebSearchEndpoint, v => SwaetSettingsUi.Config.WebSearchEndpoint = v,
@@ -301,10 +301,9 @@ namespace SwaetPet
 
             Add(SwaetSettingsUi.TextBox("搜索 Key",
                 () => SwaetSettingsUi.Config.WebSearchApiKey, v => SwaetSettingsUi.Config.WebSearchApiKey = v,
-                hint: "AI 搜索（tavily / bocha）和 serper / exa 都要填自己的 Key；bing 免 Key 可留空。"
-                      + "Tavily 每月有免费额度（tavily.com）· 博查 api.bochaai.com",
-                placeholder: "可留空（bing 不需要）",
-                keywords: new[] { "key", "密钥", "搜索", "token", "tavily", "bocha" }));
+                hint: "deepseek 留空会自动用上面的主 API Key；tavily / bocha / serper / exa / custom 才需要单独填",
+                placeholder: "deepseek 留空 = 用主 Key",
+                keywords: new[] { "key", "密钥", "搜索", "token", "tavily", "bocha", "deepseek" }));
 
             Add(SwaetSettingsUi.Slider("最多用几条结果",
                 () => SwaetSettingsUi.Config.WebSearchMaxResults, v => SwaetSettingsUi.Config.WebSearchMaxResults = (int)Math.Round(v),
@@ -323,16 +322,15 @@ namespace SwaetPet
         protected override LocalisableString Header => "AI 接口";
 
         /// <summary>
-        /// 下拉里的模型名。前面两个是 DeepSeek **当前在售**的模型，
-        /// 后面两个是仍被接受的老名字（老配置里可能是它们）。
-        /// 不在这个列表里的模型名用下面的「自定义模型名」填。
+        /// 下拉里的模型名。两个都是**各自分支的当前最新**：
+        /// <c>deepseek-flash</c> = V4.1-Flash-1017（服务端自动升级）；
+        /// <c>deepseek-v4-pro</c> = V4-Pro GA。退役老名字不再列出。
+        /// 第三方模型名用下面的「自定义模型名」填。
         /// </summary>
         private static readonly string[] models =
         {
-            "deepseek-flash",
-            "deepseek-v4-pro",
-            "deepseek-chat",
-            "deepseek-reasoner",
+            SwaetModels.Latest,
+            SwaetModels.Pro,
         };
 
         /// <summary>
@@ -360,13 +358,13 @@ namespace SwaetPet
             Add(SwaetSettingsUi.Dropdown("模型",
                 () => SwaetSettingsUi.Config.Model, v => SwaetSettingsUi.Config.Model = v,
                 models,
-                hint: "flash 快而便宜（推荐）· v4-pro 更聪明更贵",
-                keywords: new[] { "model", "模型", "deepseek", "flash", "v4" }));
+                hint: "两个都是最新分支：deepseek-flash = 最新 V4.1 Flash（推荐，自动升级）· v4-pro = 最新 V4 Pro（更贵更慢）；第三方用下面的自定义模型名",
+                keywords: new[] { "model", "模型", "deepseek", "flash", "v4", "pro" }));
 
             Add(SwaetSettingsUi.TextBox("自定义模型名",
                 () => SwaetSettingsUi.Config.CustomModel, v => SwaetSettingsUi.Config.CustomModel = v,
-                hint: "填了就覆盖上面的选择",
-                placeholder: "留空 = 用上面的下拉",
+                hint: "只有第三方 OpenAI 兼容接口才需要填；官方 DeepSeek 固定用最新 flash，填了会覆盖上面的下拉",
+                placeholder: "留空 = 用上面的最新 flash",
                 keywords: new[] { "model", "模型", "自定义", "custom" }));
 
             Add(SwaetSettingsUi.Dropdown("思考强度（聊天与评价统一）",

@@ -28,16 +28,21 @@ namespace SwaetPet
         public string ApiKey { get; set; } = "";
 
         /// <summary>
-        /// 模型名（设置里是下拉选择）。默认用官方当前在售的 <c>deepseek-flash</c>。
-        /// 老名字 <c>deepseek-chat</c> / <c>deepseek-reasoner</c> 目前仍被 DeepSeek 接受，所以留在选项里。
+        /// 模型名（设置里是下拉选择）。默认 <c>deepseek-flash</c> ——
+        /// 官方从 2026-10-17 起用它指向最新的 **DeepSeek-V4.1-Flash-1017**；
+        /// 官方接口下这个值会被强制成它（详见 <see cref="SwaetModels"/>）。
         /// </summary>
-        public string Model { get; set; } = "deepseek-flash";
+        public string Model { get; set; } = SwaetModels.Latest;
 
         /// <summary>
         /// 自定义模型名：**非空时覆盖上面的下拉选择**。
-        /// 用来接第三方 OpenAI 兼容端点（它们的模型名不在我们的下拉里）。
+        /// 只用于第三方 OpenAI 兼容端点；官方 DeepSeek 请留空。
         /// </summary>
         public string CustomModel { get; set; } = "";
+
+        /// <summary>这个地址是不是 DeepSeek 官方接口（官方接口固定用最新 flash）。</summary>
+        [JsonIgnore]
+        public bool IsOfficialDeepSeek => SwaetModels.IsOfficialEndpoint(ApiBaseUrl);
 
         /// <summary>
         /// 关闭思考模式。
@@ -112,8 +117,46 @@ namespace SwaetPet
                 ThinkingLevel = DisableThinking ? "关闭" : "标准";
         }
 
+        /// <summary>
+        /// 把老配置里的模型名迁到官方最新别名。
+        /// 官方接口固定发 <c>deepseek-flash</c>；第三方接口保留用户填的名字。
+        /// </summary>
+        public void NormalizeModel()
+        {
+            if (!IsOfficialDeepSeek || !string.IsNullOrWhiteSpace(CustomModel))
+                return;
+
+            Model = SwaetModels.Resolve(Model, official: true);
+        }
+
+        /// <summary>
+        /// 搜索后端迁移：老配置默认是 <c>bing</c>，这次把默认切到 DeepSeek 官方搜索。
+        /// 只在用户没填搜索 Key、也没填自定义地址时迁移，避免覆盖他明确配好的后端。
+        /// </summary>
+        public void NormalizeWebSearch()
+        {
+            if (string.IsNullOrWhiteSpace(WebSearchProvider))
+                WebSearchProvider = "deepseek";
+
+            if (string.Equals(WebSearchProvider, "bing", StringComparison.OrdinalIgnoreCase)
+                && string.IsNullOrWhiteSpace(WebSearchApiKey)
+                && string.IsNullOrWhiteSpace(WebSearchEndpoint))
+            {
+                WebSearchProvider = "deepseek";
+            }
+        }
+
         /// <summary>实际发出去的模型名。</summary>
-        public string EffectiveModel => string.IsNullOrWhiteSpace(CustomModel) ? Model : CustomModel.Trim();
+        public string EffectiveModel
+        {
+            get
+            {
+                if (!string.IsNullOrWhiteSpace(CustomModel))
+                    return CustomModel.Trim();
+
+                return SwaetModels.Resolve(Model, IsOfficialDeepSeek);
+            }
+        }
 
         /// <summary>温度：越高越跳脱（打图吐槽用）</summary>
         public double Temperature { get; set; } = 1.3;
@@ -135,18 +178,22 @@ namespace SwaetPet
         public bool WebSearchEnabled { get; set; } = true;
 
         /// <summary>
-        /// 搜索后端：<c>bing</c>（默认，**免 Key**，实测可用）/ <c>duckduckgo</c>（免 Key，但这台机器上超时）/
-        /// <c>custom</c>（自建 SearXNG 等返回 JSON 的接口）。
+        /// 搜索后端：<c>deepseek</c>（默认，DeepSeek 官方 Search API，用主 API Key）/
+        /// <c>bing</c>（免 Key，实测可用）/ <c>duckduckgo</c>（免 Key，但这台机器上超时）/
+        /// <c>tavily</c> / <c>bocha</c> / <c>serper</c> / <c>exa</c> / <c>custom</c>（自建 SearXNG 等）。
         /// </summary>
-        public string WebSearchProvider { get; set; } = "bing";
+        public string WebSearchProvider { get; set; } = "deepseek";
 
         /// <summary>
-        /// <c>custom</c> 时的地址模板：把查询词放在 <c>{q}</c> 的位置，
-        /// 例如 <c>https://searx.example.com/search?format=json&amp;q={q}</c>。
+        /// 搜索接口地址覆盖。留空时：deepseek 用官方 <c>https://api.deepseek.com/v1/tools/search</c>，
+        /// custom 用下面的 <c>{q}</c> 模板。
         /// </summary>
         public string WebSearchEndpoint { get; set; } = "";
 
-        /// <summary><c>custom</c> 时的 Key（会以 <c>Authorization: Bearer …</c> 发出去）。</summary>
+        /// <summary>
+        /// 搜索 Key。deepseek 留空时自动用上面的主 <see cref="ApiKey"/>；
+        /// tavily / bocha / serper / exa / custom 填自己的 Key。
+        /// </summary>
         public string WebSearchApiKey { get; set; } = "";
 
         /// <summary>最多用几条结果（默认 5）。</summary>
@@ -443,7 +490,20 @@ namespace SwaetPet
                     {
                         // 老存档里没有 ThinkingLevel → 按原来的「关闭思考模式」勾选框迁移
                         cfg.NormalizeThinking();
-                        SwaetLog.Log($"配置已加载（思考强度={cfg.ThinkingLevel}）");
+
+                        string oldModel = cfg.Model;
+                        string oldSearch = cfg.WebSearchProvider;
+
+                        cfg.NormalizeModel();
+                        cfg.NormalizeWebSearch();
+
+                        if (!string.Equals(oldModel, cfg.Model, StringComparison.Ordinal))
+                            SwaetLog.Log($"[模型] 老配置「{oldModel}」→ 官方最新「{cfg.Model}」（DeepSeek 官方别名会自动升级）");
+
+                        if (!string.Equals(oldSearch, cfg.WebSearchProvider, StringComparison.OrdinalIgnoreCase))
+                            SwaetLog.Log($"[搜索] 默认搜索后端「{oldSearch}」→「{cfg.WebSearchProvider}」（DeepSeek 官方搜索）");
+
+                        SwaetLog.Log($"配置已加载（模型={cfg.EffectiveModel}，思考强度={cfg.ThinkingLevel}）");
                         return cfg;
                     }
                 }
@@ -463,6 +523,8 @@ namespace SwaetPet
             try
             {
                 NormalizeThinking();
+                NormalizeModel();
+                NormalizeWebSearch();
                 using var stream = storage.GetStream(configPath, FileAccess.Write, FileMode.Create);
                 JsonSerializer.Serialize(stream, this, jsonOptions);
                 SwaetLog.Log("配置已保存");

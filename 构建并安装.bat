@@ -43,7 +43,7 @@ echo.
 echo [4/4] 安装完成！
 echo.
 echo   现在启动 osu!lazer 即可。
-echo   进游戏后按 Ctrl+Shift+S 打开设置面板，填入你的 API Key。
+echo   进游戏后按 Ctrl+Shift+J 打开侧边栏，在「设置」里填写 API Key。
 echo.
 pause
 exit /b 0

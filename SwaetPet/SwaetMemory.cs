@@ -238,12 +238,14 @@ namespace SwaetPet
             bool scene = string.Equals(kind, "scene", StringComparison.OrdinalIgnoreCase);
             bool user = string.Equals(role, "user", StringComparison.OrdinalIgnoreCase);
 
-            double w = scene ? 0.5 : 1.5;
+            // ★ 2026-11-01 真机抓到的洞：她自己的回答只有 1.5，主人每句 3.0，
+            //   于是 44 条上限一满，**她的回答先被丢光**，memory.json 里只剩 32 条主人独白 +
+            //   2 条一周前的回答；她看不到自己刚说过什么，就会反复用同一个口头禅、
+            //   也接不上「你刚才说……」。对话必须**成对**保留：她的回答和主人的话同权重。
+            double w = scene ? 0.5 : 3.0;
 
             if (scene && user)
                 w = 1.0;   // 场景记录本身（含当时的连击/准度）比她的吐槽重要一点
-            else if (user)
-                w = 3.0;
 
             string text = content ?? "";
 
@@ -1055,9 +1057,10 @@ namespace SwaetPet
         /// 所以这里以 **system** 形式列出，并逐条标「场上 / 你说」，角色不会错；
         /// 对话/行为的文字保留，但闸门会把这一段排除（旧数字不许当本局数据）。
         /// </summary>
-        public string ActivityBlock(int count = 24)
+        public string ActivityBlock(int count = 24, long sinceMs = 0)
         {
-            var scenes = History.Where(m => m.IsScene && !string.IsNullOrWhiteSpace(m.Content))
+            var scenes = History.Where(m => m.IsScene && !string.IsNullOrWhiteSpace(m.Content)
+                                            && (sinceMs <= 0 || m.AtMs >= sinceMs))
                                 .TakeLast(Math.Max(1, count))
                                 .ToList();
 

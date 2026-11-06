@@ -18,6 +18,11 @@ Hikariii/
 测试/_chat_run.txt
 测试/_logic_run.txt
 测试/_screen_selfask.png
+测试/_screen_v05_*.png
+测试/_screen_native_*.png
+测试/_screen_settings_*.png
+测试/_screen_dock_*.png
+测试/_human_chat/
 
 # Logs
 *.log

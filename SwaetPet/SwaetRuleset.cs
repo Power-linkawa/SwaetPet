@@ -18,6 +18,7 @@ using osu.Game.Rulesets.Difficulty.Skills;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Objects.Drawables;
+using osuTK;
 using osu.Game.Rulesets.UI;
 
 namespace SwaetPet
@@ -54,52 +55,42 @@ namespace SwaetPet
 
         public override Drawable CreateIcon() => new SwaetIcon();
 
-        /// <summary>
-        /// 把她的设置挂进 lazer 原生的设置界面：侧栏「游戏」下面的 **swaet** 一项，
-        /// 位置就和 osu! / osu!taiko / osu!mania 那几项一样（lazer 会给每个
-        /// <c>CreateSettings()</c> 返回非 null 的规则集建一个 <c>RulesetSection</c>，
-        /// 侧栏图标直接用上面的 <see cref="CreateIcon"/>）。
-        /// </summary>
-        public override RulesetSettingsSubsection CreateSettings() => new SwaetRulesetSettingsSubsection(this);
+        // v0.5 起不再向 lazer 原生设置界面注册任何 swaet 功能页。
+        // 原生设置里只保留按键设置中的「打开 / 收起侧边栏」一条 —— 其余设置全部在侧边栏内。
+        public override RulesetSettingsSubsection? CreateSettings() => null;
 
         public override IEnumerable<Mod> GetModsFor(ModType type) => Array.Empty<Mod>();
 
         /// <summary>
         /// 插件的默认快捷键。lazer 启动时会把它们写进 realm（RulesetName = "swaet"），
-        /// 之后玩家改的键也存回同一批记录 —— 可以在两个地方改：
-        ///   • lazer 的「设置 → 按键设置 → swaet」
-        ///   • 我们设置里的「快捷键」分组（就是这块，原版的可改键行）
+        /// 之后玩家改的键也存回同一批记录。v0.5 只保留一条：
+        ///   • lazer 的「设置 → 按键设置 → swaet」；
+        ///   • 侧边栏「快捷键」分类里能看到当前键，并跳到上面那个原生页面修改。
         ///
         /// ⚠️ 为什么要避开 C / X / F：
         ///   实测这台机器上 Ctrl+Shift+C 里的 <c>C</c> **根本进不了 lazer 的输入状态**
         ///   （<c>InputManager.CurrentState.Keyboard</c> 里只剩 Ctrl / Shift），
         ///   说明它在 OS / 输入法层面就被截走了，任何插件都拿不到，逐帧轮询也救不回来。
         ///   Ctrl+Shift+X 同样收不到；<b>Ctrl+Shift+F 也不行 —— 微软拼音用它切换简/繁</b>。
-        ///   而 V/A/Z/N/T/D/G/J/S/H/M 都能正常收到。
         ///
-        /// ⚠️ Ctrl+Shift+S 在 lazer 里默认是「皮肤编辑器」(GlobalAction.ToggleSkinEditor)，
-        ///   我们靠容器优先级抢在它前面（见 SwaetHotkeyContainer）。
-        ///
-        /// ⚠️ 「打开 / 关闭对话」这条已按用户要求删除，不再提供按键 ——
-        ///   对话改成「对话常驻」开关 + 鼠标点她本人。
+        /// ⚠️ v0.5 默认改成 Ctrl+Shift+J，不再用 Ctrl+Shift+S：
+        ///   lazer 把 Ctrl+Shift+S 默认绑给「皮肤编辑器」，在某些界面（实测进皮肤编辑器后）
+        ///   我们的容器抢不到，按快捷键反而打开编辑器。J 没有系统 / 输入法 / lazer 冲突。
+        ///   旧版 S 会在启动时自动迁到 J（只改恰好还是旧默认值的那条）。
         /// </summary>
         public override IEnumerable<KeyBinding> GetDefaultKeyBindings(int variant = 0)
         {
+            // 编辑器变体（int.MaxValue）不要生成默认键：这个动作只用于侧边栏，
+            // 编辑器里不需要。否则 lazer 每次启动都会重新补一条 Variant=2147483647 的记录，
+            // 原生按键页虽然能显示玩法键，但 realm 里会反复出现一条永远用不到的重复项。
+            if (variant != 0)
+                yield break;
+
+            // v0.5 起原生按键设置里**只保留这一个** swaet 动作：
+            // 打开 / 收起主侧边栏。其它动作都在侧边栏的二级设置里，不再占键位。
             yield return new KeyBinding(
-                new KeyCombination(InputKey.Control, InputKey.Shift, InputKey.S),
+                new KeyCombination(InputKey.Control, InputKey.Shift, InputKey.J),
                 SwaetAction.ToggleSettings);
-
-            yield return new KeyBinding(
-                new KeyCombination(InputKey.Control, InputKey.Shift, InputKey.H),
-                SwaetAction.TogglePet);
-
-            yield return new KeyBinding(
-                new KeyCombination(InputKey.Control, InputKey.Shift, InputKey.M),
-                SwaetAction.ToggleMute);
-
-            yield return new KeyBinding(
-                new KeyCombination(InputKey.Control, InputKey.Shift, InputKey.G),
-                SwaetAction.HeadPat);
         }
 
         public override DrawableRuleset CreateDrawableRulesetWith(IBeatmap beatmap, IReadOnlyList<Mod>? mods)
@@ -160,11 +151,10 @@ namespace SwaetPet
 
             private bool? interactive;
             private bool modeLogged;
+            private Drawable? toolbarHitHost;
 
             private bool isInsideSettingsSidebar()
             {
-                // ⚠️ 从自己开始往上找：CreateIcon() 出来的实例可能先 LoadComplete、后被 Add 进树，
-                //    所以判断要放在 Update 里（Parent 挂好之后），不能放在 LoadComplete。
                 Drawable? d = this;
 
                 while (d != null)
@@ -181,6 +171,29 @@ namespace SwaetPet
                 return false;
             }
 
+            /// <summary>
+            /// 找到顶部模式栏的宿主按钮（ToolbarRulesetTabButton）。
+            ///
+            /// 只靠图标自己的 20x20 判定，点爱心边缘会落到外层 <c>RulesetButton</c> 上，
+            /// 于是既开了侧边栏、又把模式切到了空壳 swaet。这里把命中区扩到整个按钮，
+            /// 让爱心四周的点击也由本图标接住并 <c>return true</c>，外层就不会再触发切模式。
+            /// </summary>
+            private void findToolbarHost()
+            {
+                Drawable? d = Parent;
+
+                while (d != null)
+                {
+                    if (d.GetType().FullName == "osu.Game.Overlays.Toolbar.ToolbarRulesetTabButton")
+                    {
+                        toolbarHitHost = d;
+                        return;
+                    }
+
+                    d = d.Parent;
+                }
+            }
+
             private void decideMode()
             {
                 try
@@ -192,8 +205,8 @@ namespace SwaetPet
 
                     modeLogged = true;
                     SwaetLog.Log(interactive.Value
-                        ? "图标：工具栏模式（可点：开关设置 + 悬停放大）"
-                        : "图标：设置侧栏模式（不可交互，和原版规则集图标一致）");
+                        ? "图标：工具栏模式（可点：开关侧边栏 + 悬停放大）"
+                        : "图标：设置侧栏模式（不可交互）");
                 }
                 catch (Exception e)
                 {
@@ -204,14 +217,32 @@ namespace SwaetPet
 
             public override bool HandlePositionalInput => interactive != false;
 
-            /// <summary>点工具栏上的这个图标 = 打开/关闭设置（鼠标悬停会放大提示可点）。</summary>
+            /// <summary>
+            /// 顶部模式栏里，把命中区扩大到整个 40x40 模式按钮。
+            /// 这是「点爱心任何部位都只开侧边栏、不切模式」的关键。
+            /// </summary>
+            public override bool ReceivePositionalInputAt(Vector2 screenSpacePos)
+            {
+                if (toolbarHitHost != null)
+                {
+                    var q = toolbarHitHost.ScreenSpaceDrawQuad;
+
+                    if (screenSpacePos.X >= q.TopLeft.X && screenSpacePos.X <= q.BottomRight.X &&
+                        screenSpacePos.Y >= q.TopLeft.Y && screenSpacePos.Y <= q.BottomRight.Y)
+                        return true;
+                }
+
+                return base.ReceivePositionalInputAt(screenSpacePos);
+            }
+
+            /// <summary>点工具栏上的这个图标 = 打开/关闭主侧边栏（绝不切换模式）。</summary>
             protected override bool OnClick(osu.Framework.Input.Events.ClickEvent e)
             {
                 if (interactive == false)
                     return false;
 
-                SwaetLog.Log($"工具栏图标被点击（屏幕 {e.ScreenSpaceMousePosition} · {e.Button}）→ 开关设置");
-                SwaetPlugin.Instance.ToggleSettings();
+                SwaetLog.Log($"爱心被点击（屏幕 {e.ScreenSpaceMousePosition}）→ 开关主侧边栏");
+                SwaetPlugin.Instance.Sidebar?.Toggle();
                 return true;
             }
 
@@ -233,10 +264,13 @@ namespace SwaetPet
             }
 
             // 在更新线程里完成挂载：即使这个图标实例之后被回收，
-            // 其它存活图标（工具栏/设置页脚）也会继续调用，直到挂载成功。
+            // 其它存活图标也会继续调用，直到挂载成功。
             protected override void Update()
             {
                 base.Update();
+
+                if (toolbarHitHost == null)
+                    findToolbarHost();
 
                 // 父链挂好之后再判定「我是工具栏那个还是设置侧栏那个」（只判一次）
                 if (interactive == null && Parent != null)

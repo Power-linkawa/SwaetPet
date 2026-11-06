@@ -259,7 +259,7 @@ namespace SwaetPet
             {
                 // 没填 Key：第一次直接提醒去哪填，之后用本地台词垫场
                 string line = !keyHintShown
-                    ? "唔…你还没给我 API Key 呢。按 Ctrl+Shift+S 填一下，我就能吐槽了。"
+                    ? "唔…你还没给我 API Key 呢。按 Ctrl+Shift+J 打开侧边栏，在「设置 → 智能」里填一下，我就能吐槽了。"
                     : Persona.FallbackLine(config.Favor, scene.Type);
 
                 keyHintShown = true;
@@ -279,6 +279,20 @@ namespace SwaetPet
             var token = pending.Token;
 
             var memory = SwaetPlugin.Instance.Memory;
+
+            // ★ 2026-11-06：评论从事件触发到真正发请求之间可能已经过了几秒。
+            //   先把快照刷新成**现在**的连击 / acc / miss；如果已经换图 / 离开 Player，
+            //   这条旧评论就不说了（用户反馈：她拿过早的数据回答）。
+            if (!interactive)
+            {
+                var liveWatcher = SwaetPlugin.Instance.Watcher;
+
+                if (liveWatcher != null && !liveWatcher.RefreshScene(scene))
+                {
+                    SwaetLog.Log($"[时效] {scene.Type} 快照已经过期（换图 / 已离开打图）→ 这条不说了");
+                    return;
+                }
+            }
 
             // ★ 用户 2026-10-24 第 2 条：打图评论不能总是「你的水平不该 / 稳住」。
             //   先给她一句**这次只从哪个角度说**（成绩 / 准度 / 段落密度 / 歌曲进度 / 日常…），
@@ -427,6 +441,14 @@ namespace SwaetPet
                 {
                     Busy = false;
 
+                    // ★ 2026-11-06：接口回来时再核对一次。超过 15 秒 / 已经换图 / 已经离开
+                    //   这一局，就不再拿旧快照说出口 —— 宁可这条不说，也不报过时的数字。
+                    if (!interactive && SwaetPlugin.Instance.Watcher?.SceneStillCurrent(scene) == false)
+                    {
+                        SwaetLog.Log($"[时效] {scene.Type} 回复回来时数据已过期（超过 15 秒或已换图）→ 这条不说了");
+                        return;
+                    }
+
                     if (reply == null || string.IsNullOrWhiteSpace(reply.Text))
                     {
                         string fallback = Persona.FallbackLine(config.Favor, scene.Type);
@@ -470,7 +492,7 @@ namespace SwaetPet
         /// 「最近说过的话」是防复读的关键 —— 模型看不到自己刚说过什么时，
         /// 就会反复用同一个句式（实测：连着几句都是「你这笨蛋」）。
         /// </summary>
-        public static string BuildMemoryBlock(SwaetMemory? memory, string? currentText = null)
+        public static string BuildMemoryBlock(SwaetMemory? memory, string? currentText = null, bool includeActivity = true)
         {
             if (memory == null)
                 return "";
@@ -504,7 +526,13 @@ namespace SwaetPet
             //   她念过数据的旧回答会被剔出 messages（见 SwaetMemory.IsDataDump），
             //   所以这里把「她刚才说过的话」逐字补进 system（明确标注那是她说过的话、不是本局数据）。
             string recall = memory.RecallBlock();
-            string activity = memory.ActivityBlock();
+
+            // ★ 2026-11-06：打图时只把**本局**的活动记录带进来。
+            //   上一局的「218 连 / miss 0」留在历史里，模型会把它当现在 → 用户看到的
+            //   「回答的是过早的数据」。本局开始前的场景一律不进这一段。
+            var watcher = SwaetPlugin.Instance?.Watcher;
+            long playStarted = watcher?.InGameplay == true ? watcher.PlayStartedAtMs : 0;
+            string activity = includeActivity ? memory.ActivityBlock(sinceMs: playStarted) : "";
 
             // ★ 用户 2026-10-03：「她的每一句回答都要**基于记忆的权重**来回答」——
             //   把"最该先依据的事"按权重排好放进来（长期记忆 + 权重最高的那几句主人的话）。
@@ -523,6 +551,10 @@ namespace SwaetPet
             //   没采样 / 设置里关掉 / 数据过期 → 空串（不拿旧数据当此刻）。
             string senses = SwaetSenses.Describe();
 
+            // ★ 2026-11-06：把**此刻**的连击 / acc / miss 单独放在活动记录后面，
+            //   并写死「优先于任何旧记录」——旧场景里的数字再多也不能盖过这一行。
+            string liveStats = includeActivity ? watcher?.DescribeLiveForPrompt() ?? "" : "";
+
             var parts = new List<string>();
 
             // ★ 用户 2026-10-23 第 1 条：直播弹幕会被定期写进短期记忆（kind=scene）。
@@ -536,7 +568,7 @@ namespace SwaetPet
             // ★ 顺序就是优先级：**此刻正在聊的话题**排最前面（用户 2026-10-24 第 2 条），
             //   然后是**此刻看见 / 听见的**（实时感官），再才是长期记忆 / 旧重话（important）、
             //   心情、边界、账号笔记、她说过的话、开头清单。
-            foreach (string part in new[] { currentTopic, context, activity, senses, summary, important, mood, emotionNow, grounding, notes, recall, recent })
+            foreach (string part in new[] { currentTopic, context, activity, senses, liveStats, summary, important, mood, emotionNow, grounding, notes, recall, recent })
             {
                 if (!string.IsNullOrWhiteSpace(part))
                     parts.Add(part);
@@ -1557,6 +1589,19 @@ namespace SwaetPet
             //   那句正是 `SwaetLines` 里 close 档的样例台词，被当成内容抄进了答案。
             bool gameQuestion = SwaetRemarkGate.AsksAboutGame(text);
 
+            // ★ 2026-11-06：先分「谱面推荐 / 音乐推荐 / 其他推荐」。
+            //   以前只要句子里有「推荐」就按谱面推荐走，连「推荐一个 nanahira 的歌」
+            //   都会去谱库捞候选，然后拿一张 2.67★ 的图硬答。
+            var recommendation = RecommendIntent.Classify(text);
+
+            // 音乐请求即使字面上带了「打图」（「推荐一首适合打图的歌」），也不进谱面模式。
+            bool structuredAnswer = recommendation != RecommendTarget.Music
+                                    && (gameQuestion || recommendation == RecommendTarget.Map);
+
+            // ★ 只有真的在问游戏 / 让推荐谱面时，才把当前谱面 / 难度 / 打图数据塞进 system。
+            //   问歌、问作品、聊日常时塞一堆谱面数据，模型就会硬往图上拐。
+            bool includeMapContext = structuredAnswer;
+
             // ★ 用户 2026-10-24 第 2 条：「根据含有不同信息量的内容，要联系记忆选择回复的长度」。
             //   他丢一个「嗯」和说一大段心事，她回的句子长短必须不一样（真人不会对「嗯」回小作文）。
             int infoScore = SwaetLength.Score(text, memory);
@@ -1577,7 +1622,7 @@ namespace SwaetPet
             }
 
             // ★ 话题锁的规矩也进 system：正在聊主人的事时，写死「不许转去聊游戏数据、不许另起话题」。
-            string memoryBlock = BuildMemoryBlock(memory, text);
+            string memoryBlock = BuildMemoryBlock(memory, text, includeActivity: includeMapContext);
 
             // ★ 实时感官自检：这一段**真的进没进**这一轮的 system —— 日志里一眼能看到，
             //   不用等她答错才回头猜（和当年「含难度数据=False」那条自检一个思路）。
@@ -1599,7 +1644,7 @@ namespace SwaetPet
                 memoryBlock = memoryBlock.Length > 0 ? memoryBlock + "\n\n" + topicBlock : topicBlock;
 
             string system = Persona.BuildSystem(config.Favor, config.ExtraPersona, memoryBlock,
-                                                answerMode: gameQuestion);
+                                                answerMode: structuredAnswer);
 
             // ★ 主人问数据的**那一刻**，先把「本地难度」补算出来：
             //   两条路的分析都是异步的，他问得快就会拿到空的 —— 实测（用户截图）她因此
@@ -1617,11 +1662,15 @@ namespace SwaetPet
             // ★ 聊天也要知道「他现在在打什么」——键型/进度/连击/准度。
             //   以前只有打图评论的 scene 带这些，聊天完全没有，
             //   主人问「我在打的这张图是什么键型」时她只能打岔（实测踩到）。
-            string context = SwaetPlugin.Instance.Watcher?.DescribeCurrentContext(includeKeyTerms: true) ?? "";
+            string context = includeMapContext
+                ? SwaetPlugin.Instance.Watcher?.DescribeCurrentContext(includeKeyTerms: true) ?? ""
+                : "";
 
             // ★ 不在打图时（选歌界面）也要答得出「这张图的数据 / 什么键型」——
             //   以前这段上下文只有 Player 里才有，在选歌界面问数据她手上是空的，只能打岔或瞎编。
-            string selected = SwaetPlugin.Instance.Idle?.DescribeSelectedMap() ?? "";
+            string selected = includeMapContext
+                ? SwaetPlugin.Instance.Idle?.DescribeSelectedMap() ?? ""
+                : "";
 
             if (selected.Length > 0)
                 context = context.Length > 0 ? context + "\n" + selected : selected;
@@ -1670,9 +1719,11 @@ namespace SwaetPet
 
             var levelSelf = PlayerLevel.FromConfig(config);
 
-            string levelBlock = PlayerLevel.DescribeForChat(mapReport, levelSelf);
+            string levelBlock = includeMapContext
+                ? PlayerLevel.DescribeForChat(mapReport, levelSelf)
+                : "";
 
-            if (mapReport == null && currentMapName.Length > 0)
+            if (includeMapContext && mapReport == null && currentMapName.Length > 0)
                 levelBlock += "\n" + MapDifficulty.UnknownForChat(currentMapName, watcher?.InGameplay == true);
 
             if (levelBlock.Length > 0)
@@ -1682,8 +1733,8 @@ namespace SwaetPet
             //   「我让她给我推荐一张图打时，她直接按照当前选的谱难度来推荐了，不像真人的回复」）。
             //   现在真去**他自己的谱库**里捞候选（MapLibrary），只让她从那份列表里挑。
             var candidates = new List<MapLibrary.Candidate>();
-            var mapRequest = SwaetRequest.ParseMapRequest(text);
-            bool wantRecommend = mapRequest.Want || SwaetRemarkGate.AsksRecommendation(text);
+            var mapRequest = recommendation == RecommendTarget.Map ? SwaetRequest.ParseMapRequest(text) : default;
+            bool wantRecommend = recommendation == RecommendTarget.Map;
             bool libraryReadable = true;
 
             if (wantRecommend)
@@ -1750,6 +1801,22 @@ namespace SwaetPet
                     SwaetContext.Reset();
             }
 
+            // ★ 不把谱库模板套到别的推荐上。这里只说明「他真正要的是什么」，
+            //   不给固定句式，也不替她编答案。
+            if (recommendation == RecommendTarget.Music)
+            {
+                // 不要让她把上一轮推荐过的谱面当成「刚才说的歌」。
+                SwaetContext.Reset();
+                context += "\n【意图】他这句话是在问歌 / 音乐，不是让你推荐谱面。"
+                           + "按他问的歌手 / 曲风 / 歌单直接回答；不要提谱库候选、星数、键数。";
+            }
+            else if (recommendation == RecommendTarget.Other)
+            {
+                SwaetContext.Reset();
+                context += "\n【意图】他这句话是让你推荐别的东西，不是谱面。"
+                           + "听清楚他要的是游戏 / 吃的 / 作品还是别的，直接回答，不要套谱面推荐。";
+            }
+
             // ★ 2026-10-24 真机：他已经打到 1:22 了才说「我开一把」，她回「开吧」——
             //   光有「画面：正在打」还不够，得把**这句话和画面冲突**点出来。
             if (playing && System.Text.RegularExpressions.Regex.IsMatch(
@@ -1766,12 +1833,13 @@ namespace SwaetPet
                     ? mapReport.MapName
                     : (currentMapName.Length > 0 ? currentMapName + "（这张没算出难度，她只能说不知道）" : "（读不到图名）");
 
-                SwaetLog.Log($"[聊天] 已带上当前谱面/打图上下文（{context.Length} 字，" +
+                SwaetLog.Log($"[聊天] 已带上{(includeMapContext ? "当前谱面/打图" : "当前意图")}上下文（{context.Length} 字，" +
                              $"含难度数据={context.Contains("rework 难度")}，这张图={whichMap}）：" +
                              context.Split('\n')[0]);
             }
 
-            string user = Persona.BuildChatUser(text);
+            string user = Persona.BuildChatUser(text, recommend: wantRecommend,
+                                                gameData: structuredAnswer && recommendation != RecommendTarget.Music);
 
             // ★ 联网检索结果（如果他明说"搜一下"）当上下文带进去，并标记"这一轮真的查过"
             bool searched = false;

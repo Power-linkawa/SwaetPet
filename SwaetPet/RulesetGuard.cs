@@ -13,8 +13,8 @@ namespace SwaetPet
     /// 用户点按钮边缘时会真的切到「swaet」模式 —— 那个模式只是个空壳，
     /// 会卡在"没有选择谱面"的选歌界面（实测踩到）。
     ///
-    /// 这里会持续检查：一旦当前模式**连续 24 帧**都是 swaet，就立刻切回上一个模式。
-    /// （要连续若干帧是为了过滤启动瞬间的抖动 —— 实测每次开机约 30 秒时 lazer 会自己
+    /// 这里会持续检查：一旦当前模式**连续 3 帧**都是 swaet，就立刻切回上一个模式。
+    /// （要连续几帧是为了过滤启动瞬间的抖动 —— 实测每次开机约 30 秒时 lazer 会自己
     ///   把模式恢复成上次选中的那个，会短暂地变成 swaet，那不是用户误点。）
     /// 全程反射 + 兜底，找不到成员也只是不生效，不会崩。
     /// </summary>
@@ -28,6 +28,9 @@ namespace SwaetPet
 
         /// <summary>连续多少帧检测到 swaet 模式（用来过滤启动瞬间的抖动）。</summary>
         private int swaetFrames;
+
+        /// <summary>v0.5：即便仍有边缘点击漏到模式按钮，也只闪 2~3 帧并立刻回到原模式。</summary>
+        private const int swaet_frames_before_restore = 3;
 
         public RulesetGuard(OsuGame game)
         {
@@ -69,16 +72,16 @@ namespace SwaetPet
                     // 结果把设置界面自己顶开了）。真正的误点会一直保持，所以不受影响。
                     swaetFrames++;
 
-                    if (swaetFrames < 24)
+                    if (swaetFrames < swaet_frames_before_restore)
                         return;
 
                     swaetFrames = 0;
 
-                    // 切到我们的空壳模式了 —— 立刻切回去
-                    // ⚠️ 这里**不要**打开设置：开机后 lazer 自己会把模式恢复成上次选中的
-                    //    （实测每次启动约 30 秒时都会误判一次），自动顶开设置会很烦人。
-                    //    真点了图标的场合由 SwaetIcon.OnClick 负责打开设置。
+                    // 切到空壳模式了 —— 立刻切回去，并保证侧边栏是开着的
+                    // （正常点击已经由 SwaetIcon 的扩大命中区接住；这里只兜底漏网事件）。
                     SwaetLog.Log($"检测到误切到 swaet 模式，自动切回 {lastGoodShortName ?? "mania"}");
+
+                    SwaetPlugin.Instance.Sidebar?.Open();
 
                     if (!string.IsNullOrEmpty(lastGoodShortName))
                         SetRuleset(lastGoodShortName!);

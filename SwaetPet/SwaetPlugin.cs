@@ -40,10 +40,10 @@ namespace SwaetPet
         /// <summary>lazer 的 realm 数据库（用来做旧快捷键的一次性迁移）。</summary>
         public osu.Game.Database.RealmAccess? Realm { get; private set; }
 
-        /// <summary>lazer 自己的全局按键容器（Ctrl+Shift+S 默认被它抢去开皮肤编辑器）。</summary>
+        /// <summary>lazer 自己的全局按键容器（Ctrl+Shift+S 被它绑给皮肤编辑器）。</summary>
         public osu.Game.Input.Bindings.GlobalActionContainer? GlobalActions { get; private set; }
 
-        /// <summary>全局热键容器（默认 Ctrl+Shift+S / Ctrl+Shift+D，可在 lazer 按键设置里改）。</summary>
+        /// <summary>全局热键容器（默认 Ctrl+Shift+J，可在 lazer 按键设置里改）。</summary>
         public SwaetHotkeyContainer? Hotkeys { get; private set; }
 
         public bool Initialised { get; private set; }
@@ -58,8 +58,11 @@ namespace SwaetPet
         /// <summary>误切到 swaet 空壳模式时自动切回。</summary>
         public RulesetGuard? Guard { get; private set; }
 
-        /// <summary>和主人打字的输入框。</summary>
-        public SwaetChatBox? Chat { get; private set; }
+        /// <summary>v0.5 主侧边栏。聊天、记录、设置入口都在这里。</summary>
+        public SwaetSidebar? Sidebar { get; private set; }
+
+        /// <summary>旧代码兼容：v0.5 起对话输入框就是主侧边栏。</summary>
+        public SwaetSidebar? Chat => Sidebar;
 
         /// <summary>当前选中的模式（用来挑账号统计数据）。</summary>
         public RulesetInfo? CurrentRuleset { get; private set; }
@@ -183,9 +186,9 @@ namespace SwaetPet
         /// <summary>
         /// 清理已废弃的动作绑定。
         ///
-        /// 历史：ActionInt = 1 是「打开 / 关闭对话」。按用户要求，对话不再占用按键
-        /// （改成「对话常驻」开关 + 鼠标点她本人），所以这里把 realm 里所有 ActionInt = 1
-        /// 的记录删掉；否则它们会一直躺在按键设置里，也会让容器多做一次无用匹配。
+        /// 历史：ActionInt = 1 是「打开 / 关闭对话」。v0.5 起对话只从主侧边栏进，
+        /// 不再占用按键，所以这里把 realm 里所有 ActionInt = 1 的记录删掉；
+        /// 否则它们会一直躺在按键设置里，也会让容器多做一次无用匹配。
         /// </summary>
         private void migrateStaleChatBinding()
         {
@@ -221,55 +224,116 @@ namespace SwaetPet
         }
 
         /// <summary>
-        /// 清理「默认键改了、但 realm 里已经写下了旧键」的记录。
-        ///
-        /// lazer 的 <c>RealmKeyBindingStore.insertDefaults</c> **只比对每个动作的绑定数量、
-        /// 不比键值** —— 所以只要 realm 里已经有那个动作的记录，新默认键就永远不会生效。
-        /// 这里**原地改写**记录（不是删掉）：删掉的话这一行在设置里会变成空白，
-        /// 因为 insertDefaults 只在启动时跑、此刻已经跑过了。
+        /// v0.5 只剩「打开 / 收起侧边栏」一个快捷键。把 v0.4 的立绘 / 静音 / 摸头三条
+        /// realm 记录删掉，否则原生按键设置和历史记录里会留下无法触发的空动作。
         /// </summary>
-        private void migrateHotkeyDefaults()
+        private void migrateRetiredHotkeys()
         {
             if (Realm == null)
                 return;
 
             try
             {
-                // 摸头一开始默认 Ctrl+Shift+F，但那被微软拼音的「简/繁切换」截走了，改用 G
-                var stale = new (int Action, string Old, string New)[]
-                {
-                    ((int)SwaetAction.HeadPat,
-                     new osu.Framework.Input.Bindings.KeyCombination(
-                         osu.Framework.Input.Bindings.InputKey.Control,
-                         osu.Framework.Input.Bindings.InputKey.Shift,
-                         osu.Framework.Input.Bindings.InputKey.F).ToString(),
-                     new osu.Framework.Input.Bindings.KeyCombination(
-                         osu.Framework.Input.Bindings.InputKey.Control,
-                         osu.Framework.Input.Bindings.InputKey.Shift,
-                         osu.Framework.Input.Bindings.InputKey.G).ToString()),
-                };
+                var retired = new[] { 2, 3, 4 };
 
                 var all = Realm.Realm.All<osu.Game.Input.Bindings.RealmKeyBinding>()
                                .Where(b => b.RulesetName == "swaet")
                                .ToList();
 
-                var hits = all.Where(b => stale.Any(s => s.Action == b.ActionInt && s.Old == b.KeyCombinationString))
-                              .ToList();
+                // ⚠️ 不能在 Realm 查询里用数组.Contains（Realm 的 LINQ provider 不支持，
+                //    会抛 NotSupportedException）。先 ToList() 再在内存里筛。
+                var hits = all.Where(b => retired.Contains(b.ActionInt)).ToList();
 
                 if (hits.Count == 0)
                     return;
 
-                Realm.Write(_ =>
+                Realm.Write(r =>
                 {
                     foreach (var b in hits)
-                        b.KeyCombinationString = stale.First(s => s.Action == b.ActionInt).New;
+                        r.Remove(b);
                 });
 
-                SwaetLog.Log($"已把 {hits.Count} 条过时的默认快捷键改写成新默认键");
+                SwaetLog.Log($"已清理 {hits.Count} 条 v0.4 废弃快捷键（v0.5 只保留打开侧边栏）");
             }
             catch (Exception e)
             {
-                SwaetLog.Warn(e, "迁移默认快捷键失败（已忽略）");
+                SwaetLog.Warn(e, "清理 v0.4 快捷键失败（已忽略）");
+            }
+        }
+
+        /// <summary>
+        /// 修复侧边栏快捷键的 realm 记录。v0.5 实测发现两种坏数据：
+        ///   ① ToggleSettings 只有 Variant = int.MaxValue（编辑器变体）的一条 ——
+        ///      原生「按键设置 → 玩法」按 Variant=0 查，查不到 → KeyBindingRow 是空的，
+        ///      点一次聚焦、再点一次直接 NullReferenceException 崩游戏；
+        ///   ② 同一动作有重复 / 旧 S / Ctrl+P 多条，第一条顶掉 J。
+        ///
+        /// 所以**每次启动**都保证：Action=0 只有一条，且 Variant=0（玩法变体）。
+        /// 一次性 S→J 迁移仍由 SidebarHotkeyMigrated 控制，玩家之后自定义的键不会被改。
+        /// </summary>
+        private void migrateSidebarHotkey()
+        {
+            if (Realm == null || Config == null)
+                return;
+
+            try
+            {
+                var defaultCombination = new osu.Framework.Input.Bindings.KeyCombination(
+                    osu.Framework.Input.Bindings.InputKey.Control,
+                    osu.Framework.Input.Bindings.InputKey.Shift,
+                    osu.Framework.Input.Bindings.InputKey.J);
+
+                string newKey = defaultCombination.ToString();
+
+                var rows = Realm.Realm.All<osu.Game.Input.Bindings.RealmKeyBinding>()
+                                .Where(b => b.RulesetName == "swaet" && b.ActionInt == (int)SwaetAction.ToggleSettings)
+                                .ToList();
+
+                var gameplay = rows.Where(b => b.Variant == 0).ToList();
+                var keep = gameplay.FirstOrDefault(b => b.KeyCombinationString == newKey) ?? gameplay.FirstOrDefault();
+                bool firstMigration = !Config.SidebarHotkeyMigrated;
+                int removed = 0;
+                string variantsBefore = string.Join(",", rows.Select(b => b.Variant?.ToString() ?? "null"));
+
+                bool needsFix = rows.Count != 1 || keep == null || rows.Any(b => b.Variant != 0)
+                                || (firstMigration && (keep == null || keep.KeyCombinationString != newKey));
+
+                if (!needsFix)
+                    return;
+
+                Realm.Write(r =>
+                {
+                    foreach (var b in rows)
+                    {
+                        if (ReferenceEquals(b, keep))
+                            continue;
+
+                        r.Remove(b);
+                        removed++;
+                    }
+
+                    if (keep != null)
+                    {
+                        // 已有的玩法行保留；只有一次性迁移才把旧默认 S 改成 J。
+                        if (firstMigration)
+                            keep.KeyCombinationString = newKey;
+                    }
+                    else
+                    {
+                        r.Add(new osu.Game.Input.Bindings.RealmKeyBinding(SwaetAction.ToggleSettings,
+                            defaultCombination, "swaet", 0));
+                    }
+                });
+
+                Config.SidebarHotkeyMigrated = true;
+                SaveConfigQuietly();
+
+                SwaetLog.Log($"侧边栏快捷键已修正：Action=0 / Variant=0 只保留 1 条，清理 {removed} 条" +
+                             $"（原记录变体={variantsBefore}）");
+            }
+            catch (Exception e)
+            {
+                SwaetLog.Warn(e, "迁移侧边栏快捷键失败（已忽略）");
             }
         }
 
@@ -277,7 +341,7 @@ namespace SwaetPet
         /// 保证每个动作在 realm 里都至少有一条记录。
         ///
         /// lazer 的 <c>insertDefaults</c> 只在启动时跑一次，而我们的迁移是在挂载时跑的 ——
-        /// 如果迁移把某条记录删了（或者以前删过），那个动作在「快捷键」分组里就会显示成**空白**，
+        /// 如果迁移把某条记录删了（或者以前删过），那个动作在「按键设置」里就会显示成**空白**，
         /// 因为设置界面是直接读 realm 的。这里把缺的补上，用当前默认键。
         /// </summary>
         private void ensureHotkeyRows()
@@ -295,7 +359,7 @@ namespace SwaetPet
 
                 var missing = defaults
                               .GroupBy(b => (int)b.Action)
-                              .Where(g => existing.All(r => r.ActionInt != g.Key))
+                              .Where(g => existing.All(r => r.ActionInt != g.Key || r.Variant != 0))
                               .Select(g => g.First())
                               .ToList();
 
@@ -414,7 +478,8 @@ namespace SwaetPet
                 // 先把失效的旧快捷键清掉（必须在更新线程、且要在热键容器创建之前，
                 // 这样容器查 realm 会查到 0 条、直接回落到新的默认键）
                 migrateStaleChatBinding();
-                migrateHotkeyDefaults();
+                migrateRetiredHotkeys();
+                migrateSidebarHotkey();
                 ensureHotkeyRows();
                 dedupeHotkeyRows();
                 migrateRulesetDisplayName();
@@ -448,16 +513,15 @@ namespace SwaetPet
                     SwaetLog.Warn("没在模式列表里找到 swaet，热键未注册");
                 }
 
-                // 对话输入框：任何界面（选歌/暂停/打图）都能用
-                Chat = new SwaetChatBox(Config);
-                Game.Add(Chat);
+                // v0.5：一个粉色主侧边栏承载聊天 / 记录 / 二级设置。
+                // 不再有屏幕底部的旧输入框，避免同一套对话出现两个入口。
+                Sidebar = new SwaetSidebar(Config);
+                Game.Add(Sidebar);
+                SwaetLog.Log("v0.5 侧边栏已挂载");
 
-                // 设置：不再是自己注入的浮层，而是走 lazer 原生的「设置 → 游戏 → swaet」
-                // （见 SwaetRuleset.CreateSettings）。这里只订阅一下浮层打开事件，
-                // 顺手把只读项（好感度等）刷新一遍。
-                bindSettingsRefresh();
-
-                SwaetLog.Log("桌宠挂载完毕 ✓（快捷键可在设置 → 游戏 → swaet 桌宠 的「快捷键」里改）");
+                // 原生设置现在不再承载 swaet 的功能页，只保留侧边栏快捷键。
+                // 打开 / 收起侧边栏由 SwaetSidebar 自己订阅原生设置状态做互斥。
+                SwaetLog.Log("桌宠挂载完毕 ✓（设置入口：右侧标签 / Ctrl+Shift+J）");
 
                 // 落一次盘：把这次版本新增的配置项写进 config.json，
                 // 让配置文件总是带完整 schema（否则新加的项在文件里看不到、只能靠默认值）。
@@ -557,8 +621,8 @@ namespace SwaetPet
         ///
         /// 为什么非要抢在 GlobalActionContainer 前面：它把 **Ctrl 单独绑给了
         /// GlobalAction.HoldForHUD**，只要它在前，就会先吃掉 Ctrl 的按下事件，
-        /// 我们容器的修饰键累积永远凑不齐 Ctrl+Shift+S。
-        /// 而 Ctrl+Shift+S 在 lazer 里默认是「皮肤编辑器」，正是用户要解决的冲突。
+        /// 我们容器的修饰键累积永远凑不齐组合键。
+        /// v0.5 的侧边栏键已避开 Ctrl+Shift+S（皮肤编辑器）。
         /// </summary>
         private void mountHotkeys(SwaetHotkeyContainer hotkeys)
         {
@@ -580,26 +644,6 @@ namespace SwaetPet
 
             Game!.Add(hotkeys);
         }
-
-        /// <summary>
-        /// 设置浮层每次打开时，把只读项（好感度 / 快捷键说明）重新读一遍配置。
-        /// 设置界面本身走 lazer 原生的「设置 → 游戏 → swaet」，我们只负责刷新显示值。
-        /// </summary>
-        private void bindSettingsRefresh()
-        {
-            if (settingsRefreshBound || SettingsOverlay == null)
-                return;
-
-            settingsRefreshBound = true;
-
-            SettingsOverlay.State.BindValueChanged(v =>
-            {
-                if (v.NewValue == osu.Framework.Graphics.Containers.Visibility.Visible)
-                    SwaetSettingsUi.RefreshAll();
-            });
-        }
-
-        private bool settingsRefreshBound;
 
         // ==================== 运行时 ====================
 
@@ -627,18 +671,11 @@ namespace SwaetPet
                 Instance.Post(action);
         }
 
-        /// <summary>开关对话输入框；打开时顺便让她出现（选歌/暂停界面本来是不显示她的）。</summary>
-        public void ToggleChat()
-        {
-            Chat?.Toggle();
-
-            if (Chat?.IsOpen == true && !InEditor)
-                PetOverlay?.SetVisible(true);
-        }
+        /// <summary>开关主侧边栏。v0.5 里它同时就是聊天窗口。</summary>
+        public void ToggleChat() => Sidebar?.Toggle();
 
         /// <summary>
         /// 显示 / 隐藏她（对应设置里的「启用桌宠」总开关，会存盘）。
-        /// 快捷键默认 Ctrl+Shift+H。
         /// </summary>
         public void TogglePet()
         {
@@ -649,14 +686,11 @@ namespace SwaetPet
             SaveConfigQuietly();
             PetOverlay?.ApplyConfig();
 
-            if (!Config.Enabled)
-                Chat?.Close();
-
-            SwaetLog.Log(Config.Enabled ? "立绘已开启（快捷键）" : "立绘已关闭（快捷键）");
+            SwaetLog.Log(Config.Enabled ? "立绘已开启" : "立绘已关闭");
             SwaetSettingsUi.RefreshAll();
         }
 
-        /// <summary>静音开关：打开后打图不吐槽（聊天不受影响）。快捷键默认 Ctrl+Shift+M。</summary>
+        /// <summary>静音开关：打开后打图不吐槽（聊天不受影响）。</summary>
         public void ToggleMute()
         {
             if (Config == null)
@@ -723,50 +757,58 @@ namespace SwaetPet
         private int headPatCount;
 
         /// <summary>
-        /// 开关设置：打开 lazer 原生设置浮层并滚到侧栏里的 **swaet** 那一项
-        /// （和 osu! / osu!taiko / osu!mania 并列的位置）。
+        /// 开关主侧边栏。保留旧方法名，避免旧调用方/测试找不到入口。
+        /// 原生设置不再显示 swaet 功能页。
         /// </summary>
-        public void ToggleSettings()
+        public void ToggleSettings() => Sidebar?.Toggle();
+
+        /// <summary>收起侧边栏，打开 osu! 原生「输入」设置（改唯一的侧边栏快捷键）。</summary>
+        public void OpenNativeInputSettings()
         {
             try
             {
+                Sidebar?.Close();
+
                 if (SettingsOverlay == null)
                 {
-                    SwaetLog.Warn("拿不到 SettingsOverlay，打不开设置");
+                    SwaetLog.Warn("拿不到 SettingsOverlay，打不开原生按键设置");
                     return;
                 }
 
-                if (SettingsOverlay.State.Value == osu.Framework.Graphics.Containers.Visibility.Visible)
-                {
-                    SettingsOverlay.Hide();
-                    SwaetLog.Log("收起设置界面");
-                    return;
-                }
+                SwaetLog.Log("打开 osu! 原生输入设置（只留侧边栏快捷键）");
 
-                SwaetSettingsUi.RefreshAll();
-
-                try
+                SchedulerAddDelayed(() =>
                 {
-                    // 滚到我们那一节（内部用 Single()，万一还没建出来会抛，兜底成只打开浮层）
-                    SettingsOverlay.ShowAtControl<SwaetRulesetSettingsSubsection>();
-                    SwaetLog.Log("打开设置界面 → swaet 一节");
-                }
-                catch (Exception)
-                {
-                    SettingsOverlay.Show();
-                    SwaetLog.Log("打开设置界面（没定位到 swaet 一节，可在侧栏「游戏」下面点 swaet）");
-                }
+                    try
+                    {
+                        SettingsOverlay.ShowAtControl<osu.Game.Overlays.Settings.Sections.InputSection>();
+                    }
+                    catch (Exception)
+                    {
+                        SettingsOverlay.Show();
+                    }
+                }, 260);
             }
             catch (Exception e)
             {
-                SwaetLog.Error(e, "切换设置界面失败（已忽略）");
+                SwaetLog.Error(e, "打开原生按键设置失败（已忽略）");
             }
+        }
+
+        private void SchedulerAddDelayed(Action action, double delayMs)
+        {
+            // Watcher 是常驻图层，适合做延迟回调；没有就退回 Post。
+            if (Watcher != null)
+                Watcher.PostDelayed(action, delayMs);
+            else
+                Post(action);
         }
 
         /// <summary>设置改了：立刻生效 + 防抖保存（拖滑块不会每帧写文件）。</summary>
         public void NotifyConfigChanged()
         {
             PetOverlay?.ApplyConfig();
+            Sidebar?.ApplyConfig();
             saveSoon();
         }
 

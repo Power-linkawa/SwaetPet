@@ -30,13 +30,6 @@ namespace SwaetPet
         private double nextCharTime;
         private double hideTime;
 
-        /// <summary>
-        /// 预览模式：设置面板开着的时候用。
-        /// 这时候气泡**常驻不淡出**，让主人一边拖位置滑块一边看到它往哪走
-        /// （以前只能在脑子里猜坐标，纯反人性）。
-        /// </summary>
-        private bool previewMode;
-
         // lazer 风格的配色
         private static readonly Color4 panel_colour = new Color4(18, 16, 22, 242);
         private static readonly Color4 border_colour = new Color4(255, 255, 255, 38);
@@ -147,7 +140,7 @@ namespace SwaetPet
                         SwaetPlugin.Instance.PetOverlay?.SetTalking(false);
                     }
                 }
-                else if (!previewMode && hideTime > 0 && Time.Current >= hideTime)
+                else if (hideTime > 0 && Time.Current >= hideTime)
                 {
                     hideTime = 0;
                     this.FadeOut(400, Easing.OutQuint);
@@ -160,47 +153,18 @@ namespace SwaetPet
             }
         }
 
-        /// <summary>
-        /// 常驻显示一段预览文字（设置面板开着时用）。
-        /// 不走打字机、不自动淡出 —— 主人拖滑块的时候要能一直看着它。
-        /// </summary>
-        public void ShowPreview(string text)
+        /// <summary>侧边栏打开时立刻收起自由气泡（两组不能同现）。</summary>
+        public void HideNow()
         {
-            try
-            {
-                previewMode = true;
-                fullText = text ?? "";
-                typing = false;
-                shownChars = fullText.Length;
-                hideTime = 0;
-                flow.Text = fullText;
-                this.FadeTo((float)Math.Clamp(config.BubbleAlpha, 0.2, 1.0), 180, Easing.OutQuint);
-            }
-            catch (Exception e)
-            {
-                SwaetLog.Error(e, "气泡预览失败（已忽略）");
-            }
-        }
-
-        /// <summary>退出预览：如果不是真的在说话，就淡出。</summary>
-        public void HidePreview()
-        {
-            if (!previewMode)
-                return;
-
-            previewMode = false;
-            fullText = "";
-            shownChars = 0;
-            flow.Text = "";
+            typing = false;
             hideTime = 0;
-            this.FadeOut(300, Easing.OutQuint);
+            this.FadeOut(120, Easing.OutQuint);
         }
 
         public void Say(string text)
         {
             try
             {
-                previewMode = false;   // 真的说话时，预览让位
                 fullText = text ?? "";
                 hideTime = 0;
 

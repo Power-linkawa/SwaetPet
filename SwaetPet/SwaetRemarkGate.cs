@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text.RegularExpressions;
@@ -216,26 +216,7 @@ namespace SwaetPet
         /// 不像真人的回复」→ 我们要给她**真实候选列表**（见 <see cref="MapLibrary"/>）。
         /// </summary>
         public static bool AsksRecommendation(string? userText)
-        {
-            if (string.IsNullOrWhiteSpace(userText))
-                return false;
-
-            foreach (string mark in recommend_marks)
-            {
-                if (userText!.Contains(mark, StringComparison.OrdinalIgnoreCase))
-                    return true;
-            }
-
-            return false;
-        }
-
-        /// <summary>「推荐一张」的标记（见 <see cref="AsksRecommendation"/>）。</summary>
-        private static readonly string[] recommend_marks =
-        {
-            "推荐", "建议我打", "打什么", "打哪张", "打哪首", "有什么图", "有什么歌", "挑一张", "挑首",
-            "挑一个", "换一张", "来一张", "找一张", "找首", "选一张", "选首", "哪张好", "哪首好",
-            "随便来", "随便挑", "给点建议", "玩什么", "练什么",
-        };
+            => RecommendIntent.Classify(userText) == RecommendTarget.Map;
 
         /// <summary>「他问的是能不能打，你却念了一串数据」时的重说提醒。</summary>
         public static string BuildJudgementWarning(string? currentMapName)

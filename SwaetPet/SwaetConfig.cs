@@ -9,7 +9,7 @@ namespace SwaetPet
 {
     /// <summary>
     /// swaet 插件的全部可调参数。存成 JSON，放在 lazer 数据目录的 swaet/config.json。
-    /// 所有设置都能在游戏内的「swaet 设置」面板里改。
+    /// v0.5 起所有设置都在主侧边栏 → 二级设置侧边栏里改。
     /// </summary>
     public class SwaetConfig
     {
@@ -307,8 +307,25 @@ namespace SwaetPet
         /// <summary>立绘常驻：任何界面都显示她（谱面编辑器除外）。关掉就只在打图时出现</summary>
         public bool PetAlwaysOn { get; set; } = false;
 
-        /// <summary>对话常驻：输入框一直开着，不用每次都点她</summary>
+        /// <summary>
+        /// v0.4 的「对话常驻」开关。v0.5 改成主侧边栏 + 二级设置侧边栏，
+        /// 已经没有任何代码读它；字段留着只为旧 config.json 能正常反序列化。
+        /// </summary>
         public bool ChatAlwaysOn { get; set; } = false;
+
+        // ================== v0.5 侧边栏 ==================
+
+        /// <summary>
+        /// 侧边栏吸附方向：true = 屏幕右半屏，false = 左半屏。
+        /// v0.5 不再允许自由移动 / 自由缩放：固定占据半屏宽、整屏高，只能左右吸附。
+        /// </summary>
+        public bool SidebarDockedRight { get; set; } = true;
+
+        /// <summary>
+        /// v0.5 一次性快捷键迁移标记：旧版 ToggleSettings 在 realm 里可能有多条
+        /// （实测 98,265 和 1,3,92 同时存在，前者把 J 顶掉）。只清一次，之后玩家改键不再被覆盖。
+        /// </summary>
+        public bool SidebarHotkeyMigrated { get; set; }
 
         /// <summary>打图时隐藏立绘（只听声音 / 只留气泡）</summary>
         public bool HidePetDuringGameplay { get; set; } = false;

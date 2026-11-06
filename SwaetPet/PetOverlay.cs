@@ -23,61 +23,31 @@ namespace SwaetPet
         private SwaetTextures? textures;
 
         /// <summary>
-        /// 用来判断「设置面板是不是开着」。
-        /// 开着的时候气泡会进入**预览常驻**模式 ——
-        /// 主人拖「气泡横向/纵向微调」时能当场看到气泡往哪走（不然只能对着数字猜）。
+        /// 主侧边栏是否开着。侧边栏和自由立绘 / 自由气泡**互斥**：
+        /// 侧边栏一开，自由层整体淡出；关掉后自由立绘按原规则恢复。
         /// </summary>
-        [Resolved]
-        private osu.Game.Overlays.SettingsOverlay? settingsOverlay { get; set; }
+        private bool sidebarOpen;
 
-        private bool previewShown;
-
-        /// <summary>
-        /// 设置页是不是开着。
-        ///
-        /// 两个来源（<see cref="SetSettingsPageOpen"/> 会去重，重复上报没关系）：
-        ///   ① <c>settingsOverlay.State</c> 的变化 —— **权威来源**，见 LoadComplete 里的订阅；
-        ///   ② 设置面板自己的 LoadComplete / Dispose —— 只在第一次打开和真正销毁时才跑，
-        ///      关掉再打开时面板实例被复用，所以**单靠它一定会不同步**（实测踩到）。
-        /// </summary>
-        private bool settingsPageOpen;
-
-        public void SetSettingsPageOpen(bool open)
+        public void SetSidebarOpen(bool open)
         {
-            if (settingsPageOpen == open)
+            if (sidebarOpen == open)
                 return;
 
-            settingsPageOpen = open;
-            refreshVisibility();
+            sidebarOpen = open;
 
             if (open)
             {
-                // ★ 用户明确要求：关了「立绘常驻」就不该还杵在那里。
-                //   设置页开着时分两种情况：
-                //     • 立绘常驻**开** → 立绘保持显示（顺便还能拖她调位置）
-                //     • 立绘常驻**关** → 立绘立刻淡出，画面上只留气泡预览
-                //   （真正的位置反馈是气泡预览，见 refreshVisibility 里的 PetShouldShow）
-                if (!config.PetAlwaysOn)
-                    petContainer.FadeTo(0f, 200, Easing.OutQuint);
-
-                bubble.ShowPreview(bubble_preview_text);
-                previewShown = true;
-
-                // 真机验证用：把「立绘到底该不该出现」的结论打出来。
-                // （这条以前写的是「立绘强制显示」，和现在的行为正好相反 —— 日志会误导排查）
-                SwaetLog.Log(config.PetAlwaysOn
-                    ? "设置页打开：立绘常驻已开 → 立绘保持显示 + 气泡进入预览常驻"
-                    : $"设置页打开：立绘常驻未开 → 立绘隐藏（PetShouldShow={PetShouldShow}），只留气泡预览");
+                bubble.HideNow();
+                // 自由层立即消失：不等 FadeOut，避免滑入的 380ms 里和侧边栏同屏。
+                this.Alpha = 0;
             }
 
-            if (!open)
-            {
-                bubble.HidePreview();
-                previewShown = false;
-            }
+            refreshVisibility();
+
+            SwaetLog.Log(open
+                ? "主侧边栏打开 → 自由立绘 / 自由气泡收起"
+                : "主侧边栏关闭 → 自由立绘 / 气泡恢复（按常驻与游戏状态）");
         }
-
-        private const string bubble_preview_text = "（气泡预览）拖上面的「微调」滑块，或者直接拖我 —— 位置会实时变";
 
         private Container petContainer = null!;
         private Sprite petSprite = null!;
@@ -86,7 +56,19 @@ namespace SwaetPet
         private Texture? currentTexture;
         private string currentSpriteName = "plstand";
         private Texture? emotionTexture;
+        private string? emotionSpriteName;
         private double emotionEndTime;
+
+        /// <summary>
+        /// 立绘纹理变了（说话 / 表情 / 表情结束回到站立）就通知订阅者。
+        /// v0.5 的侧边栏头像用这个和自由立绘保持同一张脸，而不是各画各的。
+        /// </summary>
+        public event Action<string>? PortraitChanged;
+
+        /// <summary>当前真正显示的立绘资源名（表情优先于说话 / 站立）。</summary>
+        public string CurrentTextureName => emotionTexture != null && Time.Current < emotionEndTime
+            ? emotionSpriteName ?? currentSpriteName
+            : currentSpriteName;
 
         private bool draggingPet;
         private bool draggingBubble;
@@ -207,37 +189,10 @@ namespace SwaetPet
             WantedVisible = false;
             Alpha = 0;
 
-            // ★ 设置页「开着 / 关了」必须**以浮层自己的状态为准**，不能只靠设置面板上报：
-            //   实测设置面板实例会被复用 —— 关掉再打开时既不会 Dispose 也不会再走 LoadComplete，
-            //   于是 SetSettingsPageOpen(true) 不再执行，后果有两个：
-            //     ① 气泡预览再也回不来（只有拖一下滑块走 ApplyConfig 才会回来）
-            //     ② settingsPageOpen 卡在 true → 没开「立绘常驻」时关掉设置页立绘也不回来
-            //   （这就是踩坑记录第 74 条说的：判断自己该不该显示的逻辑要挂在别人的 bindable 上）
-            try
-            {
-                if (settingsOverlay != null)
-                {
-                    settingsOverlay.State.BindValueChanged(e => SetSettingsPageOpen(e.NewValue == Visibility.Visible), true);
-                    SwaetLog.Log("设置浮层状态已订阅（设置页开/关都会立刻反映到立绘和气泡预览）");
-                }
-                else
-                {
-                    // [Resolved] 拿不到时是**静默为 null**，不写日志的话这个功能会无声失效
-                    SwaetLog.Warn("没拿到 SettingsOverlay：设置页开/关只能靠设置面板上报（关掉再打开可能不同步）");
-                }
-            }
-            catch (Exception e)
-            {
-                SwaetLog.Error(e, "订阅设置浮层状态失败（已忽略）");
-            }
-
             // 开了「立绘常驻」就一进游戏就显示（主菜单/选歌界面也能看到她并拖动）
             if (config.PetAlwaysOn)
                 SetVisible(true);
         }
-
-        /// <summary>设置页打开后，气泡预览第一次真正显示出来时打一行它的屏幕空间范围。</summary>
-        private bool bubbleQuadLogged;
 
         protected override void Update()
         {
@@ -252,14 +207,7 @@ namespace SwaetPet
                 if (bubble != null && DrawWidth > 1)
                     bubble.Width = Math.Max(160, DrawWidth * (float)Math.Clamp(config.BubbleWidth, 0.05, 1.0));
 
-                if (emotionTexture != null && Time.Current >= emotionEndTime)
-                {
-                    emotionTexture = null;
-                    setSprite(currentSpriteName, instant: true);
-                }
-
-                // 说话时点的表情：到点了才换上去
-                updatePendingEmotion();
+                TickPortraitState();
 
                 pollHeadStroke();
 
@@ -270,21 +218,6 @@ namespace SwaetPet
                 var mouse = GetContainingInputManager()?.CurrentState?.Mouse;
                 if (mouse != null && petSprite != null)
                     updateHoverScale(PetShouldShow && petSprite.ReceivePositionalInputAt(mouse.Position), mouse.Position);
-
-                // 设置页开着时，把气泡预览的**屏幕空间范围**打一行：
-                // ① 证明预览真的显示出来了（Alpha > 0.5），② 真机验证/排查时照着这个范围直接按就行，
-                //    不用再拿局部坐标 × 1.875 去猜（实测猜错过两次）。
-                if (settingsPageOpen && !bubbleQuadLogged && bubble.Alpha > 0.5f && DrawWidth > 1)
-                {
-                    var q = bubble.ScreenSpaceDrawQuad;
-                    bubbleQuadLogged = true;
-                    SwaetLog.Log($"气泡预览已显示：屏幕空间范围=({q.TopLeft.X:F0},{q.TopLeft.Y:F0})-({q.BottomRight.X:F0},{q.BottomRight.Y:F0}) " +
-                                 $"局部位置=({config.BubbleX:F3},{config.BubbleY:F3}) 气泡宽={bubble.Width:F0}(局部)");
-                }
-                else if (!settingsPageOpen)
-                {
-                    bubbleQuadLogged = false;
-                }
             }
             catch (Exception e)
             {
@@ -476,29 +409,21 @@ namespace SwaetPet
                 if (Suppressed)
                     petVisible = false;
 
-                // ★ 立绘本身**只按上面的规则**：用户明确要求「关了立绘常驻就不该还杵在那里」。
-                //   但**图层**在设置页开着时要保持可见 —— 否则气泡预览会跟着一起透明。
-                //   所以两者分开：图层可见 = 显示立绘 或（设置页开着 且 气泡没关）。
-                bool visible = petVisible || (settingsPageOpen && config.BubbleEnabled);
+                // 侧边栏打开时，自由立绘 / 自由气泡整体让位（两组互斥）。
+                bool freeVisible = petVisible && !sidebarOpen;
 
-                // 设置页开着且没开「立绘常驻」→ 立绘一律不显示（用户要求：关了常驻就不该还杵在那里）
-                PetShouldShow = petVisible && !(settingsPageOpen && !config.PetAlwaysOn);
+                bool visible = freeVisible;
+                PetShouldShow = freeVisible;
 
-                // 立绘「显示 / 隐藏」是用户最在意的状态之一，变化时留一行日志（排查时一眼能看到）
                 if (PetShouldShow != lastPetShouldShow)
                 {
                     lastPetShouldShow = PetShouldShow;
-                    SwaetLog.Log($"立绘{(PetShouldShow ? "显示" : "隐藏")}：" +
-                                 $"立绘常驻={config.PetAlwaysOn} 设置页={settingsPageOpen} " +
+                    SwaetLog.Log($"自由立绘{(PetShouldShow ? "显示" : "隐藏")}：" +
+                                 $"立绘常驻={config.PetAlwaysOn} 侧边栏={sidebarOpen} " +
                                  $"游戏需要={wantedByGame} 图层={WantedVisible}");
 
-                    // ★ 用户要求：她**从屏幕上不见了，输入框也要跟着消失**（否则会「关不掉」）。
-                    //   注意用 ForceClose：常驻模式下普通 Close() 是不给关的。
                     if (!PetShouldShow)
-                    {
-                        SwaetPlugin.Instance.Chat?.ForceClose();
                         sayBlockedLogged = false;
-                    }
                 }
 
                 if (WantedVisible == visible)
@@ -718,16 +643,47 @@ namespace SwaetPet
             };
 
             emotionTexture = textures?.Get(name);
+            emotionSpriteName = name;
             emotionEndTime = Time.Current + seconds * 1000;
 
             if (emotionTexture != null)
                 petSprite.Texture = emotionTexture;
+
+            PortraitChanged?.Invoke(name);
         }
 
         /// <summary>待切换的表情（先说话、过后再换脸）。</summary>
         private string? pendingEmotion;
         private double pendingEmotionAt;
         private double pendingEmotionSeconds;
+
+        /// <summary>
+        /// 推进表情的「到点切换 / 到点结束」。
+        ///
+        /// ⚠️ 必须能被侧边栏单独调用：侧边栏展开时本图层 <c>Alpha = 0</c>，
+        /// osu.Framework 会把它判成 IsPresent=false，整个 <see cref="Update"/> 都不再跑。
+        /// 以前把计时写死在 Update 里，结果侧边栏一开，500ms 的延后表情永远不落地，
+        /// 头像就一直停在旧表情上（真机日志：展开期间只有「表情：…」，没有「立绘已切换」）。
+        /// </summary>
+        public void TickPortraitState()
+        {
+            try
+            {
+                if (emotionTexture != null && Time.Current >= emotionEndTime)
+                {
+                    emotionTexture = null;
+                    emotionSpriteName = null;
+                    setSprite(currentSpriteName, instant: true);
+                }
+
+                // 说话时点的表情：到点了才换上去
+                updatePendingEmotion();
+            }
+            catch (Exception e)
+            {
+                SwaetLog.Error(e, "推进表情状态失败（已忽略）");
+            }
+        }
 
         /// <summary>到点了就把延后的表情换上。</summary>
         private void updatePendingEmotion()
@@ -750,6 +706,9 @@ namespace SwaetPet
             "sad" => "plsad",
             "shock" => "plshock",
             "shy" => "plshy",
+            "sleep" => "plsleep",
+            "grabbed" => "plgrabbed",
+            "watching" => "plwatching",
             _ => "plstand"
         };
 
@@ -765,6 +724,7 @@ namespace SwaetPet
                 petSprite.Texture = currentTexture;
 
             updateSpriteSize();
+            PortraitChanged?.Invoke(name);
         }
 
         private void updateSpriteSize()
@@ -789,16 +749,8 @@ namespace SwaetPet
                 applyPositions();
                 bubble.ApplyConfig();
 
-                // 统一走可见性计算：总开关、立绘常驻、透明度都会在这里生效
+                // 统一走可见性计算：总开关、立绘常驻、透明度、侧边栏互斥都会在这里生效
                 refreshVisibility(logWhenShown: true);
-
-                // 设置页开着时，任何一次改动都把气泡预览顶回常驻状态
-                // —— 拖「气泡微调」滑块走的就是这条路，所以位置变化能实时看到。
-                if (settingsPageOpen)
-                {
-                    bubble.ShowPreview(bubble_preview_text);
-                    previewShown = true;
-                }
             }
             catch (Exception e)
             {
@@ -848,13 +800,24 @@ namespace SwaetPet
         /// </summary>
         public bool Say(string text)
         {
-            if (!config.BubbleEnabled || string.IsNullOrWhiteSpace(text))
+            if (string.IsNullOrWhiteSpace(text))
                 return false;
 
-            // ⚠️ 用户要求：她**从屏幕上消失之后不该再弹气泡、也不该说话**。
-            //    图层隐藏（WantedVisible=false）或立绘被藏起来（设置页开着且没开常驻）都算「不在画面上」。
+            bool sidebarOpen = SwaetPlugin.Instance.Sidebar?.IsOpen == true;
+
+            // 气泡关掉时，主侧边栏仍然可以聊天。
+            if (!config.BubbleEnabled && !sidebarOpen)
+                return false;
+
+            // 她不在画面上时：不开气泡；但侧边栏开着的话，回复还是要进侧边栏。
             if (!WantedVisible || !PetShouldShow)
             {
+                if (sidebarOpen)
+                {
+                    SwaetPlugin.Instance.Sidebar?.OnSwaetSaid(text);
+                    return true;
+                }
+
                 if (!sayBlockedLogged)
                 {
                     sayBlockedLogged = true;
@@ -869,6 +832,15 @@ namespace SwaetPet
 
             try
             {
+                // 主侧边栏开着时只进聊天记录，不再额外弹一个气泡（避免同一句出现两次）。
+                if (sidebarOpen)
+                {
+                    SwaetPlugin.Instance.Sidebar?.OnSwaetSaid(text);
+                    SetTalking(true);
+                    punchScale();
+                    return true;
+                }
+
                 bubble.Say(text);
                 SetTalking(true);
                 punchScale();
@@ -944,15 +916,6 @@ namespace SwaetPet
 
             // Q 弹：鼠标碰到她就变大（先判这个，再处理拖动）
             updateHoverScale(onPet, e.ScreenSpaceMousePosition);
-
-            // 「设置页里按下却没打中气泡」是最容易搞错的一步（气泡范围/alpha 到底是多少）→ 留一行日志
-            if (settingsPageOpen && !onBubble)
-            {
-                var bq = bubble.ScreenSpaceDrawQuad;
-                SwaetLog.Log($"设置页里按下 ({e.ScreenSpaceMousePosition.X:F0},{e.ScreenSpaceMousePosition.Y:F0})：" +
-                             $"气泡 alpha={bubble.Alpha:F2} 气泡范围=({bq.TopLeft.X:F0},{bq.TopLeft.Y:F0})-({bq.BottomRight.X:F0},{bq.BottomRight.Y:F0})" +
-                             (onPet ? " → 打中立绘" : " → 谁都没打中"));
-            }
 
             if (onBubble)
             {
@@ -1069,16 +1032,18 @@ namespace SwaetPet
 
             if (isClick)
             {
-                // ★ 单击她本人：默认是开关对话框；开了「对话常驻」就只是把光标放回输入框
-                if (config.ChatAlwaysOn)
+                // v0.5：点她 = 打开主侧边栏；已经开着就把光标送回输入框。
+                var sidebar = SwaetPlugin.Instance.Sidebar;
+
+                if (sidebar?.IsOpen == true)
                 {
-                    SwaetLog.Log("单击立绘 → 聚焦对话输入框（对话常驻）");
-                    SwaetPlugin.Instance.Chat?.FocusInput();
+                    SwaetLog.Log("单击立绘 → 聚焦侧边栏输入框");
+                    sidebar.FocusInput();
                 }
                 else
                 {
-                    SwaetLog.Log("单击立绘 → 开关对话输入框");
-                    SwaetPlugin.Instance.ToggleChat();
+                    SwaetLog.Log("单击立绘 → 打开主侧边栏");
+                    sidebar?.Open();
                 }
             }
             else if (wasDraggingPet)

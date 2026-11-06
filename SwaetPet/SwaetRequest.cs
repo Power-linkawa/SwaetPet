@@ -39,6 +39,19 @@ namespace SwaetPet
     }
 
     /// <summary>
+    /// 「推荐」到底在推荐什么。用户 2026-11-06：
+    /// 「推荐一个 nanahira 的歌」被她当成「推荐一张图打」，拿谱库候选硬答。
+    /// 所以先分领域，只有 <see cref="Map"/> 才允许进谱库推荐模板。
+    /// </summary>
+    public enum RecommendTarget
+    {
+        None,
+        Map,
+        Music,
+        Other,
+    }
+
+    /// <summary>
     /// 「推荐一张图打」里带的**条件**（用户 2026-10-24：他让推荐 rf10 的切图，她给了 3.7 星）。
     /// </summary>
     public readonly record struct MapRequest(
@@ -51,6 +64,91 @@ namespace SwaetPet
     {
         /// <summary>他说的是「适合我水平 / 我能打」——要结合他自报的水平，不是只看现在这张图的星数。</summary>
         public bool SuitSelf { get; init; }
+    }
+
+    /// <summary>
+    /// 先判断他是在要「谱面推荐」「歌 / 音乐推荐」还是别的推荐。
+    /// 这一步只做**领域分流**，不生成任何回答模板。
+    /// </summary>
+    public static class RecommendIntent
+    {
+        private static readonly string[] request_marks =
+        {
+            "推荐", "来一", "来点", "找一", "找点", "挑", "选", "换一", "有什么", "哪张", "哪首",
+            "给点", "想听", "听什么", "练什么", "玩什么", "打什么", "打哪",
+        };
+
+        private static readonly string[] music_marks =
+        {
+            "歌", "歌曲", "曲子", "音乐", "歌手", "专辑", "唱", "song", "artist", "vocal", "band",
+            "乐团", "作曲", "翻唱", "remix", "歌单", "听什么", "哪首",
+        };
+
+        private static readonly string[] map_marks =
+        {
+            "图", "谱", "打图", "打歌", "星", "难度", "键型", "mania", "rf", "reform", "ln",
+            "段", "bpm", "jack", "tech", "长条", "纵连", "双押", "切图", "4k", "5k", "6k", "7k",
+            "8k", "9k", "打什么", "打哪张", "打哪首", "哪张", "换一张", "来一张", "找一张",
+            "选一张", "挑一张", "有什么图", "练什么",
+        };
+
+        public static RecommendTarget Classify(string? text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return RecommendTarget.None;
+
+            string t = text!.Trim();
+
+            if (!containsAny(t, request_marks))
+                return RecommendTarget.None;
+
+            // 「一首 / 哪首 / 歌单」是明确的音乐形状；即使句子里带了「打图」，
+            // 也是在问「适合打图的歌」，不能反过来塞谱库候选。
+            bool music = containsAny(t, music_marks)
+                         || Regex.IsMatch(t, @"一?首|哪首|歌单|听什么", RegexOptions.IgnoreCase);
+
+            bool map = containsAny(t, map_marks)
+                       || Regex.IsMatch(t, @"(?:推荐|来|找|选|挑|给).{0,5}一张");
+
+            if (music)
+                return RecommendTarget.Music;
+
+            if (map)
+                return RecommendTarget.Map;
+
+            return RecommendTarget.Other;
+        }
+
+        private static bool containsAny(string text, string[] marks)
+        {
+            foreach (string mark in marks)
+            {
+                if (text.Contains(mark, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>搜索词：把「推荐一个 X 的歌」压成「X 歌曲」，别把「推荐」带进查询。</summary>
+    public static class MusicRequest
+    {
+        public static string SearchQuery(string? text)
+        {
+            if (RecommendIntent.Classify(text) != RecommendTarget.Music)
+                return "";
+
+            string q = text!.Trim();
+
+            q = Regex.Replace(q,
+                @"(推荐|给我|帮我|请|你|我想|想听|来|找|挑|选|换|有什么|哪首|一首|几首|一个|一些|点|的|歌|歌曲|曲子|音乐|歌手|专辑|呗|吧|吗|呀|啊|呢|一下|好听)",
+                " ");
+
+            q = Regex.Replace(q, @"\s+", " ").Trim().Trim('，', ',', '。', '！', '!', '？', '?', '～', '~');
+
+            return q.Length >= 2 ? q + " 歌曲" : "";
+        }
     }
 
 
@@ -197,6 +295,10 @@ namespace SwaetPet
                 return default;
 
             string t = text!.Trim();
+
+            // 只处理**谱面**推荐；「推荐一个 nanahira 的歌」是音乐，不能进谱库候选。
+            if (RecommendIntent.Classify(t) != RecommendTarget.Map)
+                return default;
 
             bool want = t.Contains("推荐", StringComparison.Ordinal)
                         || t.Contains("来一张", StringComparison.Ordinal)

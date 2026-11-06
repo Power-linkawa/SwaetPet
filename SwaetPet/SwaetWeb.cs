@@ -58,6 +58,17 @@ namespace SwaetPet
 
             string t = text!.Trim();
 
+            // ★ 用户在 2026-11-06 让推荐「nanahira 的歌」时，旧路径当成谱面推荐，
+            //   把「推荐」送进搜索也查不出歌单。音乐推荐单独拼查询词，且优先于
+            //   「打图」上下文判断（「适合打图的歌」仍然是在问歌）。
+            if (RecommendIntent.Classify(t) == RecommendTarget.Music)
+            {
+                string musicQuery = MusicRequest.SearchQuery(t);
+
+                if (musicQuery.Length >= 2)
+                    return (true, musicQuery, "音乐推荐");
+            }
+
             // 问游戏里的事（难度/键型/星数/这张图）→ 她手里有数据，不搜。
             // 例外：问的是**玩家/论坛/贴吧/Reddit 的评价或讨论** —— 那是外面的事，该搜。
             if (SwaetRemarkGate.AsksAboutGame(t) && !LooksLikeCommunity(t))
@@ -70,7 +81,20 @@ namespace SwaetPet
             string? hit = FirstHit(t, external_marks);
 
             if (hit == null)
+            {
+                // ★ 2026-11-06：识别器没认出来的**问题**，不要硬套本地模板；
+                //   只要不是关于他自己 / 她自己的私事，就按他的话实时搜一次再答。
+                //   这就是「实现有问题时，也要能实时搜索和回答」的兜底。
+                if (LooksLikeQuestion(t))
+                {
+                    string fallback = Keywordize(CleanQuery(t), t);
+
+                    if (fallback.Length >= 2)
+                        return (true, fallback.Length > 120 ? fallback[..120] : fallback, "通用问题兜底");
+                }
+
                 return (false, "", "");
+            }
 
             string q = CleanQuery(t);
 
@@ -177,6 +201,9 @@ namespace SwaetPet
                 + @"我想知道|我想问|想问问|问一下|说一下|说说看|说说|一下|查一查|查查|搜一搜|搜搜)[，,。！!？?\s]*)+",
                 "");
 
+            // 「推荐个游戏 / 推荐点吃的」→ 去掉请求词，别拿「推荐」本身去搜。
+            q = Regex.Replace(q, @"^推荐(一下|点|个|一个|一首|一张)?\s*", "");
+
             // 结尾的语气词
             q = Regex.Replace(q, @"[，,。！!？?～~\s]*(吗|呢|吧|啊|呀|哇|哦|嘛|来着|了|的)\s*$", "");
             q = q.Trim().Trim('，', ',', '。', '！', '!', '？', '?', '～', '~').Trim();
@@ -189,7 +216,7 @@ namespace SwaetPet
             foreach (string w in new[]
                      {
                          "心情", "难过", "开心", "好累", "困", "睡不着", "晚饭", "午饭", "早饭", "吃了什么",
-                         "喜欢你", "想抱", "陪我", "摸摸", "你怎么样", "你在干嘛",
+                         "喜欢你", "喜欢我", "想抱", "陪我", "摸摸", "你怎么样", "你在干嘛",
                      })
             {
                 if (text.Contains(w, StringComparison.Ordinal))
@@ -199,6 +226,11 @@ namespace SwaetPet
             // 只在说"我"自己、而且没提到外面的事 → 当私事
             return false;
         }
+
+        /// <summary>像在问事实 / 东西，而不是闲聊或命令。</summary>
+        private static bool LooksLikeQuestion(string text)
+            => text.Contains('?') || text.Contains('？')
+               || Regex.IsMatch(text, @"什么|怎么|为什么|哪|谁|多少|如何|是否|有没有|吗|呢|请问");
 
         private static string? FirstHit(string text, string[] marks)
         {

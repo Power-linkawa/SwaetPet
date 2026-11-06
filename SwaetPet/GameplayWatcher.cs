@@ -118,11 +118,134 @@ namespace SwaetPet
 
         private long lastPollTick;
 
+        /// <summary>这一局是什么时候开始的；聊天 / 评论只拿本局的活动记录，不把上一局的数字当现在。</summary>
+        public long PlayStartedAtMs { get; private set; }
+
+        /// <summary>这一局的编号；换图 / 重开会变，旧快照不能再用。</summary>
+        public long CurrentPlayToken { get; private set; }
+
         /// <summary>哨兵用：打图采样卡住时强制下一次 Update 立刻重采（不重置成绩数据）。</summary>
         public void RecoverStale()
         {
             nextPollTime = 0;
             lastPollTick = Environment.TickCount64;
+        }
+
+        /// <summary>
+        /// 把一条打图快照刷新成**现在**的数据。评论请求发出去之前调用，
+        /// 避免「断连时采的 218 连」到几秒后才被说出来。
+        ///
+        /// 只刷新实时字段，事件专用的 <see cref="SwaetScene.ValueBefore"/> / 里程碑保留。
+        /// 换图 / 已经离开 Player 时返回 false，这条旧评论就不要说了。
+        /// </summary>
+        public bool RefreshScene(SwaetScene scene)
+        {
+            if (!NeedsLiveRefresh(scene.Type))
+                return true;
+
+            if (!inGameplay || score == null)
+                return false;
+
+            if (scene.PlayToken > 0 && scene.PlayToken != CurrentPlayToken)
+                return false;
+
+            try
+            {
+                double acc = normaliseAcc(score.Accuracy.Value);
+                int combo = score.Combo.Value;
+
+                scene.Combo = combo;
+                scene.Acc = acc > 0 ? acc : scene.Acc;
+                scene.Miss = countMisses();
+                scene.Hp = health?.Health.Value ?? scene.Hp;
+                scene.Score = score.TotalScore.Value;
+                scene.MaxCombo = Math.Max(maxComboSeen, combo);
+                scene.Progress = progressNow();
+                scene.Section = sectionName(scene.Progress);
+                scene.DensityNow = currentNps();
+                scene.AccTrend = scene.Acc > 0 && lastAcc > 0
+                    ? (scene.Acc - lastAcc > 0.15 ? "在回升" : scene.Acc - lastAcc < -0.15 ? "在往下掉" : "还算稳")
+                    : "还算稳";
+
+                if (pattern != null)
+                {
+                    try
+                    {
+                        scene.PatternNow = pattern.DescribeCurrent(score.Time.Current);
+                    }
+                    catch
+                    {
+                        // 忽略
+                    }
+                }
+
+                scene.LevelNote = buildLevelNote(scene);
+                scene.CapturedAtMs = DateTimeOffset.Now.ToUnixTimeMilliseconds();
+                return true;
+            }
+            catch (Exception e)
+            {
+                SwaetLog.Warn(e, "刷新打图快照失败（已忽略）");
+                return false;
+            }
+        }
+
+        /// <summary>响应回来时再核对：同一局、数据还没过期，才允许把这条评论说出口。</summary>
+        public bool SceneStillCurrent(SwaetScene scene, int maxAgeMs = 15_000)
+        {
+            if (!NeedsLiveRefresh(scene.Type))
+                return true;
+
+            if (!inGameplay || score == null)
+                return false;
+
+            if (scene.PlayToken > 0 && scene.PlayToken != CurrentPlayToken)
+                return false;
+
+            if (scene.CapturedAtMs <= 0)
+                return true;
+
+            return DateTimeOffset.Now.ToUnixTimeMilliseconds() - scene.CapturedAtMs <= maxAgeMs;
+        }
+
+        /// <summary>只有打图中的实时事件才需要刷新；结算 / 摸头 / 选歌不属于这一类。</summary>
+        private static bool NeedsLiveRefresh(string type)
+            => type is "break" or "miss" or "accdrop" or "accrise" or "lowhp" or "section" or "daily";
+
+        /// <summary>
+        /// 给聊天 / 评论的「当前实时数据」块。它排在活动记录之后，明确告诉模型：
+        /// 旧的 218 连 / miss 0 只是历史，以这里为准。
+        /// </summary>
+        public string DescribeLiveForPrompt()
+        {
+            if (!inGameplay || score == null || LastPollAgeMs < 0 || LastPollAgeMs > 1500)
+                return "";
+
+            try
+            {
+                int combo = score.Combo.Value;
+                double acc = normaliseAcc(score.Accuracy.Value);
+                int miss = countMisses();
+                double progress = progressNow();
+
+                if (acc <= 0 && combo <= 0 && miss <= 0)
+                    return "";
+
+                var sb = new StringBuilder();
+                sb.Append($"【当前实时数据（刚刚读取，优先于任何旧记录）】现在 {combo} 连");
+                if (acc > 0)
+                    sb.Append($"，acc {acc:F2}%");
+                sb.Append($"，{miss} miss");
+                if (progress > 0)
+                    sb.Append($"，进度 {progress * 100:F0}%");
+                sb.Append("。");
+                return sb.ToString();
+            }
+            catch (Exception e)
+            {
+                SwaetLog.Warn(e, "读取实时打图数据失败（已忽略）");
+                return "";
+            }
         }
 
         /// <summary>
@@ -870,13 +993,15 @@ namespace SwaetPet
             sunnyLnRatio = 0;
             sunnyText = "";
             inGameplay = true;
+            PlayStartedAtMs = DateTimeOffset.Now.ToUnixTimeMilliseconds();
+            CurrentPlayToken++;
             nextPollTime = Time.Current + 1000;
 
             // 新的一局：把「本局已评论次数」清零（配合设置里的每局上限）
             SwaetPlugin.Instance.Brain?.ResetPlayCounter();
 
-            // ⚠️ 进图必须把输入框的焦点放掉：输入框有焦点时按键全变成打字，打图就没法玩了
-            SwaetPlugin.Instance.Chat?.Unfocus();
+            // 进图必须把输入框的焦点放掉：输入框有焦点时按键全变成打字，打图就没法玩了
+            SwaetPlugin.Instance.Sidebar?.Unfocus();
 
             // 新的一局开始，结算界面的「已评价」标记要清掉
             resultsAttached = false;
@@ -1001,11 +1126,7 @@ namespace SwaetPet
             // 异常隔离：采样出错也不能让游戏崩
             try
             {
-                // 设置界面走 lazer 原生「设置 → 游戏 → swaet」，不需要再补注入
-
-                // 对话常驻：输入框必须由**常驻可见**的控件来维持（隐藏控件的 Update 不会跑）
-                SwaetPlugin.Instance.Chat?.EnsureAlwaysOn();
-
+                // v0.5：侧边栏不会自动抢输入焦点；进图时由上面的 Unfocus 负责放掉。
                 // 结算界面的评价如果还没发出去，超时兜底发一次（比如中途退出没有结算界面）
                 flushPendingFinishIfLate();
 
@@ -1254,6 +1375,8 @@ namespace SwaetPet
             var scene = new SwaetScene
             {
                 Type = type,
+                CapturedAtMs = DateTimeOffset.Now.ToUnixTimeMilliseconds(),
+                PlayToken = CurrentPlayToken,
                 Combo = combo > 0 ? combo : (score?.Combo.Value ?? 0),
                 // ⚠️ 必须归一化：ScoreProcessor.Accuracy 是 0~1 的比例，而 poll() 那边已经乘过 100。
                 //    以前这里直接用原值，于是「开局 / 打完」这两条会告诉她「acc 0.97%」——

@@ -9,33 +9,36 @@ using osu.Framework.Input.Events;
 using osu.Game.Database;
 using osu.Game.Input.Bindings;
 using osu.Game.Rulesets;
+using osuTK.Input;
 
 namespace SwaetPet
 {
     /// <summary>
-    /// 插件自己的按键动作。它们会出现在 lazer 的「设置 → 按键设置 → swaet」，
-    /// 也会出现在我们设置里的「快捷键」分组（就是原版那套可改键的行）。
+    /// 插件自己的按键动作。v0.5 起只保留 <see cref="SwaetAction.ToggleSettings"/>：
+    /// 它仍会出现在 lazer 的「设置 → 按键设置 → swaet」里（只有这一条），
+    /// 侧边栏的「快捷键」分类也会显示当前键并提供跳转。
     ///
     /// ⚠️ 枚举的数值就是写进 realm 的 ActionInt，**一旦发布就不能改顺序或数值**，
     /// 否则老玩家的按键绑定会整体错位。
     /// </summary>
     public enum SwaetAction
     {
-        [System.ComponentModel.Description("swaet 设置")]
+        [System.ComponentModel.Description("打开 / 收起 swaet 侧边栏")]
         ToggleSettings = 0,
 
         // ⚠️ 数值 1 是**已删除**的「打开 / 关闭对话」。
-        //    按用户要求「删除按键开启或关闭她的对话」，对话改成常驻 + 鼠标点她本人。
         //    这个空位永远不要复用：老玩家的 realm 里可能还留着 ActionInt=1 的记录。
         // [已废弃] ToggleChat = 1,
 
-        [System.ComponentModel.Description("swaet 立绘显示")]
+        // v0.5 起只保留 ToggleSettings 一个默认动作。
+        // 下面三个数值保留是为了旧 realm 记录能按原 ID 清理，不再注册默认键。
+        [System.ComponentModel.Description("（旧）swaet 立绘显示")]
         TogglePet = 2,
 
-        [System.ComponentModel.Description("swaet 静音")]
+        [System.ComponentModel.Description("（旧）swaet 静音")]
         ToggleMute = 3,
 
-        [System.ComponentModel.Description("swaet 摸头")]
+        [System.ComponentModel.Description("（旧）swaet 摸头")]
         HeadPat = 4,
     }
 
@@ -76,8 +79,24 @@ namespace SwaetPet
             Add(handler = new SwaetHotkeyHandler(this));
         }
 
-        /// <summary>优先处理：否则 Ctrl+Shift+S 会先被 GlobalAction 的「皮肤编辑器」吃掉。</summary>
+        /// <summary>优先处理：lazer 的全局动作很多，排在它们前面才能稳定接住侧边栏键。</summary>
         protected override bool Prioritised => true;
+
+        /// <summary>
+        /// 全局 ESC：侧边栏（含设置 / 搜索框焦点）开着时先收起它，
+        /// 不要再让游戏同时弹暂停菜单。离开侧边栏时完全不干预 ESC。
+        /// </summary>
+        protected override bool OnKeyDown(KeyDownEvent e)
+        {
+            if (e.Key == Key.Escape && SwaetPlugin.Instance.Sidebar?.IsOpen == true)
+            {
+                SwaetLog.Log("ESC（全局热键层）→ 收起侧边栏");
+                SwaetPlugin.Instance.Sidebar.Close();
+                return true;
+            }
+
+            return base.OnKeyDown(e);
+        }
 
         /// <summary>当前真正生效的绑定（realm 里改过键就是改后的）。</summary>
         public IEnumerable<IKeyBinding> EffectiveBindings => KeyBindings ?? DefaultKeyBindings;
@@ -249,23 +268,8 @@ namespace SwaetPet
                 switch (action)
                 {
                     case SwaetAction.ToggleSettings:
-                        SwaetLog.Log("热键：打开 / 关闭设置");
-                        SwaetPlugin.Instance.ToggleSettings();
-                        return true;
-
-                    case SwaetAction.TogglePet:
-                        SwaetLog.Log("热键：显示 / 隐藏立绘");
-                        SwaetPlugin.Instance.TogglePet();
-                        return true;
-
-                    case SwaetAction.ToggleMute:
-                        SwaetLog.Log("热键：静音开关");
-                        SwaetPlugin.Instance.ToggleMute();
-                        return true;
-
-                    case SwaetAction.HeadPat:
-                        SwaetLog.Log("热键：摸摸头");
-                        SwaetPlugin.Instance.HeadPat();
+                        SwaetLog.Log("热键：打开 / 收起侧边栏");
+                        SwaetPlugin.Instance.Sidebar?.Toggle();
                         return true;
                 }
             }

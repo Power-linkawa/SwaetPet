@@ -187,7 +187,11 @@ namespace SwaetPet
             if (cut >= 6)
                 return t[..cut].Trim();
 
-            return limit < t.Length ? t[..limit].Trim() + "…" : t.Trim();
+            // ★ 找不到句末标点就**不要硬切**。
+            //   真机实锤（2026-10-31）：「随便你」→「随便我？那我可就不客气了——过来，头借我靠一…」
+            //   按字数硬切会把词切成半截，读起来像坏掉的 TTS，比稍微长一点难看得多。
+            //   宁可整句留着（后面还有 2.5 倍的闸门兜底），也不切出「靠一…」这种残句。
+            return t.Trim();
         }
 
         /// <summary>去掉（括号动作）和 (bracket actions)，只留说的话。</summary>

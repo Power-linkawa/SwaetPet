@@ -68,6 +68,7 @@ namespace SwaetPet
 
         /// <summary>本局已经评论过几次（每局开始时由监视器清零）。</summary>
         private int commentsThisPlay;
+        private bool commentBudgetLogged;
 
         /// <summary>
         /// 评论（打图/选歌/读图）的温度上限。
@@ -81,7 +82,11 @@ namespace SwaetPet
         private bool chatTemperatureCapLogged;
 
         /// <summary>新的一局开始了：评论计数清零。</summary>
-        public void ResetPlayCounter() => commentsThisPlay = 0;
+        public void ResetPlayCounter()
+        {
+            commentsThisPlay = 0;
+            commentBudgetLogged = false;
+        }
 
         /// <summary>
         /// 把「因为聊主人的事而压着的结算评价」补上（话题结束、或者他转回游戏时调用）。
@@ -92,8 +97,19 @@ namespace SwaetPet
             if (heldScene == null)
                 return;
 
+            // 话题锁还没解（即使他已经 45 秒没说话，个人话题的锁是 3 分钟）→ 继续压着。
+            if (SwaetTopic.Locked)
+                return;
+
+            // ★ 2026-11-07：他还在聊的时候不补。等这一轮真的安静下来再补，
+            //   否则「聊完了」这句话本身就会打断他。
+            if (SwaetSituation.ConversationActive())
+                return;
+
             var scene = heldScene;
             heldScene = null;
+            bool becauseOfConversation = heldForConversation;
+            heldForConversation = false;
 
             if (Environment.TickCount64 - heldAt > 180_000)
             {
@@ -101,9 +117,15 @@ namespace SwaetPet
                 return;
             }
 
-            SwaetLog.Log("[话题] 主人的事聊完了 → 把刚才压着的结算评价补上");
+            SwaetLog.Log(becauseOfConversation
+                ? "[场景] 他这一轮聊完了 → 把刚才压着的结算评价补上"
+                : "[话题] 主人的事聊完了 → 把刚才压着的结算评价补上");
+
             Comment(scene, force: true);
         }
+
+        /// <summary>由 <see cref="SwaetIdle"/> 每秒调一次：聊完且安静了，把压着的结算评价补上。</summary>
+        public void ReleaseHeldSceneIfQuiet() => releaseHeldScene();
 
         /// <summary>因为「正在聊主人的事」而被压着的结算评价（话题结束后补上）。</summary>
         private SwaetScene? heldScene;
@@ -119,6 +141,12 @@ namespace SwaetPet
 
         /// <summary>后台暂停自动评论的日志只打一次，别每个事件刷一行。</summary>
         private bool backgroundBlockLogged;
+
+        /// <summary>「他还在跟你说话」导致自动评论被挡下的日志只打一次。</summary>
+        private bool conversationBlockedLogged;
+
+        /// <summary>压着的结算评价是因为「他还在聊」，而不是因为话题锁。</summary>
+        private bool heldForConversation;
 
         /// <param name="force">跳过冷却。</param>
         /// <param name="interactive">
@@ -152,12 +180,12 @@ namespace SwaetPet
 
             // ★ 用户 2026-10-24 第 1 条：他刚要求「别说话 / 别提游戏」→
             //   她**主动**的评论先停（他自己来找她说话不算，那条走 Chat）。
-            if (!interactive && SwaetRequest.BlocksComments)
+            if (!interactive && (SwaetRequest.BlocksComments || SwaetBehavior.BlocksProactive))
             {
                 if (!requestBlockedLogged)
                 {
                     requestBlockedLogged = true;
-                    SwaetLog.Log("[任务] 他要求过「别说话 / 别提游戏」→ 这期间的主动评论先停"
+                    SwaetLog.Log("[任务] 他要求过「别说话 / 别提游戏 / 别主动开口」→ 这期间的主动评论先停"
                                  + (SwaetRequest.QuietMinutesLeft > 0 ? $"（还剩 {SwaetRequest.QuietMinutesLeft} 分钟）" : ""));
                 }
 
@@ -218,12 +246,63 @@ namespace SwaetPet
                 if (config.MuteDuringGameplay)
                     return;
 
-                // 每局次数上限（0 = 不限）
-                if (config.MaxCommentsPerPlay > 0 && commentsThisPlay >= config.MaxCommentsPerPlay)
+                // 每局次数上限：
+                //   • 主人在设置里写了正数 → 按他的；
+                //   • 0（不限）→ 按谱面长度算（短图 1~2 条，长图最多 8 条）。
+                // 结算是这一局最重要的一条，不受上限挡。
+                int commentCap = config.MaxCommentsPerPlay;
+                bool isFinishScene = scene.Type == "finish";
+
+                if (commentCap <= 0)
+                {
+                    var gameplay = SwaetPlugin.Instance.Watcher;
+
+                    if (gameplay?.InGameplay == true)
+                    {
+                        commentCap = SwaetCommentBudget.ForMap(gameplay.MapLengthSeconds);
+
+                        if (commentCap > 0 && !commentBudgetLogged)
+                        {
+                            commentBudgetLogged = true;
+                            SwaetLog.Log($"[打图] 本局评论预算 {commentCap} 条"
+                                         + $"（谱面 {gameplay.MapLengthSeconds:F0}s，约每 {SwaetCommentBudget.SecondsPerComment:F0}s 一条）");
+                        }
+                    }
+                }
+
+                if (!isFinishScene && commentCap > 0 && commentsThisPlay >= commentCap)
                     return;
             }
 
             long now = Environment.TickCount64;
+
+            // 自动评论是低频路径，这里直接重算一次，别被 500ms 缓存里“他还没开口”的旧状态骗到。
+            SwaetSituation.Invalidate();
+
+            // ★ 2026-11-07 真机截图：他正在聊「pp 图」的概念，屏幕里突然冒出一句
+            //   「中间这段挺密的，你手还跟得上……」——数据没错，但**不是这个话头该接的**。
+            //   话题锁只挡「主人的私事」，挡不住游戏话题；所以再加一道「他还在说话」：
+            //   聊天没结束时，自动评论一律先压住（结算评价压着，等聊完再补）。
+            if (!interactive && SwaetSituation.ShouldHoldAutoComment(scene.Type, out string situationWhy))
+            {
+                if (scene.Type == "finish" && heldScene == null)
+                {
+                    heldScene = scene;
+                    heldAt = now;
+                    heldForConversation = true;
+                    SwaetLog.Log($"[场景] {situationWhy} → 结算评价先压着，等这一轮聊完再补");
+                }
+                else if (!conversationBlockedLogged)
+                {
+                    conversationBlockedLogged = true;
+                    SwaetLog.Log($"[场景] {situationWhy} → 这次自动评论不说了（先接他的话）");
+                }
+
+                return;
+            }
+
+            conversationBlockedLogged = false;
+
             if (!force && !interactive && now - lastCommentTick < (long)(Math.Max(0, config.CommentCooldownSeconds) * 1000))
                 return;
 
@@ -334,7 +413,8 @@ namespace SwaetPet
             }
 
             // system prompt 里只放人格 + 长期笔记 + 账号画像 +「最近说过的话」；对话历史走 messages 数组
-            string system = Persona.BuildSystem(config.Favor, config.ExtraPersona, BuildMemoryBlock(memory));
+            string system = Persona.BuildSystem(config.Favor, config.ExtraPersona,
+                                                 BuildMemoryBlock(memory, proactive: !interactive));
 
             // ★ 用户 2026-10-24 第 1/3 条：他刚要求「别骂我 / 别聊游戏」时，**打图评论也要遵守**；
             //   再把"你刚才说过什么、做过什么"带上，免得评论和她刚说的话撞车。
@@ -343,17 +423,28 @@ namespace SwaetPet
             if (requestBlockForComment.Length > 0)
                 system += "\n\n" + requestBlockForComment;
 
+            string behaviorForComment = SwaetBehavior.PromptBlock();
+
+            if (behaviorForComment.Length > 0)
+                system += "\n\n" + behaviorForComment;
+
             string continuityForComment = SwaetContinuity.BuildBlock(memory);
 
             if (continuityForComment.Length > 0)
                 system += "\n\n" + continuityForComment;
 
-            var history = memory?.SnapshotForRequest() ?? new List<ChatMessage>();
+            // 评论不需要 24 条完整历史；16 条足够接住这一局和最近聊天。
+            var history = memory?.SnapshotForRequest(16) ?? new List<ChatMessage>();
+
+            // 评论本来就只要求 45~60 字：断连/miss 给 120 token，结算给 180；
+            // 评论也不需要思维链，直接关掉（省输出 token，速度也快）。
+            int commentMaxTokens = SwaetTokenBudget.Comment(scene.Type);
 
             Task.Run(async () =>
             {
                 var reply = await client.AskAsync(system, history, user, token, sceneTemperature, imageDataUrl,
-                                                  "打图评价").ConfigureAwait(false);
+                                                  "打图评价", maxTokens: commentMaxTokens, thinking: false)
+                    .ConfigureAwait(false);
 
                 // ★ 他刚答应的要求（别凶他）被她这条评论违反了 → 提醒一次，让她重说。
                 if (reply != null && !string.IsNullOrWhiteSpace(reply.Text))
@@ -371,7 +462,8 @@ namespace SwaetPet
 
                         var angleRetry = await client.AskAsync(system + "\n\n" + SwaetCommentGate.AngleWarning(boiler),
                                                                history, user, token, sceneTemperature, imageDataUrl,
-                                                               origin: "打图评价·换角度")
+                                                               origin: "打图评价·换角度",
+                                                               maxTokens: commentMaxTokens, thinking: false)
                             .ConfigureAwait(false);
 
                         if (angleRetry != null && !string.IsNullOrWhiteSpace(angleRetry.Text))
@@ -408,7 +500,8 @@ namespace SwaetPet
 
                         var again = await client.AskAsync(system + "\n\n" + SwaetRequest.ReminderBlock(violated),
                                                           history, user, token, sceneTemperature, imageDataUrl,
-                                                          origin: "打图评价·人味重说")
+                                                          origin: "打图评价·人味重说",
+                                                          maxTokens: commentMaxTokens, thinking: false)
                             .ConfigureAwait(false);
 
                         if (again != null && !string.IsNullOrWhiteSpace(again.Text))
@@ -434,8 +527,17 @@ namespace SwaetPet
                 //   （实测会编「20984 经验 / 31609」这种；提示词拦不住，代码拦）。
                 // ★ scene 传进去是为了「她的评价和眼前这一局对不上」那条闸门（用户 2026-10-03 图二）。
                 reply = await enforceNumberGate(client, system, history, user, token, sceneTemperature, imageDataUrl, reply,
-                                                null, null, null, null, null, scene, origin: "打图评价")
+                                                null, null, null, null, null, scene, origin: "打图评价",
+                                                maxTokens: commentMaxTokens, thinking: false)
                     .ConfigureAwait(false);
+
+                // 评论也可能把内部数据表照抄出来：宁可这条不说，也不念表。
+                if (reply != null && !string.IsNullOrWhiteSpace(reply.Text)
+                    && SwaetLeakGate.Find(reply.Text) is { } commentLeak)
+                {
+                    SwaetLog.Log($"[评论] 回复里带了内部数据（{commentLeak}）→ 这条不说了");
+                    reply = null;
+                }
 
                 post(() =>
                 {
@@ -465,6 +567,20 @@ namespace SwaetPet
 
                     reply.Text = SwaetSpeech.Naturalize(reply.Text);
 
+                    if (SwaetVoiceGate.Find(reply.Text) is { } commentVoice)
+                    {
+                        reply.Text = SwaetVoiceGate.Clean(reply.Text);
+                        SwaetLog.Log($"[说话] 评论去掉自我解释 / 助手腔（{commentVoice}）");
+                    }
+
+                    reply.Text = SwaetBehavior.ApplyToReply(reply.Text);
+
+                    // 2026-11-07 实验：出口评审 —— 先清理，再决定这句话值不值得进记忆。
+                    var commentReview = SwaetCritic.Review(reply.Text);
+
+                    if (commentReview.Changed)
+                        reply.Text = commentReview.Text;
+
                     bool spoken = overlay.Say(reply.Text);
 
                     if (spoken && config.CommentVoice)
@@ -473,7 +589,10 @@ namespace SwaetPet
                     SwaetLog.Log($"她说：{reply.Text}");
 
                     // 她的打图评论也标成「打图事件」：超出上限时优先被丢弃，不会挤掉真实聊天
-                    memory?.AddSwaetScene(reply.Text);
+                    if (commentReview.MemoryWorthy)
+                        memory?.AddSwaetScene(reply.Text);
+                    else
+                        SwaetLog.Log($"[评审] 这条评论不进记忆：{commentReview.Issue}");
 
                     if (!string.IsNullOrEmpty(reply.Remember))
                         memory?.Remember(reply.Remember!);
@@ -492,7 +611,8 @@ namespace SwaetPet
         /// 「最近说过的话」是防复读的关键 —— 模型看不到自己刚说过什么时，
         /// 就会反复用同一个句式（实测：连着几句都是「你这笨蛋」）。
         /// </summary>
-        public static string BuildMemoryBlock(SwaetMemory? memory, string? currentText = null, bool includeActivity = true)
+        public static string BuildMemoryBlock(SwaetMemory? memory, string? currentText = null, bool includeActivity = true,
+                                               bool proactive = false)
         {
             if (memory == null)
                 return "";
@@ -500,7 +620,9 @@ namespace SwaetPet
             // ★ 2026-10-24：长期记忆**只留一份**。
             //   下面的 ①（ImportantBlock）已经逐条列过，NotesBlock 再列一遍就是同样的二十行写两遍
             //   （实测：重复 20 行 / 1229 字，占整个 system 的 14%）。
-            string notes = memory.NotesBlock(includeLongTerm: false);
+            // ★ 2026-11-07：账号画像**单独一块**，不能跟笔记一起被预算丢掉（真机就是这里丢的）。
+            string profile = memory.ProfileBlock();
+            string notes = memory.NotesBlock(includeLongTerm: false, includeProfile: false);
 
             // ★ 2026-10-24 第 2 条（用户）：「让当前聊天的话题回复权重大一些，避免出现说不应景的话」。
             //   做法：把最近几轮**真聊天**逐字摆到记忆块的**最前面**（当前话题 > 长期记忆 > 旧重话），
@@ -519,13 +641,14 @@ namespace SwaetPet
             //   排在"此刻"之后、长期记忆之前 —— 先接眼前，再想更早。
             string summary = SwaetSummary.Block(memory);
 
-            string important = memory.ImportantBlock(skip: topicMessages);
-            string recent = memory.RecentLinesBlock();
+            string important = memory.ImportantBlock(count: 6, skip: topicMessages,
+                                                     maxLongTerm: 10, query: currentText);
+            string recent = memory.RecentLinesBlock(4);
 
             // ★ 用户 2026-10-03：「问她一些她刚说的话其中的内容，她马上不记得 / 说其他话题了」——
             //   她念过数据的旧回答会被剔出 messages（见 SwaetMemory.IsDataDump），
             //   所以这里把「她刚才说过的话」逐字补进 system（明确标注那是她说过的话、不是本局数据）。
-            string recall = memory.RecallBlock();
+            string recall = memory.RecallBlock(3);
 
             // ★ 2026-11-06：打图时只把**本局**的活动记录带进来。
             //   上一局的「218 连 / miss 0」留在历史里，模型会把它当现在 → 用户看到的
@@ -555,33 +678,77 @@ namespace SwaetPet
             //   并写死「优先于任何旧记录」——旧场景里的数字再多也不能盖过这一行。
             string liveStats = includeActivity ? watcher?.DescribeLiveForPrompt() ?? "" : "";
 
-            var parts = new List<string>();
+            // ★ 2026-11-07 实验：不再无脑全拼。每个块带优先级 / 是否可丢，
+            //   由 SwaetContextAssembler 在固定预算内挑；顺序仍然是“先接眼前，再想旧事”。
+            var parts = new List<SwaetContextAssembler.Part>();
+
+            void add(string name, string text, int priority, bool optional)
+            {
+                if (string.IsNullOrWhiteSpace(text))
+                    return;
+
+                parts.Add(new SwaetContextAssembler.Part
+                {
+                    Name = name,
+                    Text = text,
+                    Priority = priority,
+                    Optional = optional,
+                });
+            }
+
+            // ★ 2026-11-07：新增「此刻场景」—— 玩家在干什么、你们是不是还在聊。
+            //   它只用来决定“现在该不该开口 / 该先接哪句”，不会被念出来。
+            //   排在当前话题之后、旧记忆之前：先接眼前，再想以前。
+            add("当前话题", currentTopic, 100, false);
+            add("此刻场景", SwaetSituation.DescribeForPrompt(proactive, memory), 96, false);
+            add("对话账本", context, 98, false);
+            add("实时感官", senses, 95, false);
+            add("本局实时数据", liveStats, 94, false);
+            add("滚动摘要", summary, 65, true);
+            add("重要旧话", important, 90, true);
+            add("活动记录", activity, 70, true);
+            // 心情 / 情绪是她“有性格”的一部分，不能一超预算就先丢 —— 丢了就变成客服腔。
+            add("心情", mood, 93, false);
+            add("情绪", emotionNow, 92, false);
+            add("只依据这些", grounding, 85, false);
+            // 账号数据很小、但被问到的概率不低；**不可丢**，且优先级高于所有旧事。
+            add("主人账号", profile, 99, false);
+            add("账号/笔记", notes, 55, true);
+            add("她刚才说过的话", recall, 50, true);
+            add("最近开头", recent, 45, true);
 
             // ★ 用户 2026-10-23 第 1 条：直播弹幕会被定期写进短期记忆（kind=scene）。
             //   必须让她知道「那是直播间观众说的，不是主人说的」，否则她会答错对象。
             if (memory.HasLiveComments())
             {
-                parts.Add("【直播间】以「〔直播间观众〕」开头的记录是**直播间观众**说的话（主人在直播），不是主人说的。"
-                          + "可以自然接一嘴（尤其有人喊你、聊到你、或者在说你坏话时），但没人提到你就别主动报弹幕，也不许逐条复述。");
-            }
-
-            // ★ 顺序就是优先级：**此刻正在聊的话题**排最前面（用户 2026-10-24 第 2 条），
-            //   然后是**此刻看见 / 听见的**（实时感官），再才是长期记忆 / 旧重话（important）、
-            //   心情、边界、账号笔记、她说过的话、开头清单。
-            foreach (string part in new[] { currentTopic, context, activity, senses, liveStats, summary, important, mood, emotionNow, grounding, notes, recall, recent })
-            {
-                if (!string.IsNullOrWhiteSpace(part))
-                    parts.Add(part);
+                add("直播间提示",
+                    "【直播间】以「〔直播间观众〕」开头的记录是**直播间观众**说的话（主人在直播），不是主人说的。"
+                    + "可以自然接一嘴（尤其有人喊你、聊到你、或者在说你坏话时），但没人提到你就别主动报弹幕，也不许逐条复述。",
+                    80, true);
             }
 
             // ★ 用户反复强调：「每句对话和行为都要进短期记忆，每次生成都要根据记忆生成」。
             //   记忆块已经把他的旧话、她刚说过的话、最近活动都放进来了；这里再写死一条硬规则，
             //   防止模型无视记忆另起炉灶。
-            parts.Add("【每次开口前，先对一遍记忆】先看【你们此刻正在聊的话题】【你最近的活动记录】"
-                      + "【你刚才说过的话】；至少接住其中一件正在发生的事，再决定说什么。"
-                      + "**不许**装作没发生过、**不许**把旧事当新事、也**不许**完全无视记忆另起一个无关话题。");
+            parts.Add(new SwaetContextAssembler.Part
+            {
+                Name = "记忆使用规矩",
+                Priority = 40,
+                Optional = true,
+                Text = "【每次开口前，先对一遍记忆】先看【你们此刻正在聊的话题】【你最近的活动记录】"
+                       + "【你刚才说过的话】；至少接住其中一件正在发生的事，再决定说什么。"
+                       + "**不许**装作没发生过、**不许**把旧事当新事、也**不许**完全无视记忆另起一个无关话题。",
+            });
 
-            return string.Join("\n\n", parts);
+            string assembled = SwaetContextAssembler.Assemble(parts, 2600, out var dropped);
+
+            if (dropped.Count > 0)
+            {
+                SwaetLog.Log("[上下文] 预算不够，这次没带：" + string.Join("、", dropped)
+                             + $"（原 {parts.Sum(p => p.Text.Length)} 字 → {assembled.Length} 字）");
+            }
+
+            return assembled;
         }
 
         /// <summary>
@@ -864,7 +1031,7 @@ namespace SwaetPet
                                                          List<string>? staleNames = null,
                                                          List<MapLibrary.Candidate>? candidates = null,
                                                          SwaetScene? scene = null, bool searched = false,
-                                                         string origin = "")
+                                                         string origin = "", int? maxTokens = null, bool? thinking = null)
         {
             try
             {
@@ -1095,7 +1262,8 @@ namespace SwaetPet
 
                 var retry = await client.AskAsync(system, history, user + warning,
                                                  token, temperature, imageDataUrl,
-                                                 origin.Length > 0 ? origin + "·重说" : "").ConfigureAwait(false);
+                                                 origin.Length > 0 ? origin + "·重说" : "",
+                                                 maxTokens: maxTokens, thinking: thinking).ConfigureAwait(false);
 
                 var badAgain = SwaetNumberGate.FindSuspicious(retry?.Text, allowed);
                 var foreignAgain = SwaetPatternGate.FindForeign(retry?.Text, allowedText);
@@ -1457,6 +1625,44 @@ namespace SwaetPet
                     memory?.AddPlayer(text);
             }
 
+            // ★ 2026-11-07：游戏内直接改她的长期行为。
+            //   这类不需要 API Key，也不能等模型：先落盘，再当场回一句。
+            if (!dryRun && SwaetBehavior.TryHandle(text, out string behaviorReply))
+            {
+                SwaetLog.Log($"[行为] 她答：{behaviorReply}");
+
+                post(() =>
+                {
+                    bool said = overlay!.Say(behaviorReply);
+
+                    if (said && config.ChatVoice)
+                        overlay.Tts?.Speak(behaviorReply);
+
+                    memory?.AddSwaet(behaviorReply);
+                });
+
+                return;
+            }
+
+            // ★ 2026-11-07：上一句的反馈（不错 / 不像人话 / 太长）。
+            //   好例子立刻进运行时示例库；坏例子落成待补测试的清单。
+            if (!dryRun && SwaetFeedback.TryHandle(text, memory, out string feedbackReply))
+            {
+                SwaetLog.Log($"[反馈] 她答：{feedbackReply}");
+
+                post(() =>
+                {
+                    bool said = overlay!.Say(feedbackReply);
+
+                    if (said && config.ChatVoice)
+                        overlay.Tts?.Speak(feedbackReply);
+
+                    memory?.AddSwaet(feedbackReply);
+                });
+
+                return;
+            }
+
             // ★ 先看是不是**指令**（安静 / 开始说话）—— 这类要立刻执行，不能等接口、也不能靠模型自觉。
             //   命中就当场回一句，并且记进记忆，这样「她答应过安静」这件事后面还查得到。
             //   （自测不问指令。）
@@ -1497,8 +1703,13 @@ namespace SwaetPet
             // ★ 用户 2026-10-04：「她不能根据我的话**来检索网上适合的信息**来回答吗」——
             //   第三条路：**自动判断**。他明说的那条优先；没明说就看她能不能从这句话里
             //   自己看出"这得查网上"（天气/新闻/谁/多少钱/攻略…），并**自己拼查询词**。
+            // ★ 2026-11-07 真机：他在打图时问「开头什么配置」，被自动联网当成
+            //   「通用问题兜底」去搜了「开头 配置」——这是图内问题，不该查网。
+            bool mapTalkNow = SwaetRemarkGate.AsksAboutSegments(text)
+                              || SwaetRemarkGate.AsksAboutGame(text);
+
             if (searchBlock == null && userSearchQuery == null && config.WebSearchEnabled
-                && config.WebSearchAuto && !dryRun)
+                && config.WebSearchAuto && !dryRun && !mapTalkNow)
             {
                 var (need, q, why) = SwaetWeb.AutoQuery(text);
 
@@ -1591,8 +1802,28 @@ namespace SwaetPet
             //   **不喂语气样例**、并写死「先答问题、不许扯关系/撒娇」。
             //   用户反馈（2026-10-03）：「和她讨论图的难度时她时不时蹦出一句『才没有更喜欢你』」——
             //   那句正是 `SwaetLines` 里 close 档的样例台词，被当成内容抄进了答案。
-            bool gameQuestion = SwaetRemarkGate.AsksAboutGame(text)
-                                || SwaetRemarkGate.AsksAboutSegments(text);
+            // ★ 2026-11-07：先认「问账号数据」。这种问题**不是**问这张图，
+            //   不能因为句子里有「数据 / 多少」就塞谱面上下文（真机就是这么答偏的）。
+            bool asksProfile = SwaetRemarkGate.AsksAboutProfile(text);
+
+            if (asksProfile)
+            {
+                try
+                {
+                    long profileAge = DateTimeOffset.Now.ToUnixTimeMilliseconds() - (memory?.ProfileUpdatedAt ?? 0);
+
+                    if (memory == null || string.IsNullOrWhiteSpace(memory.Profile) || profileAge > 10 * 60 * 1000)
+                        SwaetPlugin.Instance.RefreshProfile(allowFetch: true);
+                }
+                catch (Exception e)
+                {
+                    SwaetLog.Warn(e, "刷新账号画像失败（这次先用手上的）");
+                }
+            }
+
+            bool gameQuestion = !asksProfile
+                                && (SwaetRemarkGate.AsksAboutGame(text)
+                                    || SwaetRemarkGate.AsksAboutSegments(text));
 
             // ★ 2026-11-06：先分「谱面推荐 / 音乐推荐 / 其他推荐」。
             //   以前只要句子里有「推荐」就按谱面推荐走，连「推荐一个 nanahira 的歌」
@@ -1605,7 +1836,7 @@ namespace SwaetPet
 
             // ★ 只有真的在问游戏 / 让推荐谱面时，才把当前谱面 / 难度 / 打图数据塞进 system。
             //   问歌、问作品、聊日常时塞一堆谱面数据，模型就会硬往图上拐。
-            bool includeMapContext = structuredAnswer;
+            bool includeMapContext = structuredAnswer && !asksProfile;
 
             // ★ 用户 2026-10-24 第 2 条：「根据含有不同信息量的内容，要联系记忆选择回复的长度」。
             //   他丢一个「嗯」和说一大段心事，她回的句子长短必须不一样（真人不会对「嗯」回小作文）。
@@ -1625,6 +1856,16 @@ namespace SwaetPet
                 lengthMin = 5;
                 lengthMax = 28;
             }
+
+            // ★ 2026-11-07 用户建议：正常聊天按信息量给不同的输出额度。
+            //   短句不再预留 500 token；数据/账号问题仍给足，避免截断报告。
+            bool quietNow = request != null && request.Kind == RequestKind.BeQuiet && SwaetRequest.QuietActive;
+            int chatMaxTokens = SwaetTokenBudget.Chat(infoScore, lengthMax,
+                                                      structuredAnswer || asksProfile, asksProfile, quietNow);
+            bool chatThinking = structuredAnswer || asksProfile;
+
+            SwaetLog.Log($"[配额] 聊天输出上限 {chatMaxTokens} token"
+                         + $"（信息量 {infoScore} / 目标 {lengthMin}~{lengthMax} 字 / 思考={(chatThinking ? "开" : "关")}）");
 
             // ★ 话题锁的规矩也进 system：正在聊主人的事时，写死「不许转去聊游戏数据、不许另起话题」。
             string memoryBlock = BuildMemoryBlock(memory, text, includeActivity: includeMapContext);
@@ -1648,8 +1889,12 @@ namespace SwaetPet
             if (topicBlock.Length > 0)
                 memoryBlock = memoryBlock.Length > 0 ? memoryBlock + "\n\n" + topicBlock : topicBlock;
 
+            // ★ 2026-11-07：先判这一句是什么场合，再决定给哪 3 对情境示例。
+            var dialogueState = SwaetDialogueState.From(text, inGameplayNow);
+            SwaetLog.Log($"[场合] {dialogueState.LogLine()}");
+
             string system = Persona.BuildSystem(config.Favor, config.ExtraPersona, memoryBlock,
-                                                answerMode: structuredAnswer);
+                                                answerMode: structuredAnswer || asksProfile, state: dialogueState);
 
             // ★ 主人问数据的**那一刻**，先把「本地难度」补算出来：
             //   两条路的分析都是异步的，他问得快就会拿到空的 —— 实测（用户截图）她因此
@@ -1725,9 +1970,27 @@ namespace SwaetPet
             if (currentMapName.Length == 0)
                 currentMapName = playing ? (watcher?.CurrentMapName ?? "") : (idle?.CurrentMapName ?? "");
 
-            // ★ 2026-11-07：他明确问「分段 / 哪段难 / 第几段」时，才把详细分段表塞进上下文。
-            //   平时聊天只拿到 DescribeForChat 里那份**不带数字**的分段手感 ——
-            //   用户要求「分段信息存在报告里，不可直接引用除非被问起」。
+            // ★ 2026-11-07：分段数据不再「只有他问才临时去算」。
+            //   只要这一轮带谱面上下文，就先把**紧凑的逐段备查表**放进来：
+            //   段号 / 时间 / 键型 / 段 rework / NPS / LN 占比。
+            //   他没有问分段时，提示词写死「别主动背数字」；问到了就直接查这份，
+            //   不会出现「先说不懂、换个问法又能报出来」的割裂。
+            // ⚠️ 放在 `includeMapContext` 之外：他聊别的、或者让她「你去看一下」时，
+            //   谱面分段数据**仍然在手上**，只是提示词要求她别主动背。
+            //   只在「聊主人的私事」时不塞（避免她拐回游戏），音乐/其它推荐时也不塞。
+            bool keepSegmentIndex = !asksProfile
+                                    && !SwaetTopic.Locked
+                                    && recommendation is RecommendTarget.None or RecommendTarget.Map;
+
+            if (keepSegmentIndex && mapReport != null && !asksSegments)
+            {
+                string segmentIndex = MapDifficulty.DescribeSegmentsForPrompt(mapReport);
+
+                if (segmentIndex.Length > 0)
+                    context = context.Length > 0 ? context + "\n" + segmentIndex : segmentIndex;
+            }
+
+            // 他明确问「分段 / 哪段难 / 第几段」时，再补更细的逐段表（比例 / 双押 / 纵连）。
             if (includeMapContext && mapReport != null && asksSegments)
             {
                 string segmented = MapDifficulty.DescribeSegmentsForData(mapReport);
@@ -1747,6 +2010,33 @@ namespace SwaetPet
 
             if (levelBlock.Length > 0)
                 context = context.Length > 0 ? context + "\n" + levelBlock : levelBlock;
+
+            // ★ 2026-11-07：他问账号数据时，**明确把它和「这张图」分开**。
+            //   账号块本身已经在记忆里（不可丢），这里再贴近当前问题放一份：
+            //   旧历史里她说过「账号摸不着 / 只读得到屏幕」，必须用这一轮的最新块盖过去。
+            if (asksProfile)
+            {
+                string account = memory?.ProfileBlock() ?? "";
+                string accountPrompt;
+
+                if (account.Length > 0)
+                {
+                    accountPrompt = "【他这一句问的是**账号数据**（pp / 排名 / 时长 / 统计），不是这张图】\n"
+                                    + "下面是从**这台机子的 osu! 登录账号**读到的，**不是屏幕、不是截图**；直接照下面回答：\n"
+                                    + account + "\n"
+                                    + "⚠️ 他问 pp 就报 pp，问排名就报排名；**不许**拿这张图的 rework / 星数 / 键型顶。\n"
+                                    + "⚠️ 历史里（甚至【你们此刻正在聊的话题】里）你刚说过「看不到账号 / 摸不着 / 只读得到屏幕」——"
+                                    + "那句作废，是上一轮答错了；这一轮以这段为准，别再重复那句。";
+                }
+                else
+                {
+                    accountPrompt = "【他这一句问的是**账号数据**（pp / 排名 / 时长 / 统计），不是这张图】\n"
+                                    + "你这边这一轮还没读到账号数据；直接说「这边还没拉回来，等我一下」，"
+                                    + "**不许**说「只看得到屏幕 / 账号摸不着」——账号数据是本地能读的，只是这次还没回来。";
+                }
+
+                context = context.Length > 0 ? context + "\n" + accountPrompt : accountPrompt;
+            }
 
             // ★ 「推荐一张图打」——她以前手上只有"现在选中的这张"，只能绕着它说（用户 2026-10-03：
             //   「我让她给我推荐一张图打时，她直接按照当前选的谱难度来推荐了，不像真人的回复」）。
@@ -1870,7 +2160,9 @@ namespace SwaetPet
                 SwaetLog.Log("[搜索] 已把检索结果带进这一轮（只能用结果里的内容，不许补细节）");
             }
 
-            var history = memory?.SnapshotForRequest() ?? new List<ChatMessage>();
+            // 日常闲聊 16 条，问数据 / 账号 / 谱面时 24 条（多留一点“刚才那张”的上下文）。
+            int historyLimit = SwaetTokenBudget.History(includeMapContext || asksProfile);
+            var history = memory?.SnapshotForRequest(historyLimit) ?? new List<ChatMessage>();
 
             // ★ 「她以前说过、而这一次**没给过她**的英文词」= 多半是**别的图的名字**
             //   （真机实锤：`Murumo's Hard` 被她换了三张图还在复述）。
@@ -1975,10 +2267,11 @@ namespace SwaetPet
                 // ★ 第 3 条：把「刚才说过 / 做过什么」和"别重复"的清单带上；
                 //   第 2 条：这一句该说多长；第 1 条：他刚才的要求（含这一句的处理结果）。
                 string extras = SwaetContinuity.BuildBlock(memory);
+                string behaviorBlock = SwaetBehavior.PromptBlock();
                 string requestBlock = SwaetRequest.BuildPromptBlock();
                 string lengthBlock = SwaetLength.BuildPromptBlock(infoScore, lengthMin, lengthMax);
 
-                foreach (string part in new[] { requestBlock, lengthBlock })
+                foreach (string part in new[] { behaviorBlock, requestBlock, lengthBlock })
                 {
                     if (string.IsNullOrWhiteSpace(part))
                         continue;
@@ -1997,7 +2290,8 @@ namespace SwaetPet
                     systemThis += "\n\n" + SwaetSenses.LookFailedNote();
 
                 var reply = await client.AskAsync(systemThis, history, user, token, chatTemperature, picture,
-                                                  origin: picture != null ? "聊天·看图" : "聊天").ConfigureAwait(false);
+                                                  origin: picture != null ? "聊天·看图" : "聊天",
+                                                  maxTokens: chatMaxTokens, thinking: chatThinking).ConfigureAwait(false);
 
                 // ★ 她自己想看一眼（[[look]]）：截一张，让她**重说** —— 重说这一遍才算数。
                 //   和上面的「他让她看」互斥：这一轮已经带图了就不再截第二张。
@@ -2017,7 +2311,8 @@ namespace SwaetPet
                             string withLook = systemThis + "\n\n" + SwaetSenses.LookNote(selfAsked: true);
 
                             var again = await client.AskAsync(withLook, history, user, token, chatTemperature, shot,
-                                                              origin: "聊天·她要看").ConfigureAwait(false);
+                                                              origin: "聊天·她要看",
+                                                              maxTokens: chatMaxTokens, thinking: chatThinking).ConfigureAwait(false);
 
                             if (again != null && !string.IsNullOrWhiteSpace(again.Text))
                             {
@@ -2034,7 +2329,8 @@ namespace SwaetPet
                             string failedSystem = systemThis + "\n\n" + SwaetSenses.LookFailedNote();
 
                             var again = await client.AskAsync(failedSystem, history, user, token, chatTemperature, null,
-                                                              origin: "聊天·看失败重说").ConfigureAwait(false);
+                                                              origin: "聊天·看失败重说",
+                                                              maxTokens: chatMaxTokens, thinking: chatThinking).ConfigureAwait(false);
 
                             if (again != null && !string.IsNullOrWhiteSpace(again.Text))
                             {
@@ -2066,7 +2362,8 @@ namespace SwaetPet
                         SwaetWeb.Remember(wantSearch, block);
                         string userWithResults = user + "\n\n" + block;
                         var again = await client.AskAsync(systemThis, history, userWithResults, token, chatTemperature,
-                                                          origin: "聊天·查完重说")
+                                                          origin: "聊天·查完重说",
+                                                          maxTokens: chatMaxTokens, thinking: chatThinking)
                             .ConfigureAwait(false);
 
                         if (again != null && !string.IsNullOrWhiteSpace(again.Text))
@@ -2149,7 +2446,8 @@ namespace SwaetPet
                         SwaetLog.Log($"[人味] 这句要重说：{issue}");
 
                         var again = await client.AskAsync(systemThis + "\n\n" + reminder, history, user, token,
-                                                          chatTemperature, picture, origin: "聊天·人味重说")
+                                                          chatTemperature, picture, origin: "聊天·人味重说",
+                                                          maxTokens: chatMaxTokens, thinking: chatThinking)
                             .ConfigureAwait(false);
 
                         if (again != null && !string.IsNullOrWhiteSpace(again.Text))
@@ -2162,8 +2460,30 @@ namespace SwaetPet
                 //   最后一个只对聊天有意义，所以把**主人原话**（没被包装过的 text）传进去。
                 reply = await enforceNumberGate(client, systemThis, history, user, token, chatTemperature, picture, reply,
                                                 text, currentMapName, mapReport, staleNames, candidates, null, searched,
-                                                origin: "聊天")
+                                                origin: "聊天", maxTokens: chatMaxTokens, thinking: chatThinking)
                     .ConfigureAwait(false);
+
+                // ★ 2026-11-07 真机截图：她把 `【分段数据…】第1段…rework…` 整段念了出来。
+                //   那是给模型看的上下文，不是台词；模型偶尔会照抄，代码兜底以前也会直接返回。
+                //   这里最后再拦一次：带内部表头 / 分段表行的回复直接清掉，走下面的短回答。
+                if (reply != null && !string.IsNullOrWhiteSpace(reply.Text)
+                    && SwaetLeakGate.Find(reply.Text) is { } leak)
+                {
+                    reply.Text = SwaetLeakGate.Clean(reply.Text);
+
+                    SwaetLog.Log($"[闸门] 回复里带了内部数据（{leak}）→ 已清掉"
+                                 + (string.IsNullOrWhiteSpace(reply.Text) ? "，改走代码回答" : ""));
+                }
+
+                // ★ 2026-11-07：她连续说「账号摸不着 / 只读得到屏幕」时，别让她继续错下去。
+                //   账号数据已经在【主人账号】里，这里用代码直接回一句；正常回答不碰。
+                if (asksProfile && reply != null
+                    && SwaetProfileAnswer.ShouldReplace(reply.Text, text, memory?.Profile)
+                    && SwaetProfileAnswer.Build(memory?.Profile, text) is { Length: > 0 } directProfile)
+                {
+                    SwaetLog.Log($"[账号] 她在拒答 / 打岔 → 直接用本地画像回答：{directProfile}");
+                    reply.Text = directProfile;
+                }
 
                 // ★ 最后再过一遍：数字闸门的"重说"可能又把括号动作 / 长篇带回来。
                 //   短回复（信息量 0~1）**确定性地**收成一句话 —— 不靠模型自觉。
@@ -2175,15 +2495,44 @@ namespace SwaetPet
                         reply.Text = SwaetLength.FitShort(reply.Text, lengthMax, infoScore <= 0 ? 1.2 : 1.6);
 
                     reply.Text = SwaetSpeech.Naturalize(reply.Text);
+
+                    if (SwaetVoiceGate.Find(reply.Text) is { } voice)
+                    {
+                        reply.Text = SwaetVoiceGate.Clean(reply.Text);
+                        SwaetLog.Log($"[说话] 去掉自我解释 / 助手腔（{voice}）");
+                    }
+
+                    reply.Text = SwaetBehavior.ApplyToReply(reply.Text);
+
+                    // 他发得短，就别回一段小作文；数据 / 请求不受这条限制。
+                    if (dialogueState.MirrorMax > 0)
+                        reply.Text = SwaetLength.FitShort(reply.Text, dialogueState.MirrorMax, 1.35);
                 }
 
                 if (reply == null || string.IsNullOrWhiteSpace(reply.Text))
                 {
-                    // 他让她推荐 → 代码点名一张候选（比"走神了"有用）；其余情况走数据/判断题兜底。
-                    honestAnswer = wantRecommend
-                        ? (MapLibrary.AnswerRecommendation(candidates, libraryReadable, mapRequest)
-                           ?? MapDifficulty.AnswerDataQuestion(mapReport, currentMapName, text, levelSelf))
-                        : MapDifficulty.AnswerDataQuestion(mapReport, currentMapName, text, levelSelf);
+                    // 打图时把「当前打到第几秒」交给兜底，才能答「刚刚那段 / 现在这段」。
+                    var gameplayWatcher = SwaetPlugin.Instance.Watcher;
+                    double? gameplayNowMs = gameplayWatcher?.InGameplay == true
+                        ? gameplayWatcher.LivePlaySeconds * 1000.0
+                        : null;
+
+                    // 他问账号 → 直接用本地画像兜底；推荐 → 点名候选；其余走谱面数据/判断题。
+                    honestAnswer = asksProfile
+                        ? SwaetProfileAnswer.Build(memory?.Profile, text)
+                        : wantRecommend
+                            ? (MapLibrary.AnswerRecommendation(candidates, libraryReadable, mapRequest)
+                               ?? MapDifficulty.AnswerDataQuestion(mapReport, currentMapName, text, levelSelf, gameplayNowMs))
+                            : MapDifficulty.AnswerDataQuestion(mapReport, currentMapName, text, levelSelf, gameplayNowMs);
+
+                    if (!string.IsNullOrWhiteSpace(honestAnswer))
+                    {
+                        honestAnswer = SwaetLeakGate.Clean(honestAnswer);
+                        honestAnswer = SwaetBehavior.ApplyToReply(honestAnswer);
+
+                        if (string.IsNullOrWhiteSpace(honestAnswer))
+                            honestAnswer = null;
+                    }
                 }
 
                 post(() =>
@@ -2231,6 +2580,11 @@ namespace SwaetPet
                         return;
                     }
 
+                    var chatReview = SwaetCritic.Review(reply.Text);
+
+                    if (chatReview.Changed)
+                        reply.Text = chatReview.Text;
+
                     bool chatSpoken = overlay.Say(reply.Text);
 
                     if (chatSpoken && config.ChatVoice)
@@ -2238,7 +2592,10 @@ namespace SwaetPet
 
                     SwaetLog.Log($"她说：{reply.Text}");
 
-                    memory?.AddSwaet(reply.Text);
+                    if (chatReview.MemoryWorthy)
+                        memory?.AddSwaet(reply.Text);
+                    else
+                        SwaetLog.Log($"[评审] 这句不进记忆：{chatReview.Issue}");
 
                     if (!string.IsNullOrEmpty(reply.Remember))
                         memory?.Remember(reply.Remember!);

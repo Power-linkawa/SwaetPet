@@ -646,6 +646,24 @@ namespace SwaetPet
                    + "他点名第几段就只答那一段；他问「这段」时只答当前正在打的那一段。）";
         }
 
+        /// <summary>
+        /// **随时可查的分段备查表**（2026-11-07 用户反馈）：
+        /// 她不是「接收到特定问题才产生特定回答」，而是手上一直有这份数据；
+        /// 只是平时不主动背，问到就查。
+        ///
+        /// 与 <see cref="DescribeSegmentsForData"/> 的区别：
+        ///   • 这个**不等** `AsksAboutSegments`，只要当前谱面有报告就进聊天上下文；
+        ///   • 用更短的「段号 + 键型 + 段星 + NPS + LN」格式，避免占太多 token；
+        ///   • 明确写死「来自本地谱面分析，不是屏幕」，暂停 / 遮挡也算得出来。
+        /// </summary>
+        public static string DescribeSegmentsForPrompt(MapDifficultyReport r)
+        {
+            if (r.Segments == null || r.Segments.Segments.Count == 0)
+                return "";
+
+            return r.Segments.DescribeForPrompt();
+        }
+
         // ==================== 「她没算出来 / 她答砸了」时代码替她如实说 ====================
 
         /// <summary>
@@ -916,16 +934,17 @@ namespace SwaetPet
         ///   • 他只是在感慨 / 连图名都不知道 → null。
         /// </summary>
         public static string? AnswerDataQuestion(MapDifficultyReport? report, string mapName, string? userText,
-                                                 PlayerLevel.Self self)
+                                                 PlayerLevel.Self self, double? gameplayTimeMs = null)
         {
             bool fullReport = SwaetRemarkGate.AsksForFullReport(userText);
 
             // ★ 他明确问「分段 / 哪段难 / 第几段」→ 优先按段落回答（2026-11-07 新读谱系统）。
             //   他同时问「整图难度」时不抢答，仍走下面的五项报告。
+            //   gameplayTimeMs：打图时的当前毫秒，用来答「刚刚那段 / 现在这段」。
             if (!fullReport && report?.Segments != null
                 && SwaetRemarkGate.AsksAboutSegments(userText))
             {
-                string? segmented = report.Segments.Answer(userText);
+                string? segmented = report.Segments.Answer(userText, gameplayTimeMs);
 
                 if (segmented != null)
                     return segmented;
@@ -966,6 +985,6 @@ namespace SwaetPet
 
         /// <summary>旧签名（不给他的水平）——判断题那边判断不了，只能走数据那条。</summary>
         public static string? AnswerDataQuestion(MapDifficultyReport? report, string mapName, string? userText) =>
-            AnswerDataQuestion(report, mapName, userText, default);
+            AnswerDataQuestion(report, mapName, userText, default(PlayerLevel.Self), null);
     }
 }

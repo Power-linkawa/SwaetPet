@@ -97,7 +97,7 @@ namespace SwaetPet
         /// </summary>
         public async Task<SwaetReply?> AskAsync(string systemPrompt, IReadOnlyList<ChatMessage> history, string userPrompt,
                                                 CancellationToken token, double? temperature = null, string? imageDataUrl = null,
-                                                string origin = "")
+                                                string origin = "", int? maxTokens = null, bool? thinking = null)
         {
             if (!IsConfigured)
             {
@@ -146,13 +146,18 @@ namespace SwaetPet
                     });
                 }
 
+                // 每轮可以按信息量覆盖输出额度 / 是否思考（闲聊短句不需要 500 token + 思维链）。
+                int effectiveMaxTokens = Math.Max(1, maxTokens ?? config.EffectiveMaxTokens);
+                bool effectiveThinking = thinking ?? config.ThinkingOn;
+                string thinkingMode = effectiveThinking ? config.ThinkingApiMode : "disabled";
+
                 var payload = new Dictionary<string, object?>
                 {
                     ["model"] = config.EffectiveModel,
                     ["messages"] = messages,
                     ["temperature"] = temperature ?? config.Temperature,
                     // 档位越高，思维链越长 → 多留额度，免得正文被吃光（见 SwaetConfig.EffectiveMaxTokens）
-                    ["max_tokens"] = config.EffectiveMaxTokens,
+                    ["max_tokens"] = effectiveMaxTokens,
                     ["stream"] = false
                 };
 
@@ -163,9 +168,9 @@ namespace SwaetPet
                 // ⚠️ 只有 DeepSeek 官方认这个字段；第三方 OpenAI 兼容端点发了可能 400 → 那边不发。
                 if (config.ThinkingSupported)
                 {
-                    payload["thinking"] = new Dictionary<string, string> { ["type"] = config.ThinkingApiMode };
+                    payload["thinking"] = new Dictionary<string, string> { ["type"] = thinkingMode };
                 }
-                else if (config.ThinkingOn && !thinkingUnsupportedWarned)
+                else if (effectiveThinking && !thinkingUnsupportedWarned)
                 {
                     thinkingUnsupportedWarned = true;
                     SwaetLog.Warn("[AI] 这个接口地址不是 DeepSeek 官方 → 不发 thinking 字段（思考强度不生效）");
@@ -178,7 +183,8 @@ namespace SwaetPet
                 SwaetLog.Log($"请求接口{(origin.Length > 0 ? "（" + origin + "）" : "")}：" +
                              $"{messages.Count} 条消息（system + {history.Count} 条历史 + 当前）" +
                              $" · model={config.EffectiveModel}" +
-                             $" · 思考={config.ThinkingLevel}（{config.ThinkingApiMode}，max_tokens={config.EffectiveMaxTokens}）" +
+                             $" · 思考={(effectiveThinking ? config.ThinkingLevel : "关闭(本轮)")}"
+                             + $"（{thinkingMode}，max_tokens={effectiveMaxTokens}）" +
                              (temperature == null ? "" : $" · 温度={temperature:F2}"));
 
                 using var request = new HttpRequestMessage(HttpMethod.Post, config.ApiBaseUrl);

@@ -107,6 +107,12 @@ namespace SwaetPet
                 Config = new SwaetConfig();
             }
 
+            // 游戏内对话定下的长期规矩（回答长短 / 主动开口 / 数据分寸 / 称呼 / 禁用词）。
+            SwaetBehavior.Load(storage.GetFullPath("behavior.json"));
+
+            // 对话反馈：好例子进运行时示例库，坏例子落成待补测试的清单。
+            SwaetFeedback.Load(storage.GetFullPath("feedback.json"), storage.GetFullPath("feedback_bad.md"));
+
             // 记忆（对话 + 长期笔记 + 账号画像）
             SwaetMemory.MaxMessages = Math.Max(0, Config.MemoryRounds) * 2;
             Memory = SwaetMemory.Load(storage.GetFullPath("."));

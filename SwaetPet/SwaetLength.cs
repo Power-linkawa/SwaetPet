@@ -184,7 +184,8 @@ namespace SwaetPet
                     cut = i + 1;
             }
 
-            if (cut >= 6)
+            // 只要切在句末标点上，两三个字也算完整一句（「在呢。」「行。」）。
+            if (cut >= 2)
                 return t[..cut].Trim();
 
             // ★ 找不到句末标点就**不要硬切**。

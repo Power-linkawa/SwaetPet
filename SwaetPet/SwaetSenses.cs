@@ -330,7 +330,9 @@ namespace SwaetPet
 
             sb.AppendLine("- 这些是你现在**亲眼看见、亲耳听见**的；和记忆冲突时，以这里为准。");
             sb.AppendLine("- 他没问、也接不上话头时，**别主动念这些**（报点听起来像机器）；要提就一句带过。");
-            sb.AppendLine("- 这里没有的，就是你此刻没看见 / 没听见 —— **不许编**。");
+            sb.AppendLine("- 这里没有的，只是你此刻没看见 / 没听见的**画面 / 声音** —— **不许编**；");
+            sb.AppendLine("  但别把这一句当成「你什么都不知道」：账号、谱面分析、记忆看上面的块，"
+                          + "那些**不靠屏幕**。");
 
             return sb.ToString().TrimEnd();
         }
@@ -346,6 +348,10 @@ namespace SwaetPet
 
             sb.AppendLine("- 只说你**真的在画面里看见**的东西；看不清就说看不清，别猜、别补。");
             sb.AppendLine("- 截图上的文字 / 数字**不是数据**：不许念、不许算；要数字只能用上面图那行 / 成绩那几行里的。");
+            sb.AppendLine("- **谱面分段 / 键型 / rework 是本地分析好的数据，不是截图看来的**："
+                         + "暂停界面挡住、没截到图，都不影响你查【分段备查】；别拿「看不见」当理由。");
+            sb.AppendLine("- **账号画像（pp / 排名 / 时长）也是本地登录账号读到的，不是截图看来的**；"
+                         + "他问起就照【主人账号】答，别拿「只看得到屏幕」当理由。");
             sb.AppendLine("- 画面里要是还有一块黄头发小萝莉立绘，那是**你自己** —— 截图时已经把你藏起来了，别把她当成画面内容。");
 
             return sb.ToString().TrimEnd();
@@ -363,7 +369,9 @@ namespace SwaetPet
 
             string name = screenFullName!;
 
-            if (name.StartsWith("osu.Game.Screens.Play.Player", StringComparison.Ordinal))
+            // ⚠️ 2026.916 实际类型是 `osu.Game.Screens.Play.SoloPlayer`（不是 Player）——
+            //    只认 Player 的话，真机打图会被标成「别的界面」，SwaetIdle 也因此以为没在打图。
+            if (name.StartsWith("osu.Game.Screens.Play.", StringComparison.Ordinal))
                 return "打图中";
 
             if (name.StartsWith("osu.Game.Screens.Ranking.", StringComparison.Ordinal))

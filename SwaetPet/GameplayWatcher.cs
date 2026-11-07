@@ -65,6 +65,9 @@ namespace SwaetPet
         /// <summary>这一局的键型画像（后台算，算好之前是 null）。</summary>
         private PatternProfile? pattern;
 
+        /// <summary>这一局的计时源自检是否已经打过（只打一次）。</summary>
+        private bool playTimeLogged;
+
         /// <summary>现在是不是在打图。</summary>
         public bool InGameplay => inGameplay;
 
@@ -99,7 +102,27 @@ namespace SwaetPet
             {
                 try
                 {
-                    return (player?.Time.Current ?? 0) / 1000.0;
+                    // ⚠️ 2026-11-07 真机抓到的坑：`player.Time.Current` **不是这一局的谱面时间**，
+                    //    而是 osu! 进程启动以来的时间。那局 6:36 的图刚开始 6 秒，
+                    //    日志里却写成「已经打到 17:11 了」（= 游戏从 20:42 启动到 20:59 的秒数）。
+                    //    她于是把「开头什么配置」当成打到尾段，还会在聊天里报错进度。
+                    //
+                    //    正确的时间在 Player 持有的 GameplayClockContainer.CurrentTime（毫秒），
+                    //    它随当前这一局的 gameplay clock 走，重开 / 换图都会重置。
+                    object? container = ReadMember(player, "GameplayClockContainer");
+                    object? current = ReadMember(container, "CurrentTime");
+
+                    if (current != null)
+                    {
+                        double ms = toDouble(current);
+
+                        if (ms >= 0)
+                            return ms / 1000.0;
+                    }
+
+                    // 极早期（容器还没建好）：用本局开始的墙钟兜底，至少不会把上一局/进程时间算进来。
+                    double elapsed = (DateTimeOffset.Now.ToUnixTimeMilliseconds() - PlayStartedAtMs) / 1000.0;
+                    return Math.Max(0, elapsed);
                 }
                 catch
                 {
@@ -110,6 +133,9 @@ namespace SwaetPet
 
         /// <summary>这一局见过的最高连击。</summary>
         public int LiveMaxCombo => maxComboSeen;
+
+        /// <summary>当前谱面长度（秒）；读不到就是 0。评论预算按它算。</summary>
+        public double MapLengthSeconds => Math.Max(0, beatmapInfo?.Length ?? 0) / 1000.0;
 
         /// <summary>距上一次打图采样多久（毫秒；还没采过 = -1）。哨兵用来发现"卡住"。</summary>
         public long LastPollAgeMs => lastPollTick == 0 ? -1 : Math.Max(0, Environment.TickCount64 - lastPollTick);
@@ -171,7 +197,7 @@ namespace SwaetPet
                 {
                     try
                     {
-                        scene.PatternNow = pattern.DescribeCurrent(score.Time.Current);
+                        scene.PatternNow = pattern.DescribeCurrent(LivePlaySeconds * 1000.0);
                     }
                     catch
                     {
@@ -273,16 +299,8 @@ namespace SwaetPet
 
                 sb.AppendLine();
 
-                double now = 0;
-
-                try
-                {
-                    now = player?.Time.Current ?? 0;
-                }
-                catch
-                {
-                    // 忽略
-                }
+                // 用本局 gameplay clock，不用 `player.Time`（后者是进程时间，见 LivePlaySeconds 的注释）。
+                double now = LivePlaySeconds * 1000.0;
 
                 if (pattern != null)
                 {
@@ -1001,6 +1019,7 @@ namespace SwaetPet
             sunnyLnRatio = 0;
             sunnyText = "";
             inGameplay = true;
+            playTimeLogged = false;
             PlayStartedAtMs = DateTimeOffset.Now.ToUnixTimeMilliseconds();
             CurrentPlayToken++;
             nextPollTime = Time.Current + 1000;
@@ -1201,7 +1220,7 @@ namespace SwaetPet
                 if (length <= 0 || score == null)
                     return 0;
 
-                return Math.Clamp(score.Time.Current / length, 0, 1);
+                return Math.Clamp(LivePlaySeconds * 1000.0 / length, 0, 1);
             }
             catch
             {
@@ -1220,7 +1239,7 @@ namespace SwaetPet
         {
             try
             {
-                return pattern?.CurrentNps(score?.Time.Current ?? 0) ?? 0;
+                return pattern?.CurrentNps(LivePlaySeconds * 1000.0) ?? 0;
             }
             catch
             {
@@ -1231,6 +1250,22 @@ namespace SwaetPet
         private void poll()
         {
             lastPollTick = Environment.TickCount64;
+
+            if (!playTimeLogged)
+            {
+                playTimeLogged = true;
+
+                try
+                {
+                    object? clock = ReadMember(player, "GameplayClockContainer");
+                    SwaetLog.Log($"[打图] 计时源自检：GameplayClockContainer={clock?.GetType().Name ?? "无"}"
+                                 + $"，当前 {LivePlaySeconds:F1}s / 谱面 {(beatmapInfo?.Length ?? 0) / 1000.0:F1}s");
+                }
+                catch (Exception e)
+                {
+                    SwaetLog.Warn(e, "[打图] 计时源自检失败（已忽略）");
+                }
+            }
             int combo = score!.Combo.Value;
             double acc = score.Accuracy.Value;
 
@@ -1474,7 +1509,7 @@ namespace SwaetPet
 
                 try
                 {
-                    scene.PatternNow = pattern.DescribeCurrent(score?.Time.Current ?? 0);
+                    scene.PatternNow = pattern.DescribeCurrent(LivePlaySeconds * 1000.0);
                 }
                 catch
                 {
@@ -1489,7 +1524,7 @@ namespace SwaetPet
 
                 try
                 {
-                    string segmentNow = report?.Segments?.DescribeAt(score?.Time.Current ?? 0) ?? "";
+                    string segmentNow = report?.Segments?.DescribeAt(LivePlaySeconds * 1000.0) ?? "";
 
                     if (segmentNow.Length > 0)
                         scene.PatternNow = scene.PatternNow.Length > 0

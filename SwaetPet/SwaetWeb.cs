@@ -69,13 +69,19 @@ namespace SwaetPet
                     return (true, musicQuery, "音乐推荐");
             }
 
-            // 问游戏里的事（难度/键型/星数/这张图）→ 她手里有数据，不搜。
+            // 问游戏里的事（难度/键型/星数/这张图/分段配置）→ 她手里有数据，不搜。
             // 例外：问的是**玩家/论坛/贴吧/Reddit 的评价或讨论** —— 那是外面的事，该搜。
-            if (SwaetRemarkGate.AsksAboutGame(t) && !LooksLikeCommunity(t))
+            if ((SwaetRemarkGate.AsksAboutGame(t) || SwaetRemarkGate.AsksAboutSegments(t))
+                && !LooksLikeCommunity(t))
                 return (false, "", "");
 
             // 关于他自己/她自己的话（心情、日常）→ 不搜
             if (LooksPersonal(t))
+                return (false, "", "");
+
+            // 他在吐槽「这句话 AI 味 / 什么说法 / 别念稿」——这是对她说话方式的反馈，
+            // 不是外面的事。2026-11-07 真机：这句被拿去搜了「别急着抢是 说法，ai味」。
+            if (LooksLikeStyleFeedback(t))
                 return (false, "", "");
 
             string? hit = FirstHit(t, external_marks);
@@ -85,7 +91,10 @@ namespace SwaetPet
                 // ★ 2026-11-06：识别器没认出来的**问题**，不要硬套本地模板；
                 //   只要不是关于他自己 / 她自己的私事，就按他的话实时搜一次再答。
                 //   这就是「实现有问题时，也要能实时搜索和回答」的兜底。
-                if (LooksLikeQuestion(t))
+                // ⚠️ 2026-11-07 真机：她把他说的「没有呢」「还没过第二段？」都当成
+                //    「需要联网的问题」，去搜了「没有」「还没过第二段」——纯属浪费 token，
+                //    搜索结果还会污染她的回答。只有**真的有实质内容**的问句才走兜底。
+                if (LooksLikeQuestion(t) && LooksSubstantive(t))
                 {
                     string fallback = Keywordize(CleanQuery(t), t);
 
@@ -211,6 +220,23 @@ namespace SwaetPet
             return q;
         }
 
+        /// <summary>他是不是在吐槽她「说话像 AI / 这句什么说法 / 别念稿」。</summary>
+        private static bool LooksLikeStyleFeedback(string text)
+        {
+            foreach (string mark in new[]
+                     {
+                         "ai味", "ai 味", "AI味", "ai感", "ai 感", "像ai", "像 ai", "机器味", "公式化",
+                         "人味", "不像人", "像人", "说法", "念稿", "语气", "用词", "措辞",
+                         "说话方式", "别这么说话", "换个说法", "什么毛病",
+                     })
+            {
+                if (text.Contains(mark, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
+        }
+
         private static bool LooksPersonal(string text)
         {
             foreach (string w in new[]
@@ -231,6 +257,26 @@ namespace SwaetPet
         private static bool LooksLikeQuestion(string text)
             => text.Contains('?') || text.Contains('？')
                || Regex.IsMatch(text, @"什么|怎么|为什么|哪|谁|多少|如何|是否|有没有|吗|呢|请问");
+
+        /// <summary>
+        /// 这句话除了「没有 / 然后 / 你觉得 / 呢」之外，还有没有**实质内容**。
+        /// 用来拦住「没有呢」「真的吗」「那你觉得呢」这种纯对话应答，别拿它们去联网。
+        /// </summary>
+        private static bool LooksSubstantive(string text)
+        {
+            string s = Regex.Replace(text, @"[^\p{L}\p{N}]", "");
+
+            foreach (string filler in new[]
+                     {
+                         "没有", "还没", "还没过", "然后", "觉得", "你说", "真的", "这个", "那个",
+                         "这样", "那样", "怎么", "为什么", "什么", "哪", "谁", "多少", "如何",
+                         "今天", "现在", "我", "你", "他", "她", "的", "了", "呢", "吗", "啊", "吧", "呀", "哦", "嗯",
+                         "是", "对", "好",
+                     })
+                s = s.Replace(filler, "", StringComparison.Ordinal);
+
+            return s.Length >= 2;
+        }
 
         private static string? FirstHit(string text, string[] marks)
         {

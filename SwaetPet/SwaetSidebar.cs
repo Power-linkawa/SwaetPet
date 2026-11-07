@@ -363,7 +363,7 @@ namespace SwaetPet
 
             container.Add(brand);
 
-            container.Add(new SwaetPill("v0.5.7")
+            container.Add(new SwaetPill("v0.5.19")
             {
                 Anchor = Anchor.CentreLeft,
                 Origin = Anchor.CentreLeft,
@@ -1514,7 +1514,7 @@ namespace SwaetPet
 
             foreach (var m in history.Skip(Math.Max(0, history.Count - 200)))
             {
-                string who = m.IsScene ? (m.IsUser ? "场面" : "她（打图）") : (m.IsUser ? "你" : "她");
+                string who = m.IsUser ? "你" : "她";
                 Color4 colour = m.IsUser ? new Color4(255, 172, 208, 255) : SwaetTheme.TextMuted;
 
                 historyFlow.Add(new FillFlowContainer
@@ -1568,8 +1568,10 @@ namespace SwaetPet
             {
             }
 
-            protected override bool OnMouseMove(MouseMoveEvent e) => true;
-
+            // ⚠️ 不要吃掉 OnMouseMove：osu! 的 MenuCursorContainer 靠 MouseInputDetector
+            // 收到 MouseMove 才把「最后输入是鼠标」置真。整屏输入盾把 MouseMove 吃掉后，
+            // 用户打字 / 按 ESC 再移动鼠标，光标会一直隐藏
+            // （真机 2026-11-07：打开侧边栏后鼠标莫名其妙不见）。点击 / 滚轮 / 拖拽照挡。
             protected override bool OnHover(HoverEvent e) => true;
 
             protected override void OnHoverLost(HoverLostEvent e)
@@ -1602,8 +1604,7 @@ namespace SwaetPet
             {
             }
 
-            protected override bool OnMouseMove(MouseMoveEvent e) => true;
-
+            // 同上：面板也要放过 MouseMove，否则鼠标停在面板上时 MenuCursor 收不到移动。
             protected override bool OnHover(HoverEvent e) => true;
 
             protected override bool OnScroll(ScrollEvent e) => true;
@@ -1735,14 +1736,14 @@ namespace SwaetPet
                 CornerRadius = 13;
                 CornerExponent = 2.2f;
                 BorderThickness = 1;
-                BorderColour = scene
-                    ? new Color4(255, 200, 224, 22)
-                    : user ? new Color4(255, 150, 197, 58) : new Color4(255, 196, 222, 30);
 
-                Color4 surface = scene
-                    ? new Color4(255, 239, 247, 6)
-                    : user ? SwaetTheme.UserBubble : SwaetTheme.SwaetBubble;
-                Color4 textColour = scene ? SwaetTheme.TextMuted : SwaetTheme.Text;
+                // ★ 2026-11-07：自动弹出的话不再用半透明 / 灰色标记。
+                //   用户要的是「她说的就是她说的」——侧边栏里和正常对话同一条样式，
+                //   只在记忆里保留 kind=scene（给上下文和裁剪用），显示层不区分。
+                BorderColour = user ? new Color4(255, 150, 197, 58) : new Color4(255, 196, 222, 30);
+
+                Color4 surface = user ? SwaetTheme.UserBubble : SwaetTheme.SwaetBubble;
+                Color4 textColour = SwaetTheme.Text;
 
                 Add(new Box
                 {
@@ -1756,7 +1757,7 @@ namespace SwaetPet
                     {
                         RelativeSizeAxes = Axes.Y,
                         Width = 2,
-                        Colour = scene ? new Color4(255, 180, 213, 42) : SwaetTheme.Pink,
+                        Colour = SwaetTheme.Pink,
                         Alpha = 0.65f,
                     });
                 }
@@ -1772,7 +1773,8 @@ namespace SwaetPet
                     Spacing = new Vector2(0, 3),
                 };
 
-                string name = scene ? (user ? "场面" : "她 · 打图") : (user ? "你" : "swaet");
+                // 自动评论也是她说的话：不额外挂「打图」/「场面」的专属标记。
+                string name = user ? "你" : "swaet";
 
                 content.Add(new OsuSpriteText
                 {

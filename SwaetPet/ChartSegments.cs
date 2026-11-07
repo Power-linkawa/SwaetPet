@@ -155,6 +155,48 @@ namespace SwaetPet
                 return sb.ToString();
             }
 
+            /// <summary>
+            /// **随时可查的分段备查表**（2026-11-07 用户反馈）。
+            ///
+            /// 用户实锤：他先问「刚刚那坨是啥配置」，她答「看不全，不敢瞎说」；
+            /// 后面问「你的分段 rework 呢」，她又把整段数据报了出来 —— 同一份数据，
+            /// 只有命中特定问法才进上下文，看起来就像「接收到特定问题才产生特定回答」。
+            ///
+            /// 所以这份表**只要当前有谱面报告就进聊天上下文**，不再等 `asksSegments`：
+            ///   • 每段都有键型 + 段星数 + NPS + LN 占比；
+            ///   • 明确写死「来自本地谱面分析，不是屏幕」——暂停、遮挡、没截图都不影响；
+            ///   • 仍然写死「他没问就别主动背数字」，避免她变成报点机器。
+            ///
+            /// ⚠️ 这是**给模型看的备查表**，不是台词；出口有 <see cref="SwaetLeakGate"/> 兜底。
+            /// </summary>
+            public string DescribeForPrompt()
+            {
+                if (Segments.Count == 0)
+                    return "";
+
+                var sb = new StringBuilder();
+                sb.AppendLine("【分段备查（本地谱面分析，不是屏幕；暂停/遮挡不影响；他没问就别主动背数字）】");
+
+                foreach (var seg in Segments)
+                {
+                    sb.Append("第").Append(seg.Index).Append("段 ")
+                      .Append(Clock(seg.StartSeconds)).Append('–').Append(Clock(seg.EndSeconds))
+                      .Append("｜").Append(seg.Role).Append('｜').Append(patternOf(seg))
+                      .Append("｜rework ").Append(seg.Star.ToString("F2", CultureInfo.InvariantCulture))
+                      .Append("｜NPS ").Append(seg.Nps.ToString("F1", CultureInfo.InvariantCulture))
+                      .Append("｜LN ").Append((seg.LnRatio * 100).ToString("F0", CultureInfo.InvariantCulture)).Append('%')
+                      .Append('\n');
+                }
+
+                if (Shape.Length > 0)
+                    sb.Append("整体：").Append(Shape).Append('\n');
+
+                sb.Append("（他问「刚刚那段 / 什么配置 / 哪段难 / 分段 rework」时，直接从这份查；")
+                  .Append("**不许**说看不见、被挡住、没截图。段星数只用于段间比较，不是整图星数。）");
+
+                return sb.ToString();
+            }
+
             /// <summary>给主动评论 / 场景用的一句极短走向，不带任何数字。</summary>
             public string DescribeForComment()
             {
@@ -191,8 +233,16 @@ namespace SwaetPet
                 return "";
             }
 
-            /// <summary>主人明确问「分段 / 哪段难 / 第几段」时的代码兜底回答。不是问这个返回 null。</summary>
-            public string? Answer(string? userText)
+            /// <summary>
+            /// 主人明确问「分段 / 哪段难 / 第几段」时的代码兜底回答。不是问这个返回 null。
+            ///
+            /// ⚠️ 这个方法是**会说出口的**，绝不能返回 <see cref="DescribeDetailed"/> 那种内部数据表：
+            ///    真机 2026-11-07 截图里她把「【分段数据…】第1段…rework…」整段念了出来，
+            ///    就是这里泛问分支直接拼了详细表。表只给模型看，台词只留人话。
+            ///
+            /// <paramref name="nowMs"/> 是打图时的当前时间（毫秒）；有它才能答「刚刚那段 / 现在这段」。
+            /// </summary>
+            public string? Answer(string? userText, double? nowMs = null)
             {
                 if (string.IsNullOrWhiteSpace(userText) || Segments.Count == 0)
                     return null;
@@ -211,30 +261,49 @@ namespace SwaetPet
                     var seg = Segments.FirstOrDefault(s => s.Index == asked);
 
                     if (seg != null)
-                        return describeOne(seg, "第" + asked + "段");
+                        return describeOne(seg, "", wantsData(text));
                 }
 
-                // 2) 最难 / 最简单
+                // 2) 「刚刚那段 / 现在这段」——打图时必须答当前这一段，不能拿整张表糊过去。
+                if (nowMs.HasValue && asksCurrent(text))
+                {
+                    bool justNow = text.Contains("刚刚", StringComparison.Ordinal)
+                                   || text.Contains("刚才", StringComparison.Ordinal);
+
+                    return describeCurrent(segmentAt(nowMs.Value, justNow), wantsData(text), justNow);
+                }
+
+                // 3) drop / 高潮 / 副歌：按「最炸的那一段」找，而不是说不知道
+                if (text.Contains("drop", StringComparison.OrdinalIgnoreCase)
+                    || text.Contains("高潮", StringComparison.Ordinal)
+                    || text.Contains("副歌", StringComparison.Ordinal)
+                    || text.Contains("最炸", StringComparison.Ordinal))
+                {
+                    var seg = Segments.OrderByDescending(s => s.Star).First();
+                    return describeOne(seg, "最炸的那段是", wantsData(text));
+                }
+
+                // 4) 最难 / 最简单
                 if (text.Contains("最难", StringComparison.Ordinal) || text.Contains("最凶", StringComparison.Ordinal)
                     || text.Contains("最吃力", StringComparison.Ordinal) || text.Contains("最难打", StringComparison.Ordinal))
                 {
                     var seg = Segments.OrderByDescending(s => s.Star).First();
-                    return describeOne(seg, "最吃力的是") + " 整张图就这一段最需要留体力。";
+                    return describeOne(seg, "最吃力的是", true) + " 整张图就这一段最需要留体力。";
                 }
 
                 if (text.Contains("最简单", StringComparison.Ordinal) || text.Contains("最轻松", StringComparison.Ordinal)
                     || text.Contains("最缓", StringComparison.Ordinal))
                 {
                     var seg = Segments.OrderBy(s => s.Star).First();
-                    return describeOne(seg, "最轻松的是");
+                    return describeOne(seg, "最轻松的是", true);
                 }
 
-                // 3) 前半 / 后半 / 中段
+                // 4) 前半 / 后半 / 中段
                 if (text.Contains("前半", StringComparison.Ordinal))
                 {
                     var seg = Segments.Where(s => s.Index <= Math.Max(1, Segments.Count / 2))
                                       .OrderByDescending(s => s.Star).First();
-                    return describeOne(seg, "前半段里最吃力的是");
+                    return describeOne(seg, "前半段里最吃力的是", wantsData(text));
                 }
 
                 if (text.Contains("后半", StringComparison.Ordinal))
@@ -242,7 +311,7 @@ namespace SwaetPet
                     var seg = Segments.Where(s => s.Index > Math.Max(1, Segments.Count / 2))
                                       .OrderByDescending(s => s.Star).FirstOrDefault()
                               ?? Segments.OrderByDescending(s => s.Star).First();
-                    return describeOne(seg, "后半段里最吃力的是");
+                    return describeOne(seg, "后半段里最吃力的是", wantsData(text));
                 }
 
                 if (text.Contains("中段", StringComparison.Ordinal) || text.Contains("中间", StringComparison.Ordinal))
@@ -250,28 +319,148 @@ namespace SwaetPet
                     var seg = Segments.OrderByDescending(s => Math.Abs(s.Index - (Segments.Count + 1) / 2.0))
                                       .ThenByDescending(s => s.Star)
                                       .First();
-                    return describeOne(seg, "中段里最吃力的是");
+                    return describeOne(seg, "中段里最吃力的是", wantsData(text));
                 }
 
                 if (text.Contains("开头", StringComparison.Ordinal) || text.Contains("开场", StringComparison.Ordinal))
-                    return describeOne(Segments[0], "开头是");
+                    return describeOne(Segments[0], "开头是", wantsData(text));
 
                 if (text.Contains("结尾", StringComparison.Ordinal) || text.Contains("收尾", StringComparison.Ordinal))
-                    return describeOne(Segments[^1], "收尾是");
+                    return describeOne(Segments[^1], "收尾是", wantsData(text));
 
-                // 4) 泛问分段：给完整表（代码兜底时不怕长，反正他明确问了）
-                return "（凑近屏幕）这张图我按键型变化分成了 " + Segments.Count + " 段：\n"
-                       + DescribeDetailed();
+                // 5) 他明确问「各个部分 / 每段」→ 给一份**紧凑的键型清单**（仍然不念内部表）。
+                if (asksAll(text))
+                    return describeAll(wantsData(text));
+
+                // 6) 泛问「这图什么配置」→ 一句走向 + 反问，不背表。
+                return describeShape();
             }
 
-            private string describeOne(Segment seg, string prefix)
+            /// <summary>打图时按毫秒找当前段；「刚刚」且刚跨过边界 2.5 秒内算上一段。</summary>
+            private Segment segmentAt(double ms, bool preferPrevious)
             {
-                return $"（凑近屏幕）{prefix}第 {seg.Index} 段（{Clock(seg.StartSeconds)}–{Clock(seg.EndSeconds)}）："
-                       + $"{seg.Role}，{seg.Pattern}，这一段单独跑 rework 是 "
-                       + $"{seg.Star.ToString("F3", CultureInfo.InvariantCulture)}"
-                       + $"（整图 {MapStar.ToString("F3", CultureInfo.InvariantCulture)}，{DeltaText(seg.DeltaFromMap)}），"
-                       + $"长条 {seg.LnRatio * 100:F0}%、双押 {seg.ChordRatio * 100:F0}%、纵连 {seg.JackRatio * 100:F0}%。"
-                       + $"{seg.Feel}。";
+                Segment seg = Segments.FirstOrDefault(s => ms >= s.StartMs && ms <= s.EndMs)
+                              ?? (ms <= Segments[0].StartMs ? Segments[0]
+                                  : ms >= Segments[^1].EndMs ? Segments[^1]
+                                  : Segments.OrderBy(s => Math.Abs((s.StartMs + s.EndMs) / 2.0 - ms)).First());
+
+                if (preferPrevious && seg.Index > 1 && ms - seg.StartMs <= 2500)
+                    seg = Segments[seg.Index - 2];
+
+                return seg;
+            }
+
+            private string describeCurrent(Segment seg, bool includeData, bool justNow)
+            {
+                string s = (justNow ? "刚刚这段" : "现在这段")
+                           + "是" + patternOf(seg) + "，" + seg.Feel;
+
+                if (includeData)
+                    s += "；单独算大概 " + seg.Star.ToString("F2", CultureInfo.InvariantCulture) + " 星";
+
+                return trimSentence(s);
+            }
+
+            private string describeAll(bool includeData = false)
+            {
+                var parts = Segments.Select(s =>
+                {
+                    string line = "第" + s.Index + "段 "
+                                  + (string.IsNullOrWhiteSpace(s.Pattern) ? s.PatternPlain : s.Pattern);
+
+                    if (includeData)
+                        line += "（约 " + s.Star.ToString("F2", CultureInfo.InvariantCulture) + " 星）";
+
+                    return line;
+                });
+
+                return "这张图大概分 " + Segments.Count + " 段："
+                       + string.Join("；", parts) + "。想细问哪段？";
+            }
+
+            private string describeShape()
+            {
+                if (Segments.Count == 1)
+                    return trimSentence("这张图基本就一段，" + patternOf(Segments[0]) + "，" + Segments[0].Feel);
+
+                string shape = string.IsNullOrWhiteSpace(Shape) ? "段落起伏不算大" : Shape.Trim().TrimEnd('。');
+
+                return "这张图大概分 " + Segments.Count + " 段，" + shape + "。你想问哪段？";
+            }
+
+            /// <summary>社区术语 + 大白话（两者相同就只留一个）。</summary>
+            private static string patternOf(Segment seg)
+            {
+                string pattern = string.IsNullOrWhiteSpace(seg.Pattern) ? seg.PatternPlain : seg.Pattern;
+
+                if (string.IsNullOrWhiteSpace(pattern))
+                    return "说不清";
+
+                if (string.IsNullOrWhiteSpace(seg.PatternPlain)
+                    || seg.PatternPlain == seg.Pattern
+                    || pattern.Contains(seg.PatternPlain, StringComparison.Ordinal))
+                    return pattern;
+
+                return pattern + "（" + seg.PatternPlain + "）";
+            }
+
+            private string describeOne(Segment seg, string prefix, bool includeData)
+            {
+                string s = $"{prefix}第 {seg.Index} 段（{Clock(seg.StartSeconds)}–{Clock(seg.EndSeconds)}）："
+                           + $"{seg.Role}，{patternOf(seg)}，{seg.Feel}";
+
+                if (includeData)
+                    s += "；单独算大概 " + seg.Star.ToString("F2", CultureInfo.InvariantCulture)
+                         + " 星（整图 " + MapStar.ToString("F2", CultureInfo.InvariantCulture)
+                         + "，" + DeltaText(seg.DeltaFromMap) + "）";
+
+                return trimSentence(s);
+            }
+
+            private static bool wantsData(string text) =>
+                text.Contains("难度", StringComparison.Ordinal)
+                || text.Contains("多难", StringComparison.Ordinal)
+                || text.Contains("几星", StringComparison.Ordinal)
+                || text.Contains("多少星", StringComparison.Ordinal)
+                || text.Contains("星数", StringComparison.Ordinal)
+                || text.Contains("rework", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("难打", StringComparison.Ordinal);
+
+            private static bool asksCurrent(string text) =>
+                text.Contains("这段", StringComparison.Ordinal)
+                || text.Contains("这一段", StringComparison.Ordinal)
+                || text.Contains("当前段", StringComparison.Ordinal)
+                || text.Contains("这节", StringComparison.Ordinal)
+                || text.Contains("这一节", StringComparison.Ordinal)
+                || text.Contains("那坨", StringComparison.Ordinal)
+                || text.Contains("那块", StringComparison.Ordinal)
+                || text.Contains("这部分", StringComparison.Ordinal)
+                || ((text.Contains("刚刚", StringComparison.Ordinal) || text.Contains("刚才", StringComparison.Ordinal))
+                    && (text.Contains("段", StringComparison.Ordinal)
+                        || text.Contains("那", StringComparison.Ordinal)));
+
+            private static bool asksAll(string text) =>
+                text.Contains("各个部分", StringComparison.Ordinal)
+                || text.Contains("每个部分", StringComparison.Ordinal)
+                || text.Contains("每段", StringComparison.Ordinal)
+                || text.Contains("每个段", StringComparison.Ordinal)
+                || text.Contains("每一段", StringComparison.Ordinal)
+                || text.Contains("所有段", StringComparison.Ordinal)
+                || text.Contains("全部段", StringComparison.Ordinal)
+                || text.Contains("这几段", StringComparison.Ordinal)
+                || text.Contains("各段", StringComparison.Ordinal)
+                || text.Contains("段落", StringComparison.Ordinal)
+                || text.Contains("分段", StringComparison.Ordinal);
+
+            /// <summary>去掉句尾已有的标点，保证兜底句只以一个「。」收尾。</summary>
+            private static string trimSentence(string s)
+            {
+                s = s.Trim();
+
+                while (s.Length > 0 && (s[^1] == '。' || s[^1] == '，' || s[^1] == '；' || s[^1] == '、'))
+                    s = s[..^1];
+
+                return s + "。";
             }
 
             private string backgroundFeel(Segment seg)

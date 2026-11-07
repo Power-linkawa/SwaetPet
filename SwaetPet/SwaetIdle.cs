@@ -235,6 +235,9 @@ namespace SwaetPet
                 {
                     lastSentinelAt = Time.Current;
                     SwaetSentinel.Tick(plugin);
+
+                    // ★ 2026-11-07：聊天中压着的结算评价，等这一轮真的安静下来再补。
+                    plugin.Brain?.ReleaseHeldSceneIfQuiet();
                 }
             }
             catch (Exception e)
@@ -244,7 +247,13 @@ namespace SwaetPet
 
             string? screen = game?.ScreenStack?.CurrentScreen?.GetType().FullName;
             bool inSongSelect = screen != null && screen.StartsWith("osu.Game.Screens.Select.", StringComparison.Ordinal);
-            bool inGameplay = screen != null && screen.StartsWith("osu.Game.Screens.Play.Player", StringComparison.Ordinal);
+            bool inPlayerLoader = screen != null && screen.Contains("PlayerLoader", StringComparison.Ordinal);
+
+            // ⚠️ 真机类型是 `osu.Game.Screens.Play.SoloPlayer`，不是 `Play.Player`。
+            //    只看 `Play.Player` 会让打图中被当成「不在打图」，于是日常闲聊在打图时插嘴
+            //    （2026-11-07 实测：break 评论后 6 秒又冒出一句「没在打图，你闲着」）。
+            bool inGameplay = plugin.Watcher?.InGameplay == true
+                              || (screen != null && screen.StartsWith("osu.Game.Screens.Play.", StringComparison.Ordinal));
 
             // 结算界面也是 GameplayWatcher 的地盘（她要说成绩），别在这里插一句日常
             bool inResults = screen != null
@@ -294,11 +303,19 @@ namespace SwaetPet
             if (plugin.PetOverlay?.WantedVisible != true)
                 return;
 
+            // ★ 2026-11-07：他还在跟她聊 → 选歌 / 主菜单的主动搭话先停。
+            //   不是永久闭嘴：45 秒没再说话就自动恢复；打图评论由 <see cref="SwaetBrain.Comment"/> 挡。
+            if (SwaetSituation.ConversationActive())
+            {
+                nextTalkAt = Math.Max(nextTalkAt, now + 15_000);
+                return;
+            }
+
             // ⚠️ 以前这里会调 SetSongSelectVisible(mayAppear)：「评价选图」开着就让她在选歌界面露面。
             //    用户反馈这样和「立绘常驻」冲突（常驻关了她照样出现）→ 已经去掉这条路：
             //    她只按「游戏需要 / 立绘常驻」出现，而「不在画面上就不说话」由 PetOverlay.Say 兜底。
-            // 打图/结算由 GameplayWatcher 负责，这里不抢
-            if (inGameplay || inResults)
+            // 打图 / 进图加载 / 结算都由 GameplayWatcher 负责，这里不抢
+            if (inGameplay || inResults || inPlayerLoader)
                 return;
 
             if (inSongSelect)
@@ -1569,6 +1586,12 @@ namespace SwaetPet
 
             if (screen.Contains("SongSelect", StringComparison.Ordinal))
                 return "选歌";
+
+            if (screen.Contains("PlayerLoader", StringComparison.Ordinal))
+                return "进图";
+
+            if (screen.Contains("Play.", StringComparison.Ordinal))
+                return "打图";
 
             if (screen.Contains("Ranking", StringComparison.Ordinal) || screen.Contains("Results", StringComparison.Ordinal))
                 return "结算";

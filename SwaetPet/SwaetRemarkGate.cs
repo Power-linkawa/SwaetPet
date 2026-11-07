@@ -94,6 +94,8 @@ namespace SwaetPet
             "第五段", "第六段", "第七段", "第八段", "最难的段", "最难的段落",
             "段落", "各段", "每段", "每个段", "每一段", "这几段", "各个部分", "每个部分",
             "开头段", "前段", "后段", "尾段", "前面那一段", "后面那一段", "这一小段",
+            // 2026-11-07 真机：他用「drop / 高潮段」指最炸的那段；旧词表认不出，地图上下文根本没进。
+            "drop", "高潮", "副歌", "最炸", "高潮段", "副歌段",
         };
 
         /// <summary>
@@ -145,7 +147,14 @@ namespace SwaetPet
                            || text.Contains("键型", StringComparison.Ordinal)
                            || text.Contains("难度", StringComparison.Ordinal)
                            || text.Contains("打", StringComparison.Ordinal)
-                           || text.Contains("部分", StringComparison.Ordinal);
+                           || text.Contains("开头", StringComparison.Ordinal)
+                           || text.Contains("收尾", StringComparison.Ordinal)
+                           || text.Contains("部分", StringComparison.Ordinal)
+                           // 「刚刚那坨 / 那块什么配置」——他不一定会说「图 / 段」。
+                           || text.Contains("那坨", StringComparison.Ordinal)
+                           || text.Contains("那块", StringComparison.Ordinal)
+                           || text.Contains("这部分", StringComparison.Ordinal)
+                           || text.Contains("刚刚那", StringComparison.Ordinal);
 
             if (structure && mapWord)
                 return true;
@@ -183,7 +192,10 @@ namespace SwaetPet
                    || text.Contains("多少", StringComparison.Ordinal)
                    || text.Contains("说说", StringComparison.Ordinal)
                    || text.Contains("讲讲", StringComparison.Ordinal)
-                   || text.Contains("分析", StringComparison.Ordinal);
+                   || text.Contains("分析", StringComparison.Ordinal)
+                   // 「分段 rework 呢 / 分段数据」——没有问号，但明显是在要分段数据。
+                   || text.Contains("rework", StringComparison.OrdinalIgnoreCase)
+                   || text.Contains("数据", StringComparison.Ordinal);
         }
 
         /// <summary>主人这句是不是"只是在评价/感慨"（不是问数据）。</summary>
@@ -278,9 +290,37 @@ namespace SwaetPet
             if (AsksAboutSegments(userText))
                 return false;
 
+            // ★ 2026-11-07 真机：他问「那是不是比 rework 难度高？」——句子里有「难度」，
+            //   旧逻辑就逼她报五项，于是答成「对。官方…档位是…面档…」的报告腔。
+            //   这里先认**问数据的形状**：只有「多少 / 什么 / 几 / 报一下 / 怎么样…」
+            //   才需要整份报告；单纯比较高低、问是不是，按一句判断回答。
+            bool asksDataShape = userText!.Contains("多少", StringComparison.Ordinal)
+                                 || userText.Contains("什么", StringComparison.Ordinal)
+                                 || userText.Contains("啥", StringComparison.Ordinal)
+                                 || userText.Contains("几", StringComparison.Ordinal)
+                                 || userText.Contains("报一下", StringComparison.Ordinal)
+                                 || userText.Contains("说一下", StringComparison.Ordinal)
+                                 || userText.Contains("数据", StringComparison.Ordinal)
+                                 || userText.Contains("面板", StringComparison.Ordinal)
+                                 || userText.Contains("明细", StringComparison.Ordinal)
+                                 || userText.Contains("怎么样", StringComparison.Ordinal)
+                                 || userText.Contains("如何", StringComparison.Ordinal)
+                                 || userText.Contains("难吗", StringComparison.Ordinal)
+                                 || userText.Contains("难不难", StringComparison.Ordinal)
+                                 || userText.Contains("多难", StringComparison.Ordinal)
+                                 || userText.EndsWith("难度？", StringComparison.Ordinal)
+                                 || userText.EndsWith("难度?", StringComparison.Ordinal)
+                                 || userText.EndsWith("档位？", StringComparison.Ordinal)
+                                 || userText.EndsWith("档位?", StringComparison.Ordinal)
+                                 || userText.EndsWith("段位？", StringComparison.Ordinal)
+                                 || userText.EndsWith("段位?", StringComparison.Ordinal);
+
+            if (!asksDataShape)
+                return false;
+
             foreach (string mark in full_report_marks)
             {
-                if (userText!.Contains(mark, StringComparison.OrdinalIgnoreCase))
+                if (userText.Contains(mark, StringComparison.OrdinalIgnoreCase))
                     return true;
             }
 
@@ -371,6 +411,59 @@ namespace SwaetPet
                    + "**重说一句**：如实告诉他「这张图我这边还没算出来 / 我不知道」，"
                    + "**不许**拿别的图（上一张、或者你以前说过的某张）的数字、档位、占比、键型来顶，"
                    + "也**不许自己估一个**。1~2 句、不超过 80 字。）";
+        }
+
+        /// <summary>
+        /// 「他这一句问的是**账号数据**吗」（我的 pp / 总 pp / 账号画像 / 全球排名 / 游玩时长…）。
+        ///
+        /// 2026-11-07 真机：他问「我的玩家数据，我的 osumania 的 pp 多少」，
+        /// 因为句子里有「数据 / 多少」，被 <see cref="AsksAboutGame"/> 当成了问这张图，
+        /// 于是塞进谱面上下文、却没把账号块带进去 —— 她只能拿 rework 数据顶，或者干脆说看不到。
+        ///
+        /// ⚠️ 「pp 图 / pp 谱」是谱面概念（rework 星数低于实际星数），不算账号；
+        ///    这里必须排除，否则他会把「这张 pp 图怎么样」也当成问账号。
+        /// </summary>
+        public static bool AsksAboutProfile(string? userText)
+        {
+            if (string.IsNullOrWhiteSpace(userText))
+                return false;
+
+            string text = userText!;
+
+            if (text.Contains("账号", StringComparison.Ordinal)
+                || text.Contains("画像", StringComparison.Ordinal)
+                || text.Contains("我的数据", StringComparison.Ordinal)
+                || text.Contains("玩家数据", StringComparison.Ordinal)
+                || text.Contains("我的统计", StringComparison.Ordinal)
+                || text.Contains("游玩时长", StringComparison.Ordinal)
+                || text.Contains("总时长", StringComparison.Ordinal)
+                || text.Contains("打了多少次", StringComparison.Ordinal)
+                || (text.Contains("全球排名", StringComparison.Ordinal)
+                    && (text.Contains("我", StringComparison.Ordinal)
+                        || text.Contains("账号", StringComparison.Ordinal))))
+                return true;
+
+            // 「我的 pp / 总 pp / 我的 osumania 的 pp / 账号 pp」
+            if (Regex.IsMatch(text, @"(我的|总|账号|玩家|osu|osumania|mania)[^，。！？\s]{0,8}pp",
+                              RegexOptions.IgnoreCase))
+                return true;
+
+            // 「pp 多少 / pp 排名 / pp 数据」；但「pp 图 / pp 谱」不是账号。
+            foreach (Match m in Regex.Matches(text, "pp", RegexOptions.IgnoreCase))
+            {
+                int after = m.Index + m.Length;
+                string rest = after < text.Length ? text[after..] : "";
+
+                if (rest.StartsWith("图", StringComparison.Ordinal)
+                    || rest.StartsWith("谱", StringComparison.Ordinal)
+                    || rest.StartsWith("面", StringComparison.Ordinal))
+                    continue;
+
+                if (Regex.IsMatch(rest, @"^\s*(多少|几|有|是|值|排名|数据|分|了)"))
+                    return true;
+            }
+
+            return false;
         }
 
         /// <summary>

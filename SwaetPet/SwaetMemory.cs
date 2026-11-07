@@ -627,13 +627,18 @@ namespace SwaetPet
         // ==================== 长期记忆：把一段短期对话压缩进去 ====================
 
         /// <summary>短期历史攒够了没有（够了就该压缩一批进长期记忆）。</summary>
-        public bool NeedsCompression => MaxMessages > 0 && History.Count >= MaxMessages + CompressionThreshold;
+        // ★ 2026-11-07：打图事件/自动评论也会进 History，但它们不是“需要长期记住的对话”。
+        //   以前 52 条里一半是 break/miss 场景，照样触发压缩，一天多打十几次接口。
+        //   现在只要求“真聊天”也攒够 6 条，再谈压缩。
+        public bool NeedsCompression => MaxMessages > 0
+                                         && History.Count >= MaxMessages + CompressionThreshold
+                                         && History.Count(m => !m.IsScene && !string.IsNullOrWhiteSpace(m.Content)) >= 6;
 
         /// <summary>
         /// 挑出**这一批要压缩掉**的消息：权重最低的 N 条（同权重时最旧的优先），
         /// 最近 6 条不参与（那是当前对话现场）。
         /// </summary>
-        public List<ChatMessage> PickCompressionBatch(int count = 12)
+        public List<ChatMessage> PickCompressionBatch(int count = 16)
         {
             const int keepRecent = 6;
 
@@ -937,7 +942,7 @@ namespace SwaetPet
         ///    （`〔10-04 00:55〕`）—— 她的历史里可能混着二十天前的对话，
         ///    不标时间的话模型会把它们当成"刚刚还在聊"，这就是"记混"的另一个来源。
         /// </summary>
-        public List<ChatMessage> SnapshotForRequest()
+        public List<ChatMessage> SnapshotForRequest(int maxMessages = 0)
         {
             int dataDumps = 0;
             int scenes = 0;
@@ -1000,6 +1005,19 @@ namespace SwaetPet
 
             while (list.Count > 0 && list[^1].IsUser)
                 list.RemoveAt(list.Count - 1);
+
+            // 2026-11-07：system 里已经有当前话题 / 摘要 / 重要旧话，messages 不必把
+            // 四十条历史原样全发。只留最近这段；起点必须是主人，免得从她半句话开始。
+            if (maxMessages > 0 && list.Count > maxMessages)
+            {
+                int start = list.Count - maxMessages;
+
+                while (start < list.Count && !list[start].IsUser)
+                    start++;
+
+                if (start < list.Count)
+                    list = list.GetRange(start, list.Count - start);
+            }
 
             return list;
         }
@@ -1152,7 +1170,8 @@ namespace SwaetPet
         ///
         /// ⚠️ 故意**不写数字权重**（写成「权重 4.5」她会顺口念出来，数字闸门又得收拾一遍）。
         /// </summary>
-        public string ImportantBlock(int count = 6, IReadOnlyCollection<ChatMessage>? skip = null)
+        public string ImportantBlock(int count = 6, IReadOnlyCollection<ChatMessage>? skip = null,
+                                     int maxLongTerm = 0, string? query = null)
         {
             var mine = new List<ChatMessage>();
 
@@ -1174,7 +1193,22 @@ namespace SwaetPet
             {
                 sb.AppendLine("① 你长期记得的事（最稳）：");
 
-                foreach (string t in LongTerm)
+                // 2026-11-07：长期记忆攒满二十条时，system 里一次列二十行太贵。
+                // 主对话只取最相关的十行（有当前这句话就按相似度 + 新近度挑），
+                // 其它调用方不传 maxLongTerm，行为不变。
+                IEnumerable<string> lines = LongTerm;
+
+                if (maxLongTerm > 0 && LongTerm.Count > maxLongTerm)
+                {
+                    lines = LongTerm
+                        .Select((t, i) => (Text: t, Index: i, Score: (query == null ? 0 : similarity(query, t)) + i * 0.0001))
+                        .OrderByDescending(x => x.Score)
+                        .Take(maxLongTerm)
+                        .OrderBy(x => x.Index)
+                        .Select(x => x.Text);
+                }
+
+                foreach (string t in lines)
                     sb.AppendLine("- " + t);
             }
 
@@ -1233,6 +1267,32 @@ namespace SwaetPet
                + "别把旧的当成刚说的、也别把刚说的当成老黄历。";
 
         /// <summary>
+        /// 账号画像块（**单独一块**，不跟长笔记一起被预算丢掉）。
+        ///
+        /// 2026-11-07 真机：他问「我的总 pp 多少」，她却说「账号里的东西我摸不着，只读得到屏幕」。
+        /// 查提示词原文发现 `【主人账号…】` 被 `SwaetContextAssembler` 当成「账号/笔记」整块丢了
+        /// （预算不够时它的优先级只有 55），但账号数据其实早就在 <see cref="Profile"/> 里。
+        ///
+        /// 所以账号必须独立、高优先级、且带一句「这是本地读到的，不是屏幕」——
+        /// 否则模型会拿「看不到屏幕」当理由，把他问 pp 当成问这张图。
+        /// </summary>
+        public string ProfileBlock()
+        {
+            if (string.IsNullOrWhiteSpace(Profile))
+                return "";
+
+            var sb = new StringBuilder();
+            sb.AppendLine("【主人账号（本地 osu! 登录账号读到的，不是屏幕；随时会变，以这份为准）】"
+                          + SwaetSpeech.Naturalize(Profile));
+
+            // 数据刚变过就提醒她一句，聊天时更容易主动提到
+            if (ProfileUpdatedAt > 0 && DateTimeOffset.Now.ToUnixTimeMilliseconds() - ProfileUpdatedAt < 30 * 60 * 1000)
+                sb.AppendLine("（这份数据是刚刚才更新的，聊天时可以自然地提一句，但别把数字一个个念出来。）");
+
+            return sb.ToString().TrimEnd();
+        }
+
+        /// <summary>
         /// 长期记忆 + 长期笔记 + 账号画像，对话历史走 messages 数组，不再拼进 system prompt。
         ///
         /// <paramref name="includeLongTerm"/> = false 时**不列长期记忆**：
@@ -1240,17 +1300,16 @@ namespace SwaetPet
         /// 这里再列一次 = 同样的二十行写两遍（2026-10-24 实测：重复 20 行、1229 字，
         /// 占整个 system 的 14%，白烧 token）。主对话路径传 false，其它地方默认 true 不变。
         /// </summary>
-        public string NotesBlock(bool includeLongTerm = true)
+        public string NotesBlock(bool includeLongTerm = true, bool includeProfile = true)
         {
             var sb = new StringBuilder();
 
-            if (!string.IsNullOrWhiteSpace(Profile))
+            if (includeProfile)
             {
-                sb.AppendLine("【主人账号（随时会变，以这份为准）】" + SwaetSpeech.Naturalize(Profile));
+                string profileBlock = ProfileBlock();
 
-                // 数据刚变过就提醒她一句，聊天时更容易主动提到
-                if (ProfileUpdatedAt > 0 && DateTimeOffset.Now.ToUnixTimeMilliseconds() - ProfileUpdatedAt < 30 * 60 * 1000)
-                    sb.AppendLine("（这份数据是刚刚才更新的，聊天时可以自然地提一句，但别把数字一个个念出来。）");
+                if (profileBlock.Length > 0)
+                    sb.AppendLine(profileBlock);
             }
 
             if (LongTerm.Count > 0 && includeLongTerm)

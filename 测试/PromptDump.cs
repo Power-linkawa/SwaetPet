@@ -62,7 +62,7 @@ namespace SwaetTest
             string casual = Persona.BuildSystem(config.Favor, config.ExtraPersona, memBlock, answerMode: false);
             string answering = Persona.BuildSystem(config.Favor, config.ExtraPersona, memBlock, answerMode: true);
 
-            var history = memory.SnapshotForRequest();
+            var history = memory.SnapshotForRequest(24);
 
             // ---- 3. 写报告 ----
             var sb = new StringBuilder();

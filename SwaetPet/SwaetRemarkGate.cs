@@ -92,6 +92,8 @@ namespace SwaetPet
             "哪段", "哪一段", "第几段", "第几小段", "第1段", "第2段", "第3段",
             "第4段", "第5段", "第6段", "第7段", "第8段", "第一段", "第二段", "第三段", "第四段",
             "第五段", "第六段", "第七段", "第八段", "最难的段", "最难的段落",
+            "段落", "各段", "每段", "每个段", "每一段", "这几段", "各个部分", "每个部分",
+            "开头段", "前段", "后段", "尾段", "前面那一段", "后面那一段", "这一小段",
         };
 
         /// <summary>
@@ -113,13 +115,61 @@ namespace SwaetPet
                     return true;
             }
 
+            // 「这段什么键型 / 这段什么难度 / 这段怎么排」——打图时最常问的就是这一句。
+            // 必须先认出来，否则 DescribeAt 只会给大白话，不会给社区术语和段星数。
+            bool thisSegment = text.Contains("这段", StringComparison.Ordinal)
+                               || text.Contains("这一段", StringComparison.Ordinal)
+                               || text.Contains("当前段", StringComparison.Ordinal)
+                               || text.Contains("现在这段", StringComparison.Ordinal);
+
+            if (thisSegment && (text.Contains("键型", StringComparison.Ordinal)
+                                || text.Contains("配置", StringComparison.Ordinal)
+                                || text.Contains("难度", StringComparison.Ordinal)
+                                || text.Contains("难", StringComparison.Ordinal)
+                                || text.Contains("什么", StringComparison.Ordinal)
+                                || text.Contains("怎么", StringComparison.Ordinal)
+                                || text.Contains("多少", StringComparison.Ordinal)
+                                || text.Contains("排", StringComparison.Ordinal)))
+                return true;
+
+            // 「这段什么配置 / 各个部分什么配置 / 排法 / 结构」——用户 2026-11-07 截图里的原话。
+            // 这类不是「难度/段位」问句，但确实是在问谱面分段，必须把详细分段表给她。
+            bool structure = text.Contains("配置", StringComparison.Ordinal)
+                             || text.Contains("排法", StringComparison.Ordinal)
+                             || text.Contains("排版", StringComparison.Ordinal)
+                             || text.Contains("结构", StringComparison.Ordinal);
+
+            bool mapWord = text.Contains("图", StringComparison.Ordinal)
+                           || text.Contains("谱", StringComparison.Ordinal)
+                           || text.Contains("段", StringComparison.Ordinal)
+                           || text.Contains("键型", StringComparison.Ordinal)
+                           || text.Contains("难度", StringComparison.Ordinal)
+                           || text.Contains("打", StringComparison.Ordinal)
+                           || text.Contains("部分", StringComparison.Ordinal);
+
+            if (structure && mapWord)
+                return true;
+
+            bool part = text.Contains("部分", StringComparison.Ordinal);
+
+            if (part && (text.Contains("分析", StringComparison.Ordinal)
+                         || text.Contains("配置", StringComparison.Ordinal)
+                         || text.Contains("键型", StringComparison.Ordinal)
+                         || text.Contains("难度", StringComparison.Ordinal)
+                         || text.Contains("怎么", StringComparison.Ordinal)
+                         || text.Contains("什么", StringComparison.Ordinal)))
+                return true;
+
             // 「分段 / 段落 / 前半 / 后半 / 中段」本身只是话题词，必须带问法才算在问；
             // 否则「前半段打得我手酸」这种陈述会被误当成要分段数据。
             bool topic = text.Contains("分段", StringComparison.Ordinal)
                          || text.Contains("段落", StringComparison.Ordinal)
                          || text.Contains("前半", StringComparison.Ordinal)
                          || text.Contains("后半", StringComparison.Ordinal)
-                         || text.Contains("中段", StringComparison.Ordinal);
+                         || text.Contains("中段", StringComparison.Ordinal)
+                         || ((text.Contains("前面", StringComparison.Ordinal)
+                              || text.Contains("后面", StringComparison.Ordinal))
+                             && text.Contains("段", StringComparison.Ordinal));
 
             if (!topic)
                 return false;
@@ -220,6 +270,12 @@ namespace SwaetPet
         public static bool AsksForFullReport(string? userText)
         {
             if (string.IsNullOrWhiteSpace(userText))
+                return false;
+
+            // 2026-11-07 真机：问「各个部分是什么键型和难度」时，以前被这句里的「难度」
+            // 误判成「要整图五项报告」，把分段回答拦掉逼她补米档位 / LN 档位。
+            // 分段问句要的是分段表，不是整图五项报告。
+            if (AsksAboutSegments(userText))
                 return false;
 
             foreach (string mark in full_report_marks)

@@ -635,7 +635,16 @@ namespace SwaetPet
         /// 平时聊天不要调用它（<see cref="DescribeForChat"/> 里已经有不带数字的分段手感）。
         /// </summary>
         public static string DescribeSegmentsForData(MapDifficultyReport r)
-            => r.Segments != null && r.Segments.Segments.Count > 0 ? r.Segments.DescribeDetailed() : "";
+        {
+            if (r.Segments == null || r.Segments.Segments.Count == 0)
+                return "";
+
+            return r.Segments.DescribeDetailed()
+                   + "\n（⚠️ 他问「各个部分 / 什么配置 / 分段」时：**按段号逐段报键型 + 段难度**，"
+                   + "至少把前 4 段说清楚，别只概括成一句「长条加多押」；"
+                   + "社区术语（轻切 / 中切 / 强切 / 胶囊 / 叠 / 面 / 散点）照抄，不要改写成大白话。"
+                   + "他点名第几段就只答那一段；他问「这段」时只答当前正在打的那一段。）";
+        }
 
         // ==================== 「她没算出来 / 她答砸了」时代码替她如实说 ====================
 

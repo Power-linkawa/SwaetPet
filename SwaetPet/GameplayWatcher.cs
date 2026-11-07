@@ -254,7 +254,7 @@ namespace SwaetPet
         /// 实测踩到的坑：键型以前只挂在打图评论的 scene 上，聊天路径完全拿不到，
         /// 于是主人问「我现在在打的这张图是什么键型」时她只能打岔。
         /// </summary>
-        public string DescribeCurrentContext(bool includeKeyTerms = false)
+        public string DescribeCurrentContext(bool includeKeyTerms = false, bool includeSegmentData = false)
         {
             if (!inGameplay || beatmapInfo == null)
                 return "";
@@ -292,17 +292,19 @@ namespace SwaetPet
 
                     if (current.Length > 0)
                         sb.AppendLine(current);
-
-                    // 2026-11-07：他现在具体打到哪一段（只看键型变化，不带数字）。
-                    string segmentNow = report?.Segments?.DescribeAt(now) ?? "";
-
-                    if (segmentNow.Length > 0)
-                        sb.AppendLine(segmentNow);
                 }
                 else
                 {
                     sb.AppendLine("（这张图的键型还在后台分析，暂时不知道）");
                 }
+
+                // 2026-11-07：他现在具体打到哪一段。
+                // 即使整图 pattern 还没分析完，只要分段报告在，当前段的键型就该答得出来。
+                // 他问「这段什么键型/难度」时 includeSegmentData=true，把段星数和社区术语也给她。
+                string segmentNow = report?.Segments?.DescribeAt(now, includeSegmentData) ?? "";
+
+                if (segmentNow.Length > 0)
+                    sb.AppendLine(segmentNow);
 
                 // ★ 本地难度（rework 刻度）—— 用户要求问难度时如实报，所以打图这条上下文也必须带上。
                 //   （实测：以前只有选歌那条路才算，于是暂停时问她难度，她念完官方星数就开始编数字。）

@@ -940,6 +940,15 @@ class TestMain
         Check("分段：至少出现两种键型",
               segResult != null && segResult.Segments.Select(s => s.Pattern).Distinct().Count() >= 2,
               segResult == null ? "null" : string.Join(" / ", segResult.Segments.Select(s => s.Pattern)));
+        Check("分段：双押段能标成「轻切 / 中切」这种社区说法",
+              segResult != null && segResult.Segments.Any(s => s.Pattern.Contains("轻切", StringComparison.Ordinal)
+                                                             || s.Pattern.Contains("中切", StringComparison.Ordinal)),
+              segResult == null ? "null" : string.Join(" / ", segResult.Segments.Select(s => s.Pattern)));
+        Check("分段：当前段数据能带社区术语和段星数（但普通手感不带）",
+              segResult != null
+              && !segResult.DescribeAt(segResult.Segments[0].StartMs + 1000).Contains("段星", StringComparison.Ordinal)
+              && segResult.DescribeAt(segResult.Segments[0].StartMs + 1000, includeData: true).Contains("段星", StringComparison.Ordinal),
+              segResult?.DescribeAt(segResult.Segments[0].StartMs + 1000, includeData: true) ?? "null");
         Check("分段：背景描述不带星数/百分比（他不问就不背）",
               segResult != null
               && !segResult.DescribeBackground().Contains("rework", StringComparison.OrdinalIgnoreCase)
@@ -988,6 +997,11 @@ class TestMain
             Check("参考图 xi [Re:7sRef]：段星数有高低差（不是整图一个平均值）",
                   xiSeg != null && xiSeg.Segments.Max(s => s.Star) - xiSeg.Segments.Min(s => s.Star) > 0.8,
                   xiSeg == null ? "null" : $"最高 {xiSeg.Segments.Max(s => s.Star):F2} / 最低 {xiSeg.Segments.Min(s => s.Star):F2}");
+            Check("参考图 xi [Re:7sRef]：长条双押段能标成「面 + 中切 / 轻切」",
+                  xiSeg != null && xiSeg.Segments.Any(s => s.Pattern.Contains("面", StringComparison.Ordinal)
+                                                         && (s.Pattern.Contains("中切", StringComparison.Ordinal)
+                                                             || s.Pattern.Contains("轻切", StringComparison.Ordinal))),
+                  xiSeg == null ? "null" : string.Join(" / ", xiSeg.Segments.Select(s => s.Pattern)));
             Check("参考图 xi [Re:7sRef]：分段走向是自然语言",
                   xiSeg != null && xiSeg.Shape.Length > 0 && xiSeg.Shape.Contains("开头", StringComparison.Ordinal),
                   xiSeg?.Shape ?? "null");
@@ -1022,6 +1036,34 @@ class TestMain
               segResult != null
               && (MapDifficulty.AnswerDataQuestion(segReport, segReport.MapName, "这张图哪段最难") ?? "").Contains("最吃力"),
               MapDifficulty.AnswerDataQuestion(segReport, segReport.MapName, "这张图哪段最难") ?? "null");
+
+        // 2026-11-07 真机截图：她说「这段我只能看出 6K，具体怎么排得等它落下来」——
+        // 「配置 / 各个部分 / 排法」这些说法没被认成在问分段，地图上下文根本没进请求。
+        Check("分段意图：认得「这段什么配置」",
+              SwaetRemarkGate.AsksAboutSegments("这段什么配置"));
+        Check("分段意图：认得「这段是什么键型」",
+              SwaetRemarkGate.AsksAboutSegments("这段是什么键型"));
+        Check("分段意图：认得「这段什么难度」",
+              SwaetRemarkGate.AsksAboutSegments("这段什么难度"));
+        Check("分段意图：认得「你分析一下各个部分什么配置」",
+              SwaetRemarkGate.AsksAboutSegments("你分析一下各个部分什么配置"));
+        Check("分段意图：认得「这图各个部分怎么排」",
+              SwaetRemarkGate.AsksAboutSegments("这图各个部分怎么排"));
+        Check("分段意图：不把「你电脑什么配置」当谱面问题",
+              !SwaetRemarkGate.AsksAboutSegments("你电脑什么配置"));
+        Check("分段意图：不把「前半段打得我手酸」当提问",
+              !SwaetRemarkGate.AsksAboutSegments("前半段打得我手酸"));
+        Check("分段问句不被误判成「整图五项报告」",
+              !SwaetRemarkGate.AsksForFullReport("你分析一下这图各个部分是什么键型和难度"));
+        Check("整图难度问句仍然要整份报告",
+              SwaetRemarkGate.AsksForFullReport("这张图难度多少"));
+        Check("分段问句不会被当成「随口评价」拦掉",
+              !SwaetRemarkGate.IsBareRemark("这段什么配置"));
+        Check("报告：「这段什么配置」由代码按分段回答",
+              segResult != null
+              && (MapDifficulty.AnswerDataQuestion(segReport, segReport.MapName, "这段什么配置") ?? "").Contains("第1段")
+              && (MapDifficulty.AnswerDataQuestion(segReport, segReport.MapName, "这段什么配置") ?? "").Contains("rework"),
+              MapDifficulty.AnswerDataQuestion(segReport, segReport.MapName, "这段什么配置") ?? "null");
         Check("聊天提示：要求把分段手感接到主人的日常/打图感受上",
               Persona.BuildChatUser("这图哪段难").Contains("分段手感", StringComparison.Ordinal)
               && Persona.BuildChatUser("这图哪段难").Contains("揉在一起", StringComparison.Ordinal),

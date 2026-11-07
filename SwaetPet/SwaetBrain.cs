@@ -923,6 +923,7 @@ namespace SwaetPet
                 //   数据就在上下文里，用户的要求也是「问难度如实报、不许含糊」。
                 bool missed = !string.IsNullOrEmpty(rawUserText)
                               && SwaetRemarkGate.AsksForDifficulty(rawUserText)
+                              && !SwaetRemarkGate.AsksAboutSegments(rawUserText)
                               && !SwaetRemarkGate.RecitesData(reply?.Text);
 
                 // ★ 「他问的是**能不能打**，她却无脑念了一遍 rework 数据」（用户 2026-10-03 截图）。
@@ -945,6 +946,7 @@ namespace SwaetPet
                 bool dataAsked = !string.IsNullOrEmpty(rawUserText)
                                  && (SwaetRemarkGate.AsksForFullReport(rawUserText)
                                      || SwaetRemarkGate.AsksForDifficulty(rawUserText)
+                                     || SwaetRemarkGate.AsksAboutSegments(rawUserText)
                                      || MapDifficulty.AsksAboutPattern(rawUserText, report));
 
                 bool reportDumped = !dataAsked && !judgement && report != null
@@ -1107,6 +1109,7 @@ namespace SwaetPet
                                         && SwaetRemarkGate.DumpsData(retry?.Text);
                 bool missedAgain = !string.IsNullOrEmpty(rawUserText)
                                    && SwaetRemarkGate.AsksForDifficulty(rawUserText)
+                                   && !SwaetRemarkGate.AsksAboutSegments(rawUserText)
                                    && !SwaetRemarkGate.RecitesData(retry?.Text);
                 bool dumpedOnJudgementAgain = judgement && report != null
                                               && MapDifficulty.MissingItems(retry?.Text, report).Count <= 2;
@@ -1126,6 +1129,7 @@ namespace SwaetPet
                 bool dataAskedAgain = !string.IsNullOrEmpty(rawUserText)
                                       && (SwaetRemarkGate.AsksForFullReport(rawUserText)
                                           || SwaetRemarkGate.AsksForDifficulty(rawUserText)
+                                          || SwaetRemarkGate.AsksAboutSegments(rawUserText)
                                           || MapDifficulty.AsksAboutPattern(rawUserText, report));
 
                 bool reportDumpedAgain = !dataAskedAgain && !judgement && report != null
@@ -1663,8 +1667,11 @@ namespace SwaetPet
             // ★ 聊天也要知道「他现在在打什么」——键型/进度/连击/准度。
             //   以前只有打图评论的 scene 带这些，聊天完全没有，
             //   主人问「我在打的这张图是什么键型」时她只能打岔（实测踩到）。
+            bool asksSegments = SwaetRemarkGate.AsksAboutSegments(text);
+
             string context = includeMapContext
-                ? SwaetPlugin.Instance.Watcher?.DescribeCurrentContext(includeKeyTerms: true) ?? ""
+                ? SwaetPlugin.Instance.Watcher?.DescribeCurrentContext(includeKeyTerms: true,
+                                                                       includeSegmentData: asksSegments) ?? ""
                 : "";
 
             // ★ 不在打图时（选歌界面）也要答得出「这张图的数据 / 什么键型」——
@@ -1721,8 +1728,7 @@ namespace SwaetPet
             // ★ 2026-11-07：他明确问「分段 / 哪段难 / 第几段」时，才把详细分段表塞进上下文。
             //   平时聊天只拿到 DescribeForChat 里那份**不带数字**的分段手感 ——
             //   用户要求「分段信息存在报告里，不可直接引用除非被问起」。
-            if (includeMapContext && mapReport != null
-                && SwaetRemarkGate.AsksAboutSegments(text))
+            if (includeMapContext && mapReport != null && asksSegments)
             {
                 string segmented = MapDifficulty.DescribeSegmentsForData(mapReport);
 

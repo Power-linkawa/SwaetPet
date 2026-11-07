@@ -40,6 +40,7 @@ namespace SwaetPet
             public double EndMs;
 
             public int Notes;
+            public int Columns;
             public double Nps;
             public double PeakNps;
 
@@ -51,6 +52,9 @@ namespace SwaetPet
 
             /// <summary>每一行平均按几个键（除以键数：0.25 ≈ 全单键，0.5 ≈ 双押为主，1 ≈ 全押）。</summary>
             public double RowSize;
+
+            /// <summary>每一行平均几个键（不除键数；4K/6K 的双押都约等于 2）。</summary>
+            public double AvgRowNotes;
 
             /// <summary>左右手来回滚（roll / trill）的行占比。</summary>
             public double RollRatio;
@@ -64,8 +68,11 @@ namespace SwaetPet
             /// <summary>「开场常规 / 中段高压 / 收尾偏难」这种位置 + 难度标签。</summary>
             public string Role = "";
 
-            /// <summary>「长条 + 双押」这种键型标签。</summary>
+            /// <summary>社区术语键型（轻切 / 中切 / 强切 / 胶囊 / 叠 / 面 / 散点…）。他问键型时用。</summary>
             public string Pattern = "";
+
+            /// <summary>大白话键型（长条 / 双押 / 多押 / 纵连…）。日常背景、评论用。</summary>
+            public string PatternPlain = "";
 
             /// <summary>不带数字的手感一句话。</summary>
             public string Feel = "";
@@ -100,7 +107,7 @@ namespace SwaetPet
 
                 foreach (var seg in Segments)
                     sb.Append("- 第").Append(seg.Index).Append("段（").Append(Clock(seg.StartSeconds))
-                      .Append(" 左右）：").Append(seg.Pattern).Append('，')
+                      .Append(" 左右）：").Append(seg.PatternPlain).Append('，')
                       .Append(backgroundFeel(seg)).Append('\n');
 
                 if (Shape.Length > 0)
@@ -157,8 +164,12 @@ namespace SwaetPet
                 return "（这张图的分段走向：" + Shape + "）";
             }
 
-            /// <summary>当前打到哪一段（按毫秒；不带数字，实时场景用）。</summary>
-            public string DescribeAt(double timeMs)
+            /// <summary>
+            /// 当前打到哪一段（按毫秒）。
+            /// <paramref name="includeData"/> = true 时给社区术语 + 段星数（聊天问这段时用）；
+            /// false 时只给大白话手感（主动评论 / 当前场景用）。
+            /// </summary>
+            public string DescribeAt(double timeMs, bool includeData = false)
             {
                 if (Segments.Count == 0)
                     return "";
@@ -168,7 +179,13 @@ namespace SwaetPet
                     if (timeMs < seg.StartMs || timeMs > seg.EndMs)
                         continue;
 
-                    return $"（现在这段：{seg.Pattern}，{seg.Feel}）";
+                    if (!includeData)
+                        return $"（现在这段：{seg.PatternPlain}，{seg.Feel}）";
+
+                    return $"（现在这段：{seg.Pattern}（{seg.PatternPlain}），{seg.Feel}；"
+                           + $"段星 {seg.Star.ToString("F2", CultureInfo.InvariantCulture)}"
+                           + $"（整图 {MapStar.ToString("F2", CultureInfo.InvariantCulture)}，{DeltaText(seg.DeltaFromMap)}）"
+                           + "——只有他问这段难度/键型时才报这些数）";
                 }
 
                 return "";
@@ -822,6 +839,7 @@ namespace SwaetPet
                 StartMs = startMs,
                 EndMs = endMs,
                 Notes = notes.Count,
+                Columns = columns,
                 Nps = notes.Count / duration,
                 PeakNps = peak,
                 LnRatio = (double)lnHeads / notes.Count,
@@ -830,6 +848,7 @@ namespace SwaetPet
                 JackRatio = (double)jackNotes / notes.Count,
                 TechRatio = tech,
                 RowSize = rowSize,
+                AvgRowNotes = rowSize * columns,
                 RollRatio = rollRatio,
                 Star = segStar,
                 DeltaFromMap = segStar - mapStar,
@@ -841,49 +860,80 @@ namespace SwaetPet
 
         private static void assignPattern(Segment seg)
         {
-            var tags = new List<(string Name, double Weight)>();
+            // 1) 先给日常聊天用的大白话标签（长条 / 双押 / 多押 / 纵连 / 交互 / 碎拍）。
+            var plainTags = new List<(string Name, double Weight)>();
 
             if (seg.LnCoverage >= 0.28 || seg.LnRatio >= 0.24)
-                tags.Add(("长条", 1.0 + seg.LnCoverage));
+                plainTags.Add(("长条", 1.0 + seg.LnCoverage));
 
             if (seg.JackRatio >= 0.20)
-                tags.Add(("纵连", 0.9 + seg.JackRatio));
+                plainTags.Add(("纵连", 0.9 + seg.JackRatio));
 
             // 行宽比音符占比更接近 tosu 的 Chordstream：0.25 = 全单键，0.5 = 双押为主。
             if (seg.RowSize >= 0.62)
-                tags.Add(("多押", 0.95 + seg.RowSize));
+                plainTags.Add(("多押", 0.95 + seg.RowSize));
             else if (seg.RowSize >= 0.38)
-                tags.Add(("双押", 0.85 + seg.RowSize));
+                plainTags.Add(("双押", 0.85 + seg.RowSize));
             else if (seg.ChordRatio >= 0.38)
-                tags.Add(("多押", 0.75 + seg.ChordRatio));
+                plainTags.Add(("多押", 0.75 + seg.ChordRatio));
             else if (seg.ChordRatio >= 0.22)
-                tags.Add(("双押", 0.70 + seg.ChordRatio));
+                plainTags.Add(("双押", 0.70 + seg.ChordRatio));
 
-            // roll 只在高比例、且不是以和弦/长条为主时才当主标签：
-            // 4K 散点里本来就会「左一下右一下」，全都标成交互就失去意义了。
             if (seg.RollRatio >= 0.62 && seg.RowSize < 0.42 && seg.LnCoverage < 0.35)
-                tags.Add(("交互", 0.55 + seg.RollRatio));
+                plainTags.Add(("交互", 0.55 + seg.RollRatio));
 
             if (seg.Nps >= 7.5 && seg.RowSize < 0.36 && seg.LnCoverage < 0.28)
-                tags.Add(("散点", 0.7 + seg.Nps / 20));
+                plainTags.Add(("散点", 0.7 + seg.Nps / 20));
 
             if (seg.TechRatio >= 0.28)
-                tags.Add(("碎拍", 0.6 + seg.TechRatio));
+                plainTags.Add(("碎拍", 0.6 + seg.TechRatio));
 
-            tags = tags.OrderByDescending(t => t.Weight).ToList();
+            string plain = joinTop(plainTags, "综合");
 
-            string pattern;
+            if (plain == "综合" && seg.Nps >= 5)
+                plain = "散点";
 
-            if (tags.Count >= 2 && tags[0].Weight - tags[1].Weight < 0.55)
-                pattern = tags[0].Name + " + " + tags[1].Name;
-            else if (tags.Count > 0)
-                pattern = tags[0].Name;
-            else
-                pattern = seg.Nps >= 5 ? "散点" : "综合";
+            seg.PatternPlain = plain;
 
-            seg.Pattern = pattern;
+            // 2) 再给社区术语（他问「这段什么键型」时用）。
+            //    例：双押为主 + 中高密度 = jumpstream，按社区说法分「轻切 / 中切」；
+            //    三押以上 = handstream「强切」；四押密集 = chordstream「胶囊」。
+            double avgRow = seg.AvgRowNotes > 0
+                ? seg.AvgRowNotes
+                : seg.RowSize * Math.Max(1, seg.Columns);
 
-            seg.Feel = pattern switch
+            var termTags = new List<(string Name, double Weight)>();
+
+            if (seg.LnCoverage >= 0.28 || seg.LnRatio >= 0.24)
+                termTags.Add(("面", 1.0 + seg.LnCoverage));
+
+            if (seg.JackRatio >= 0.24)
+                termTags.Add(("叠", 0.95 + seg.JackRatio));
+
+            if (avgRow >= 3.2)
+                termTags.Add((seg.Nps >= 14 ? "胶囊" : "强切", 1.25));
+            else if (avgRow >= 2.35)
+                termTags.Add(("强切", 1.25));
+            else if (avgRow >= 1.65 || (seg.ChordRatio >= 0.35 && avgRow >= 1.30))
+                termTags.Add((seg.Nps >= 14 ? "中切" : "轻切", 1.20 + seg.ChordRatio * 0.2));
+
+            if (seg.Nps >= 8 && seg.ChordRatio < 0.28 && avgRow < 1.45)
+                termTags.Add(("散点", 1.0 + seg.Nps / 100));
+
+            if (seg.TechRatio >= 0.35)
+                termTags.Add(("技", 0.70 + seg.TechRatio));
+
+            if (seg.RollRatio >= 0.62 && avgRow < 1.8)
+                termTags.Add(("交互", 0.65 + seg.RollRatio));
+
+            string term = joinTop(termTags, "");
+
+            if (term.Length == 0)
+                term = seg.Nps >= 8 ? "散点" : "综合";
+
+            seg.Pattern = term;
+
+            seg.Feel = plain switch
             {
                 var p when p.Contains("长条", StringComparison.Ordinal) && p.Contains("双押", StringComparison.Ordinal)
                     => "长条和双押混着，按住之后还要接着走",
@@ -903,6 +953,19 @@ namespace SwaetPet
                     => "散点铺开，手要一直跟",
                 _ => "不算特别凶，能把节奏稳住",
             };
+        }
+
+        private static string joinTop(List<(string Name, double Weight)> tags, string fallback)
+        {
+            tags = tags.OrderByDescending(t => t.Weight).ToList();
+
+            if (tags.Count >= 2 && tags[0].Weight - tags[1].Weight < 0.55)
+                return tags[0].Name + " + " + tags[1].Name;
+
+            if (tags.Count > 0)
+                return tags[0].Name;
+
+            return fallback;
         }
 
         private static void assignRoles(List<Segment> segments, double median)
@@ -949,7 +1012,7 @@ namespace SwaetPet
                 return "";
 
             if (segments.Count == 1)
-                return $"整张都是{segments[0].Pattern}，{segments[0].Feel}。";
+                return $"整张都是{segments[0].PatternPlain}，{segments[0].Feel}。";
 
             var max = segments.OrderByDescending(s => s.Star).First();
             var first = segments[0];
@@ -961,22 +1024,22 @@ namespace SwaetPet
                               : "难度起伏不算大";
 
             var sb = new StringBuilder();
-            sb.Append("开头").Append(first.Pattern);
+            sb.Append("开头").Append(first.PatternPlain);
 
             if (max.Index == last.Index)
             {
                 // 收尾就是最凶的一段：不要再在后面重复一遍「收尾…」。
-                sb.Append("，").Append(last.Role).Append("（").Append(last.Pattern).Append("）最吃力");
+                sb.Append("，").Append(last.Role).Append("（").Append(last.PatternPlain).Append("）最吃力");
             }
             else if (max.Index == first.Index)
             {
                 sb.Append("，最吃力的就是开头这一段");
-                sb.Append("，收尾").Append(last.Pattern);
+                sb.Append("，收尾").Append(last.PatternPlain);
             }
             else
             {
-                sb.Append("，").Append(max.Role).Append("（").Append(max.Pattern).Append("）最吃力");
-                sb.Append("，收尾").Append(last.Pattern);
+                sb.Append("，").Append(max.Role).Append("（").Append(max.PatternPlain).Append("）最吃力");
+                sb.Append("，收尾").Append(last.PatternPlain);
             }
 
             sb.Append("；").Append(trendText).Append("。");

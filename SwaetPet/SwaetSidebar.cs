@@ -363,7 +363,7 @@ namespace SwaetPet
 
             container.Add(brand);
 
-            container.Add(new SwaetPill("v0.5.6")
+            container.Add(new SwaetPill("v0.5.7")
             {
                 Anchor = Anchor.CentreLeft,
                 Origin = Anchor.CentreLeft,

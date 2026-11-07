@@ -24,6 +24,14 @@ Hikariii/
 测试/_screen_dock_*.png
 测试/_human_chat/
 
+# Local test screenshots / token audits / release API dumps
+测试/_v0*.png
+测试/_v0*.txt
+测试/_screen_*.png
+测试/_token_audit*.md
+_gh_*.json
+_gh_*.md
+
 # Logs
 *.log
 *.runtime.log

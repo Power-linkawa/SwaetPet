@@ -1587,7 +1587,8 @@ namespace SwaetPet
             //   **不喂语气样例**、并写死「先答问题、不许扯关系/撒娇」。
             //   用户反馈（2026-10-03）：「和她讨论图的难度时她时不时蹦出一句『才没有更喜欢你』」——
             //   那句正是 `SwaetLines` 里 close 档的样例台词，被当成内容抄进了答案。
-            bool gameQuestion = SwaetRemarkGate.AsksAboutGame(text);
+            bool gameQuestion = SwaetRemarkGate.AsksAboutGame(text)
+                                || SwaetRemarkGate.AsksAboutSegments(text);
 
             // ★ 2026-11-06：先分「谱面推荐 / 音乐推荐 / 其他推荐」。
             //   以前只要句子里有「推荐」就按谱面推荐走，连「推荐一个 nanahira 的歌」
@@ -1716,6 +1717,18 @@ namespace SwaetPet
 
             if (currentMapName.Length == 0)
                 currentMapName = playing ? (watcher?.CurrentMapName ?? "") : (idle?.CurrentMapName ?? "");
+
+            // ★ 2026-11-07：他明确问「分段 / 哪段难 / 第几段」时，才把详细分段表塞进上下文。
+            //   平时聊天只拿到 DescribeForChat 里那份**不带数字**的分段手感 ——
+            //   用户要求「分段信息存在报告里，不可直接引用除非被问起」。
+            if (includeMapContext && mapReport != null
+                && SwaetRemarkGate.AsksAboutSegments(text))
+            {
+                string segmented = MapDifficulty.DescribeSegmentsForData(mapReport);
+
+                if (segmented.Length > 0)
+                    context = context.Length > 0 ? context + "\n" + segmented : segmented;
+            }
 
             var levelSelf = PlayerLevel.FromConfig(config);
 

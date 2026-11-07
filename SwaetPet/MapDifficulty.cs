@@ -96,6 +96,15 @@ namespace SwaetPet
         public string PatternDetail = "";
 
         /// <summary>
+        /// **按键型变化切开的段落**（2026-11-07 新读谱系统）。
+        ///
+        /// 每段有自己单独跑的 rework 星数、键型、密度和「开场 / 中段 / 收尾 + 缓 / 常规 / 偏难 / 高压」标签。
+        /// ⚠️ 这是他**问起分段/哪段难**时才准引用的背景资料；平时聊天只能用
+        ///    <see cref="ChartSegments.Result.DescribeBackground"/> 里那种不带数字的手感。
+        /// </summary>
+        public ChartSegments.Result? Segments;
+
+        /// <summary>
         /// 这张图是不是**真的读到了 .osu 原文**。
         /// false = 退回老路子（只有 Sunny 那几个数，米档位来自区间表、和面板卡片对不上）——
         /// 日志里必须显眼，别再出现"静默退化还查不出原因"（见 <see cref="BeatmapText"/> 的注释）。
@@ -231,6 +240,25 @@ namespace SwaetPet
                 report.SunnyStar = sunny.Value.Star;
                 report.SunnyLnRatio = sunny.Value.LnRatio;
                 report.ModeTag = modeTag(report.SunnyLnRatio);
+
+                // ---- 1.5) 按键型变化分段，再逐段跑 rework（2026-11-07）----
+                //   用户要求：一张图里散点 / 长条 / 双押 / 纵连混着时，不能只给整图一个平均星数。
+                //   ⚠️ 段星数是每段**单独**跑 Sunny 得到的，只用于比较段与段；
+                //      整图难度仍然以 report.SunnyStar 为准（见 ChartSegments 的注释）。
+                try
+                {
+                    report.Segments = ChartSegments.Analyze(notes, keys, odForCalc, speedRate, report.SunnyStar);
+
+                    if (report.Segments != null)
+                    {
+                        SwaetLog.Log($"[分段] {mapName} → {report.Segments.Segments.Count} 段；"
+                                     + $"整体走向：{report.Segments.Shape}");
+                    }
+                }
+                catch (Exception e)
+                {
+                    SwaetLog.Warn(e, "分段失败（整图难度照常给，只是没有分段）");
+                }
 
                 // ---- 2) LN 窗口：面档位 + LN 段落占比 + RC/LN/HB/Mix 占比 ----                if (!string.IsNullOrWhiteSpace(osuText))
                 {
@@ -521,6 +549,9 @@ namespace SwaetPet
             if (r.PatternDetail.Length > 0)
                 sb.Append("，键型 " + r.PatternDetail);
 
+            if (r.Segments != null)
+                sb.Append($"，分段 {r.Segments.Segments.Count} 段");
+
             if (!r.TextAvailable)
                 sb.Append("，⚠️ 没读到 .osu 原文（米档位只能退回区间表，和面板卡片会不一致）");
 
@@ -577,6 +608,11 @@ namespace SwaetPet
             if (r.PatternDetail.Length > 0)
                 sb.Append($"。**键型明细**（和面板卡片同一套，问起具体的就照这里报）：{r.PatternDetail}");
 
+            // ★ 分段手感（不带数字）。用户 2026-11-07 要求：这段理解要存在信息里，
+            //   但**不可直接引用除非被问起**；平时只能把它和主人的话揉在一起。
+            if (r.Segments != null && r.Segments.Segments.Count > 0)
+                sb.Append('\n').Append(r.Segments.DescribeBackground());
+
             sb.Append("。他问难度/段位/键型时，上面这几项**全都要报**（**原样报**：数字照抄、档位名照抄、键型照抄），"
                       + "不许修饰、不许凑整、不许只报一项；"
                       + "他追问某种键型（「有没有 trill / jumpstream 多少」）就**照着键型明细里的数字答**，"
@@ -593,6 +629,13 @@ namespace SwaetPet
 
             return sb.ToString();
         }
+
+        /// <summary>
+        /// 他**明确问分段 / 哪段难 / 第几段**时，才把这行详细分段数据塞进上下文。
+        /// 平时聊天不要调用它（<see cref="DescribeForChat"/> 里已经有不带数字的分段手感）。
+        /// </summary>
+        public static string DescribeSegmentsForData(MapDifficultyReport r)
+            => r.Segments != null && r.Segments.Segments.Count > 0 ? r.Segments.DescribeDetailed() : "";
 
         // ==================== 「她没算出来 / 她答砸了」时代码替她如实说 ====================
 
@@ -867,6 +910,17 @@ namespace SwaetPet
                                                  PlayerLevel.Self self)
         {
             bool fullReport = SwaetRemarkGate.AsksForFullReport(userText);
+
+            // ★ 他明确问「分段 / 哪段难 / 第几段」→ 优先按段落回答（2026-11-07 新读谱系统）。
+            //   他同时问「整图难度」时不抢答，仍走下面的五项报告。
+            if (!fullReport && report?.Segments != null
+                && SwaetRemarkGate.AsksAboutSegments(userText))
+            {
+                string? segmented = report.Segments.Answer(userText);
+
+                if (segmented != null)
+                    return segmented;
+            }
 
             // ★ 「这张图多少星」→ 只报**官方星数**（用户 2026-10-03 离线实测：她拿 rework 报告顶了星数，
             //   那还是答非所问）。他同时问难度/段位时才走整份报告。

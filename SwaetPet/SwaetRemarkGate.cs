@@ -39,7 +39,7 @@ namespace SwaetPet
         /// <summary>「念数据」的标记 —— 这些词基本只会出现在她照抄数据的时候。</summary>
         private static readonly string[] data_marks =
         {
-            "rework", "档位", "段位", "占比", "主类别", "明细", "键型",
+            "rework", "档位", "段位", "占比", "主类别", "明细", "键型", "分段",
             "LN 星", "lnRatio", "%",
         };
 
@@ -86,6 +86,56 @@ namespace SwaetPet
             "没这份", "查不到", "不清楚", "没拿到", "等它算完", "等我算",
         };
 
+        /// <summary>「分段 / 哪段难 / 第几段」这类问法（2026-11-07 新读谱系统）。</summary>
+        private static readonly string[] segment_marks =
+        {
+            "哪段", "哪一段", "第几段", "第几小段", "第1段", "第2段", "第3段",
+            "第4段", "第5段", "第6段", "第7段", "第8段", "第一段", "第二段", "第三段", "第四段",
+            "第五段", "第六段", "第七段", "第八段", "最难的段", "最难的段落",
+        };
+
+        /// <summary>
+        /// 他是不是在**问**「分段 / 哪段难 / 第几段」。
+        ///
+        /// ⚠️ 「前半段打得我手酸」只是**陈述**，不是在问分段；不能因为命中了「前半」就把
+        ///    分段数据当成他要的答案塞过去（用户要求：分段信息只在他问起时才准引用）。
+        /// </summary>
+        public static bool AsksAboutSegments(string? userText)
+        {
+            if (string.IsNullOrWhiteSpace(userText))
+                return false;
+
+            string text = userText!;
+
+            foreach (string mark in segment_marks)
+            {
+                if (text.Contains(mark, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            // 「分段 / 段落 / 前半 / 后半 / 中段」本身只是话题词，必须带问法才算在问；
+            // 否则「前半段打得我手酸」这种陈述会被误当成要分段数据。
+            bool topic = text.Contains("分段", StringComparison.Ordinal)
+                         || text.Contains("段落", StringComparison.Ordinal)
+                         || text.Contains("前半", StringComparison.Ordinal)
+                         || text.Contains("后半", StringComparison.Ordinal)
+                         || text.Contains("中段", StringComparison.Ordinal);
+
+            if (!topic)
+                return false;
+
+            // 带问号，或者带“难 / 怎么样 / 多少 / 说说 / 分析”这类问法，才算在问。
+            return text.Contains('?') || text.Contains('？')
+                   || text.Contains("难", StringComparison.Ordinal)
+                   || text.Contains("怎么样", StringComparison.Ordinal)
+                   || text.Contains("怎样", StringComparison.Ordinal)
+                   || text.Contains("如何", StringComparison.Ordinal)
+                   || text.Contains("多少", StringComparison.Ordinal)
+                   || text.Contains("说说", StringComparison.Ordinal)
+                   || text.Contains("讲讲", StringComparison.Ordinal)
+                   || text.Contains("分析", StringComparison.Ordinal);
+        }
+
         /// <summary>主人这句是不是"只是在评价/感慨"（不是问数据）。</summary>
         public static bool IsBareRemark(string? userText)
         {
@@ -93,6 +143,11 @@ namespace SwaetPet
                 return false;
 
             string text = userText!;
+
+            // 2026-11-07：他问分段 / 哪段难时，回复里出现段号、段星数、百分比都是**他点名要的**，
+            // 不能套「随口评价却念数据」那条闸门。
+            if (AsksAboutSegments(text))
+                return false;
 
             foreach (string mark in question_marks)
             {
@@ -383,8 +438,9 @@ namespace SwaetPet
         /// <summary>重生成时追加在她那句话后面的提醒。</summary>
         public static string BuildWarning() =>
             "\n\n（⚠️ 主人刚才那句**只是在评价、不是在问数据**（比如「这图挺难的」这种感慨）——"
-            + "回答里**不许**出现 rework 难度、档位名、段位、占比、键型明细这类数据。"
-            + "**重说一句**：就当他在跟你聊感受，接他的话就行（附和 / 吐槽 / 关心都可以），"
-            + "1~2 句、不超过 80 字。）";
+            + "回答里**不许**出现 rework 难度、档位名、段位、占比、百分比、键型明细这类数据。"
+            + "**重说一句**：就当他在跟你聊感受，接他的话就行（附和 / 吐槽 / 关心都可以）；"
+            + "如果你想提图，最多顺口带一句**不带数字**的段落手感（比如「后半那串长条挺磨人」），"
+            + "**不许**背分段表、段星数。1~2 句、不超过 80 字。）";
     }
 }

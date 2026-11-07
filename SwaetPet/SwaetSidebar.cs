@@ -35,6 +35,7 @@ namespace SwaetPet
         private readonly SwaetConfig config;
 
         private SwaetTextures textures = null!;
+        private Container inputShield = null!;
         private Container panel = null!;
         private Container header = null!;
         private Container hero = null!;
@@ -76,6 +77,7 @@ namespace SwaetPet
 
         // ESC / 点击面板外部收起。用输入状态轮询，避免依赖某个子控件是否吃了事件。
         private bool lastEscapePressed;
+        private bool ignoreEscapeUntilRelease;
         private bool lastLeftPressed;
         private double openedAt;
 
@@ -126,6 +128,8 @@ namespace SwaetPet
 
             InternalChildren = new Drawable[]
             {
+                // 展开时整屏吃掉鼠标：面板外不能点/悬停到游戏里的东西，面板内由 PanelBlocker 兜底。
+                inputShield = buildInputShield(),
                 panel = buildPanel(),
                 settingsSidebar = new SwaetSettingsSidebar(config, () => CloseSettings(), Close)
                 {
@@ -181,6 +185,8 @@ namespace SwaetPet
             IsOpen = false;
             panel.Alpha = 0;
             panel.Scale = new Vector2(0.985f);
+            inputShield.Hide();
+            inputShield.Alpha = 0;
             updateLayout(instant: true);
             updateTab(instant: true);
             settingsSidebar.Hide();
@@ -213,6 +219,17 @@ namespace SwaetPet
         }
 
         // ==================== 构建 ====================
+
+        private Container buildInputShield()
+        {
+            var shield = new InputShield
+            {
+                RelativeSizeAxes = Axes.Both,
+                Alpha = 0,
+            };
+
+            return shield;
+        }
 
         private Container buildPanel()
         {
@@ -346,7 +363,7 @@ namespace SwaetPet
 
             container.Add(brand);
 
-            container.Add(new SwaetPill("v0.5.5")
+            container.Add(new SwaetPill("v0.5.6")
             {
                 Anchor = Anchor.CentreLeft,
                 Origin = Anchor.CentreLeft,
@@ -1009,7 +1026,16 @@ namespace SwaetPet
 
             bool escapePressed = inputManager.CurrentState.Keyboard.Keys.IsPressed(Key.Escape);
 
-            if (escapePressed && !lastEscapePressed)
+            // 2026-11-07：刚打开时不吃 ESC。osu 的 RawInput 在菜单/设置里按过 Esc 后，
+            // 状态可能还是按下（上一次 keyup 在失焦时丢了），侧边栏会「一打开就自己关」。
+            // 真机日志：02:26:39 / 02:27:04 两次展开后同一秒出现「ESC → 收起」。
+            if (ignoreEscapeUntilRelease)
+            {
+                // 等这一次（可能是上一次残留的）Esc 真正松开，再开始接受 ESC 收起。
+                if (!escapePressed)
+                    ignoreEscapeUntilRelease = false;
+            }
+            else if (escapePressed && !lastEscapePressed && Time.Current >= openedAt + 280)
             {
                 SwaetLog.Log("ESC → 收起侧边栏");
                 Close();
@@ -1109,6 +1135,11 @@ namespace SwaetPet
             IsOpen = true;
             layoutDirty = true;
             openedAt = Time.Current;
+            ignoreEscapeUntilRelease = true;
+
+            // 先立起整屏输入盾：展开动画的 380ms 里鼠标也不能漏到游戏界面下面。
+            inputShield.Alpha = 1;
+            inputShield.Show();
             updateLayout(instant: true);
 
             if (portraitOverlay != null)
@@ -1156,6 +1187,16 @@ namespace SwaetPet
 
             IsOpen = false;
 
+            // 面板还要滑出 300ms；这段时间继续挡住鼠标，别让收起的最后一下点到游戏。
+            Scheduler.AddDelayed(() =>
+            {
+                if (!IsOpen)
+                {
+                    inputShield.Hide();
+                    inputShield.Alpha = 0;
+                }
+            }, 320);
+
             panel.MoveToX(config.SidebarDockedRight ? DrawWidth + 10 : -panel.DrawWidth - 10, 300, Easing.OutQuint);
             panel.FadeOut(230, Easing.OutQuint);
             updateTabChevron();
@@ -1195,6 +1236,8 @@ namespace SwaetPet
                 settingsSidebar.Hide();
 
             panel.Alpha = 0;
+            inputShield.Hide();
+            inputShield.Alpha = 0;
             panel.Position = new Vector2(config.SidebarDockedRight ? DrawWidth + 10 : -panel.DrawWidth - 10, 0);
             SwaetPlugin.Instance.PetOverlay?.SetSidebarOpen(false);
             updateTabChevron();
@@ -1297,7 +1340,13 @@ namespace SwaetPet
 
             chatFlow.Clear();
 
-            var history = SwaetPlugin.Instance.Memory?.History;
+            var memory = SwaetPlugin.Instance.Memory;
+
+            // 2026-11-07：显示用 Transcript，不用给接口的 History。
+            // History 会被权重裁剪 / 压缩 / 清数据，重启后侧边栏就会少一截；Transcript 不参与请求，
+            // 上限更宽，专门保证「重启后刚才说过的话还在」。
+            var transcript = memory?.Transcript;
+            var history = transcript is { Count: > 0 } ? transcript : memory?.History;
 
             if (history == null || history.Count == 0)
             {
@@ -1311,7 +1360,7 @@ namespace SwaetPet
 
             // 打图场面记录（user + scene）是给 AI 看的上下文，不塞进聊天；
             // 但**她说过的每一句气泡**（assistant + scene）要进历史 —— 这样自由气泡和侧边栏同步。
-            foreach (var m in history.Skip(Math.Max(0, history.Count - 40))
+            foreach (var m in history.Skip(Math.Max(0, history.Count - 160))
                                      .Where(m => !(m.IsUser && m.IsScene)))
             {
                 addMessage(m.Content, m.IsUser, m.IsScene);
@@ -1370,7 +1419,8 @@ namespace SwaetPet
             chatFlow.Add(row);
             emptyState.FadeTo(0, 120, Easing.OutQuint);
 
-            while (chatFlow.Children.Count > 34)
+            // 显示上限只防极端长会话卡顿；不要再用 34 条把「重启前的消息」切掉。
+            while (chatFlow.Children.Count > 180)
             {
                 var oldest = chatFlow.Children[0];
                 chatFlow.Remove(oldest, true);
@@ -1452,7 +1502,9 @@ namespace SwaetPet
         {
             historyFlow.Clear();
 
-            var history = SwaetPlugin.Instance.Memory?.History;
+            var memory = SwaetPlugin.Instance.Memory;
+            var transcript = memory?.Transcript;
+            var history = transcript is { Count: > 0 } ? transcript : memory?.History;
 
             if (history == null || history.Count == 0)
             {
@@ -1460,7 +1512,7 @@ namespace SwaetPet
                 return;
             }
 
-            foreach (var m in history.Skip(Math.Max(0, history.Count - 60)))
+            foreach (var m in history.Skip(Math.Max(0, history.Count - 200)))
             {
                 string who = m.IsScene ? (m.IsUser ? "场面" : "她（打图）") : (m.IsUser ? "你" : "她");
                 Color4 colour = m.IsUser ? new Color4(255, 172, 208, 255) : SwaetTheme.TextMuted;
@@ -1493,11 +1545,74 @@ namespace SwaetPet
 
         // ==================== 内部控件 ====================
 
+        /// <summary>
+        /// 展开侧边栏时铺满整屏的输入盾。
+        ///
+        /// 2026-11-07 用户反馈：鼠标移到展开的侧边栏上时，下面（游戏界面 / 成绩面板）还会被选中。
+        /// 光靠面板里的 <see cref="PanelBlocker"/> 不够 —— 面板外、动画中的缝隙、以及 hover 事件
+        /// 都可能漏下去。这里用一个整屏、在最底层的透明容器把所有位置输入吃掉；
+        /// 面板 / 设置 / tab 都排在它后面，所以面板里的控件仍能正常点。
+        /// </summary>
+        private partial class InputShield : Container
+        {
+            public InputShield()
+            {
+                RelativeSizeAxes = Axes.Both;
+            }
+
+            public override bool HandlePositionalInput => true;
+
+            protected override bool OnMouseDown(MouseDownEvent e) => true;
+
+            protected override void OnMouseUp(MouseUpEvent e)
+            {
+            }
+
+            protected override bool OnMouseMove(MouseMoveEvent e) => true;
+
+            protected override bool OnHover(HoverEvent e) => true;
+
+            protected override void OnHoverLost(HoverLostEvent e)
+            {
+                base.OnHoverLost(e);
+            }
+
+            protected override bool OnScroll(ScrollEvent e) => true;
+
+            protected override bool OnDragStart(DragStartEvent e) => true;
+
+            protected override void OnDrag(DragEvent e)
+            {
+            }
+
+            protected override void OnDragEnd(DragEndEvent e)
+            {
+            }
+
+            protected override bool OnClick(ClickEvent e) => true;
+
+            protected override bool OnDoubleClick(DoubleClickEvent e) => true;
+        }
+
         private partial class PanelBlocker : Container
         {
             protected override bool OnMouseDown(MouseDownEvent e) => true;
 
+            protected override void OnMouseUp(MouseUpEvent e)
+            {
+            }
+
+            protected override bool OnMouseMove(MouseMoveEvent e) => true;
+
+            protected override bool OnHover(HoverEvent e) => true;
+
             protected override bool OnScroll(ScrollEvent e) => true;
+
+            protected override bool OnDragStart(DragStartEvent e) => true;
+
+            protected override bool OnClick(ClickEvent e) => true;
+
+            protected override bool OnDoubleClick(DoubleClickEvent e) => true;
         }
 
         private partial class SidebarTabButton : ClickableContainer

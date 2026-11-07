@@ -902,6 +902,179 @@ class TestMain
                   && degraded.LogLine.Contains("没读到 .osu 原文"), degraded?.LogLine ?? "null");
         }
 
+        // ---------- 2026-11-07：分段读谱 + 重启后侧边栏记录 ----------
+        Console.WriteLine();
+        Console.WriteLine("[S] 分段读谱：逐段 rework + 键型标签");
+
+        var segNotes = new List<SunnyDiff.Note>();
+
+        // 0–20s：4K 单键散点（8 NPS）
+        for (int i = 0; i < 20 * 8; i++)
+            segNotes.Add(new SunnyDiff.Note(i % 4, 2_000 + i * 125, -1));
+
+        // 20–40s：双押（8 NPS，但每行 2 个键）
+        for (int i = 0; i < 20 * 4; i++)
+        {
+            double t = 22_000 + i * 250;
+            segNotes.Add(new SunnyDiff.Note(0, t, -1));
+            segNotes.Add(new SunnyDiff.Note(3, t, -1));
+        }
+
+        // 40–52s：长条成片
+        for (int i = 0; i < 24; i++)
+            segNotes.Add(new SunnyDiff.Note(i % 4, 42_000 + i * 500, 42_000 + i * 500 + 420));
+
+        // 52–70s：同列纵连
+        for (int i = 0; i < 36; i++)
+            segNotes.Add(new SunnyDiff.Note(i % 2, 54_000 + i * 100, -1));
+
+        segNotes = segNotes.OrderBy(n => n.Start).ThenBy(n => n.Column).ToList();
+        var segMapStar = SunnyDiff.Calculate(segNotes, 4, 8, 1.0)?.Star ?? 6;
+
+        var segResult = ChartSegments.Analyze(segNotes, 4, 8, 1.0, segMapStar);
+        Check("分段：合成谱能切出多段", segResult != null && segResult.Segments.Count >= 3,
+              segResult == null ? "null" : $"{segResult.Segments.Count} 段");
+        Check("分段：每段都有独立 rework 星数",
+              segResult != null && segResult.Segments.All(s => s.Star > 0),
+              segResult == null ? "null" : string.Join(" / ", segResult.Segments.Select(s => s.Star.ToString("F2"))));
+        Check("分段：至少出现两种键型",
+              segResult != null && segResult.Segments.Select(s => s.Pattern).Distinct().Count() >= 2,
+              segResult == null ? "null" : string.Join(" / ", segResult.Segments.Select(s => s.Pattern)));
+        Check("分段：背景描述不带星数/百分比（他不问就不背）",
+              segResult != null
+              && !segResult.DescribeBackground().Contains("rework", StringComparison.OrdinalIgnoreCase)
+              && !segResult.DescribeBackground().Contains("%", StringComparison.Ordinal),
+              segResult?.DescribeBackground() ?? "null");
+        Check("分段：问「哪段最难」时能报段号和时间",
+              (segResult?.Answer("这张图哪段最难") ?? "").Contains("第")
+              && (segResult?.Answer("这张图哪段最难") ?? "").Contains("最吃力"),
+              segResult?.Answer("这张图哪段最难") ?? "null");
+        Check("分段：详细表里带段号、时间和 rework",
+              segResult != null && segResult.DescribeDetailed().Contains("第1段")
+              && segResult.DescribeDetailed().Contains("rework")
+              && segResult.DescribeDetailed().Contains("整图"),
+              segResult?.DescribeDetailed() ?? "null");
+
+        // 真机参考图：xi - XaleidoscopiX [Re:7sRef]（4K 8.06★，用户 2026-11-07 给的图二）
+        string xiPath = Path.Combine(findRefDir(), "real", "xi_Re7sRef.osu");
+
+        if (File.Exists(xiPath))
+        {
+            var xiText = File.ReadAllText(xiPath);
+            var xiParser = new OsuTextParser(xiText);
+            xiParser.Process();
+            var xiParsed = xiParser.GetParsedData();
+            var xiNotes = new List<SunnyDiff.Note>();
+
+            for (int i = 0; i < xiParsed.Columns.Count; i++)
+            {
+                bool ln = (xiParsed.NoteTypes[i] & 128) != 0;
+                xiNotes.Add(new SunnyDiff.Note(xiParsed.Columns[i], xiParsed.NoteStarts[i],
+                                                ln ? xiParsed.NoteEnds[i] : -1));
+            }
+
+            var xiSunny = SunnyDiff.Calculate(xiNotes, xiParsed.ColumnCount, xiParsed.Od, 1.0);
+            var xiSeg = ChartSegments.Analyze(xiNotes, xiParsed.ColumnCount, xiParsed.Od, 1.0, xiSunny?.Star ?? 0);
+
+            Check("参考图 xi [Re:7sRef]：4K / 4770 个音符 / Sunny 7.19",
+                  xiParsed.ColumnCount == 4 && xiNotes.Count == 4770 && xiSunny != null
+                  && Math.Abs(xiSunny.Value.Star - 7.190) < 0.01,
+                  $"{xiParsed.ColumnCount}K / {xiNotes.Count} notes / {xiSunny?.Star:F3}★");
+            Check("参考图 xi [Re:7sRef]：能切成 4~8 段，覆盖整张图",
+                  xiSeg != null && xiSeg.Segments.Count >= 4 && xiSeg.Segments.Count <= 8
+                  && xiSeg.Segments[0].StartSeconds < 10
+                  && xiSeg.Segments[^1].EndSeconds > 240,
+                  xiSeg == null ? "null" : $"{xiSeg.Segments.Count} 段，{ChartSegments.Clock(xiSeg.Segments[0].StartSeconds)}–{ChartSegments.Clock(xiSeg.Segments[^1].EndSeconds)}");
+            Check("参考图 xi [Re:7sRef]：段星数有高低差（不是整图一个平均值）",
+                  xiSeg != null && xiSeg.Segments.Max(s => s.Star) - xiSeg.Segments.Min(s => s.Star) > 0.8,
+                  xiSeg == null ? "null" : $"最高 {xiSeg.Segments.Max(s => s.Star):F2} / 最低 {xiSeg.Segments.Min(s => s.Star):F2}");
+            Check("参考图 xi [Re:7sRef]：分段走向是自然语言",
+                  xiSeg != null && xiSeg.Shape.Length > 0 && xiSeg.Shape.Contains("开头", StringComparison.Ordinal),
+                  xiSeg?.Shape ?? "null");
+        }
+        else
+        {
+            Console.WriteLine("  [SKIP] 参考图 xi [Re:7sRef] 不在测试目录（只跑上面的合成谱）");
+        }
+
+        // 报告字段：分段信息挂到 MapDifficultyReport 上，聊天能拿到
+        var segReport = new MapDifficultyReport
+        {
+            MapName = "xi - XaleidoscopiS [Re:7sRef]",
+            SunnyStar = segMapStar,
+            RcLabel = "Reform 8 mid",
+            SunnyLnRatio = 0.36,
+            PatternTags = "LN + 双押",
+            Segments = segResult,
+        };
+
+        Check("报告：分段背景进了聊天上下文，且保留「不主动背数字」的规矩",
+              segResult != null
+              && MapDifficulty.DescribeForChat(segReport).Contains("分段手感")
+              && MapDifficulty.DescribeForChat(segReport).Contains("背时间、星数、百分比"),
+              "MapDifficulty.DescribeForChat");
+        Check("报告：详细分段只在问分段时给",
+              segResult != null
+              && MapDifficulty.DescribeSegmentsForData(segReport).Contains("第1段")
+              && !MapDifficulty.DescribeForChat(segReport).Contains("第1段 0:", StringComparison.Ordinal),
+              "MapDifficulty.DescribeSegmentsForData");
+        Check("报告：问分段时由代码兜底回答，不抢整图难度",
+              segResult != null
+              && (MapDifficulty.AnswerDataQuestion(segReport, segReport.MapName, "这张图哪段最难") ?? "").Contains("最吃力"),
+              MapDifficulty.AnswerDataQuestion(segReport, segReport.MapName, "这张图哪段最难") ?? "null");
+        Check("聊天提示：要求把分段手感接到主人的日常/打图感受上",
+              Persona.BuildChatUser("这图哪段难").Contains("分段手感", StringComparison.Ordinal)
+              && Persona.BuildChatUser("这图哪段难").Contains("揉在一起", StringComparison.Ordinal),
+              "Persona.BuildChatUser");
+
+        // 用户要求：重启后侧边栏不能少消息 —— 显示记录和短期记忆分开存
+        Console.WriteLine();
+        Console.WriteLine("[H] 重启后侧边栏记录：Transcript 独立于 History");
+
+        string transcriptDir = Path.Combine(Path.GetTempPath(), "swaet-transcript-" + Guid.NewGuid().ToString("N"));
+        int savedMaxMessagesForTranscript = SwaetMemory.MaxMessages;
+
+        try
+        {
+            SwaetMemory.MaxMessages = 6;
+            var transcriptMem = SwaetMemory.Load(transcriptDir);
+
+            for (int i = 0; i < 20; i++)
+                transcriptMem.AddPlayer($"第 {i} 句聊天");
+
+            transcriptMem.AddSwaet("她回的最后一句");
+            transcriptMem.Save();
+
+            var reloaded = SwaetMemory.Load(transcriptDir);
+
+            Check("Transcript 比 History 长（显示不被短期记忆上限切掉）",
+                  reloaded.Transcript.Count > reloaded.History.Count,
+                  $"Transcript={reloaded.Transcript.Count} / History={reloaded.History.Count}");
+            Check("重启后第一句聊天还在（Transcript 落盘）",
+                  reloaded.Transcript.Exists(m => m.Content.Contains("第 0 句聊天")),
+                  $"共 {reloaded.Transcript.Count} 条");
+            Check("重启后她最后一句还在",
+                  reloaded.Transcript.Exists(m => m.Content.Contains("她回的最后一句")));
+        }
+        finally
+        {
+            SwaetMemory.MaxMessages = savedMaxMessagesForTranscript;
+            try { Directory.Delete(transcriptDir, true); } catch { }
+        }
+
+        // 用户要求：鼠标移到展开的侧边栏上，不能选中下面的东西
+        string sidebarInputSource = File.ReadAllText(Path.Combine(findSourceDir(), "SwaetSidebar.cs"));
+        Check("侧边栏展开时有整屏输入盾（鼠标不会漏到下面）",
+              sidebarInputSource.Contains("class InputShield", StringComparison.Ordinal)
+              && sidebarInputSource.Contains("inputShield.Show()", StringComparison.Ordinal)
+              && sidebarInputSource.Contains("OnMouseMove(MouseMoveEvent e) => true", StringComparison.Ordinal)
+              && sidebarInputSource.Contains("OnHover(HoverEvent e) => true", StringComparison.Ordinal),
+              "SwaetSidebar.cs");
+        Check("侧边栏显示用 Transcript（不是会被裁剪的 History）",
+              sidebarInputSource.Contains("Transcript", StringComparison.Ordinal)
+              && sidebarInputSource.Contains("transcript is { Count: > 0 }", StringComparison.Ordinal),
+              "SwaetSidebar.cs");
+
         // 用户要求：问难度时如实报 rework 数据，不许修饰
         string diffAsk = Persona.BuildChatUser("这张图难度多少？什么段位？");
         Check("聊天提示里写死了「难度要原样报、不许美化」",

@@ -83,6 +83,18 @@ namespace SwaetPet
         /// <summary>多轮对话记录（user / assistant 交替）。</summary>
         public List<ChatMessage> History { get; set; } = new();
 
+        /// <summary>
+        /// **给侧边栏看的完整聊天记录**（2026-11-07）。
+        ///
+        /// 为什么另存一份：<see cref="History"/> 是给接口的短期记忆，会被权重裁剪 / 压缩 / 清数据，
+        /// 所以重启后侧边栏只按 History 画，就会「有些消息不显示」。
+        /// Transcript 只负责**显示**，裁剪上限更宽（<see cref="MaxTranscript"/>），不参与请求。
+        /// </summary>
+        public List<ChatMessage> Transcript { get; set; } = new();
+
+        /// <summary>侧边栏最多回看多少条（不是发给接口的上限）。</summary>
+        public const int MaxTranscript = 240;
+
         public List<string> Notes { get; set; } = new();
 
         /// <summary>
@@ -171,6 +183,7 @@ namespace SwaetPet
                     if (loaded != null)
                     {
                         memory.History = loaded.History ?? new List<ChatMessage>();
+                        memory.Transcript = loaded.Transcript ?? new List<ChatMessage>();
                         memory.Notes = loaded.Notes ?? new List<string>();
                         memory.LongTerm = loaded.LongTerm ?? new List<string>();
                         memory.Profile = loaded.Profile ?? "";
@@ -185,6 +198,11 @@ namespace SwaetPet
                         memory.fillMissingWeights();
                         memory.ReweightAll();
                         memory.migrateOldFormat(loaded.Recent);
+
+                        // 老存档没有 transcript：用 History 垫上，保证侧边栏至少能看到短期记忆里的内容。
+                        if (memory.Transcript.Count == 0 && memory.History.Count > 0)
+                            memory.Transcript.AddRange(memory.History);
+
                         memory.PurgeDataDumps();
                         memory.DedupeLongTerm();
                         // ★ 心情变量接着上次的状态（时间会按半衰期回落，见 SwaetMood.Decay）
@@ -489,6 +507,9 @@ namespace SwaetPet
                 //    内存里多留的那 8 条余量，每次存盘就被削掉，用户看到的还是"记忆很弱")。
                 TrimOldestToCap(History);
 
+                while (Transcript.Count > MaxTranscript)
+                    Transcript.RemoveAt(0);
+
                 while (Notes.Count > max_notes)
                     Notes.RemoveAt(0);
 
@@ -541,10 +562,15 @@ namespace SwaetPet
             if (string.IsNullOrWhiteSpace(text))
                 return;
 
-            History.Add(new ChatMessage(role, text.Trim(), now(), kind)
+            var message = new ChatMessage(role, text.Trim(), now(), kind)
             {
                 AtMs = DateTimeOffset.Now.ToUnixTimeMilliseconds(),
-            });
+            };
+
+            History.Add(message);
+
+            // 侧边栏显示用：和短期记忆分开裁，重启后不会因为 History 被压缩/裁剪而少一截。
+            Transcript.Add(message);
 
             trim();
 
@@ -883,6 +909,7 @@ namespace SwaetPet
         public void Forget()
         {
             History.Clear();
+            Transcript.Clear();
             Notes.Clear();
             LongTerm.Clear();
             Recent.Clear();

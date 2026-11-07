@@ -292,6 +292,12 @@ namespace SwaetPet
 
                     if (current.Length > 0)
                         sb.AppendLine(current);
+
+                    // 2026-11-07：他现在具体打到哪一段（只看键型变化，不带数字）。
+                    string segmentNow = report?.Segments?.DescribeAt(now) ?? "";
+
+                    if (segmentNow.Length > 0)
+                        sb.AppendLine(segmentNow);
                 }
                 else
                 {
@@ -1467,6 +1473,26 @@ namespace SwaetPet
                 try
                 {
                     scene.PatternNow = pattern.DescribeCurrent(score?.Time.Current ?? 0);
+                }
+                catch
+                {
+                    // 忽略
+                }
+
+                // ★ 整张图的分段走向（不带数字）：主动评论可以自然提一句，但不许背分段表。
+                string segmentShape = report?.Segments?.DescribeForComment() ?? "";
+
+                if (segmentShape.Length > 0)
+                    scene.Pattern = scene.Pattern.Length > 0 ? scene.Pattern + "\n" + segmentShape : segmentShape;
+
+                try
+                {
+                    string segmentNow = report?.Segments?.DescribeAt(score?.Time.Current ?? 0) ?? "";
+
+                    if (segmentNow.Length > 0)
+                        scene.PatternNow = scene.PatternNow.Length > 0
+                            ? scene.PatternNow + "\n" + segmentNow
+                            : segmentNow;
                 }
                 catch
                 {

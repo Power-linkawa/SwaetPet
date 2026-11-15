@@ -155,7 +155,10 @@ namespace SwaetTest
             if (topicBlock.Length > 0)
                 memoryBlock = memoryBlock.Length > 0 ? memoryBlock + "\n\n" + topicBlock : topicBlock;
 
-            string system = Persona.BuildSystem(cfg.Favor, cfg.ExtraPersona, memoryBlock, answerMode: gameQuestion);
+            // 和线上一样：先判这一句是什么场合，再给情境示例。
+            var dialogueState = SwaetDialogueState.From(current);
+            string system = Persona.BuildSystem(cfg.Favor, cfg.ExtraPersona, memoryBlock,
+                                                answerMode: gameQuestion, state: dialogueState);
 
             foreach (string part in new[]
                      {

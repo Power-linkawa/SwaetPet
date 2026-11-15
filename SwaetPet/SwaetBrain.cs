@@ -17,6 +17,9 @@ namespace SwaetPet
 
         private DeepSeekClient client;
         private CancellationTokenSource? pending;
+
+        /// <summary>每次新聊天 / 撤回都会 +1；旧请求回来时用它确认「这还是不是当前这一轮」。</summary>
+        private long chatGeneration;
         private long lastCommentTick;
         private bool keyHintShown;
 
@@ -64,6 +67,15 @@ namespace SwaetPet
         {
             Busy = false;
             busySince = 0;
+        }
+
+        /// <summary>撤回消息时取消还在路上的回复，避免旧回答落到回退后的对话里。</summary>
+        public void CancelPending()
+        {
+            pending?.Cancel();
+            pending = null;
+            chatGeneration++;
+            Busy = false;
         }
 
         /// <summary>本局已经评论过几次（每局开始时由监视器清零）。</summary>
@@ -413,8 +425,14 @@ namespace SwaetPet
             }
 
             // system prompt 里只放人格 + 长期笔记 + 账号画像 +「最近说过的话」；对话历史走 messages 数组
+            // ★ 2026-11-08：只有真正「在打图」的评论才喂打图短句；
+            //   选歌 / 读图 / 摸头仍然用原来的按关系示例，别把「断连」那套贴到摸头上。
+            bool gameplayComment = scene.Type is "start" or "finish" or "combo" or "break" or "miss"
+                or "accdrop" or "lowhp" or "section" or "accrise" or "daily";
+
             string system = Persona.BuildSystem(config.Favor, config.ExtraPersona,
-                                                 BuildMemoryBlock(memory, proactive: !interactive));
+                                                 BuildMemoryBlock(memory, proactive: !interactive),
+                                                 commentMode: gameplayComment);
 
             // ★ 用户 2026-10-24 第 1/3 条：他刚要求「别骂我 / 别聊游戏」时，**打图评论也要遵守**；
             //   再把"你刚才说过什么、做过什么"带上，免得评论和她刚说的话撞车。
@@ -1548,31 +1566,51 @@ namespace SwaetPet
             }
         }
 
-        /// <summary>从「安静 10 分钟」「半小时」里读时长（默认 10 分钟）。</summary>
-        private static double parseQuietSeconds(string t)
+        /// <summary>从「安静 10 分钟」「五分钟」「半小时」里读时长（默认 10 分钟）。</summary>
+        private static double parseQuietSeconds(string t) => SwaetRequest.quietSeconds(t);
+
+        /// <summary>
+        /// 「这首歌 / 这张图」可以指代的对象：优先当前播放器里的曲目，其次当前谱面。
+        /// 只用于把指代词补全成查询词，不会写进她的回答。
+        /// </summary>
+        private static string? CurrentSearchSubject()
         {
-            if (t.Contains("半小时", StringComparison.Ordinal))
-                return 30 * 60;
-
-            if (t.Contains("一小时", StringComparison.Ordinal) || t.Contains("1小时", StringComparison.Ordinal))
-                return 60 * 60;
-
-            if (t.Contains("一会", StringComparison.Ordinal))
-                return 10 * 60;
-
-            var m = Regex.Match(t, @"(\d+)\s*(小时|分钟|分|秒)");
-
-            if (!m.Success)
-                return 10 * 60;
-
-            double n = double.Parse(m.Groups[1].Value);
-
-            return m.Groups[2].Value switch
+            try
             {
-                "小时" => n * 3600,
-                "秒" => n,
-                _ => n * 60,
-            };
+                var player = SwaetPlugin.Instance.Sidebar?.MusicPlayer;
+
+                if (player != null
+                    && !string.IsNullOrWhiteSpace(player.CurrentTitle)
+                    && player.CurrentTitle != "还没有播放")
+                {
+                    string artist = player.CurrentArtist;
+
+                    if (artist == "点 CD 展开曲库")
+                        artist = "";
+
+                    string music = (artist + " " + player.CurrentTitle).Trim();
+
+                    if (music.Length > 1)
+                        return music;
+                }
+
+                string? map = SwaetPlugin.Instance.Watcher?.CurrentMapName;
+
+                if (string.IsNullOrWhiteSpace(map))
+                    map = SwaetPlugin.Instance.Idle?.CurrentMapName;
+
+                if (!string.IsNullOrWhiteSpace(map))
+                {
+                    // 谱面名末尾的 [难度名] 不是歌的一部分，带着它搜会搜成谱面页。
+                    return Regex.Replace(map, @"\s*\[[^\]]*\]\s*$", "").Trim();
+                }
+            }
+            catch
+            {
+                // 纯辅助信息，拿不到就不补全，绝不因为它影响聊天。
+            }
+
+            return null;
         }
 
         /// <summary>主人主动跟她说话（聊天窗口用）。</summary>
@@ -1586,13 +1624,14 @@ namespace SwaetPet
         /// 这一次要带上的**联网检索结果**（见 <see cref="SwaetWeb"/>）。由"他明说搜一下"那条路
         /// 在后台搜完之后重跑一次 <see cref="Chat"/> 时传进来；非空表示"这一趟就是带结果来的"。
         /// </param>
-        public void Chat(string text, bool dryRun = false, string? searchBlock = null)
+        public void Chat(string text, bool dryRun = false, string? searchBlock = null, ChatMessage? quote = null)
         {
             if (string.IsNullOrWhiteSpace(text) || !config.Enabled)
                 return;
 
             // 自测 / dry-run 也是真请求，后台时跳过；主人真正发来的聊天不受这条影响。
-            if (dryRun && SwaetPresence.AutoPaused)
+            if (dryRun && SwaetPresence.AutoPaused
+                && Environment.GetEnvironmentVariable("SWAET_DEBUG_FORCE") != "1")
             {
                 SwaetLog.Log("[后台] 自动问句（dry-run）跳过：osu! 不在前台，不花 token");
                 return;
@@ -1677,14 +1716,20 @@ namespace SwaetPet
 
             pending?.Cancel();
             pending = new CancellationTokenSource();
+            long generation = ++chatGeneration;
             var token = pending.Token;
 
-            // ★ 用户 2026-10-04：「把真正的联网搜索接上」——**他明说**「搜一下 X / 帮我查 X」这条路。
-            //   ⚠️ HTTP 绝不能在更新线程上等（会卡帧）：先丢后台搜，拿到结果再**重跑一次 Chat**
-            //     （这次把结果当上下文带进来）；`searchBlock != null` 表示"这一趟就是带结果来的"，
-            //     用来防止无限重搜。
-            string? userSearchQuery = SwaetWeb.QueryFromUserText(text);
-            string? autoQuery = null;
+            // ★ 2026-11-14：搜索改成**她自己的工具循环**（见 SwaetAgent）。
+            //   这里不再提前替她搜、也不再抢跑：先让她自己决定查不查；
+            //   `fallbackQuery` 只是"她第一轮完全没查"时的兜底（他明说 / 明显的外部事实），
+            //   而且仍然由她组织答案，不塞 canned 回答。
+            // ★ 2026-11-14：「这首歌 / 这张图」要能换成**当前真的在放 / 选中的**名字，
+            //   否则搜出去的就是「这首歌出自哪里」这种代词。
+            string? searchSubject = CurrentSearchSubject();
+            string? userSearchQuery = SwaetWeb.QueryFromUserText(text, searchSubject);
+
+            if (!string.IsNullOrWhiteSpace(searchSubject))
+                SwaetLog.Log($"[搜索] 本轮可指代的对象：{searchSubject}");
 
             // ★ 2026-10-25 真机：他说「那你帮我搜一下」时原句没带关键词，旧逻辑干脆不搜，
             //   或者把「一下」当查询词（返回语文教材）。这里用上一轮真聊天补全。
@@ -1696,61 +1741,44 @@ namespace SwaetPet
                 if (!string.IsNullOrWhiteSpace(follow))
                 {
                     userSearchQuery = follow;
-                    SwaetLog.Log($"[搜索] 追问没带关键词 → 用上一轮上下文查「{follow}」");
+                    SwaetLog.Log($"[搜索] 追问没带关键词 → 用上一轮上下文补全「{follow}」");
                 }
             }
 
-            // ★ 用户 2026-10-04：「她不能根据我的话**来检索网上适合的信息**来回答吗」——
-            //   第三条路：**自动判断**。他明说的那条优先；没明说就看她能不能从这句话里
-            //   自己看出"这得查网上"（天气/新闻/谁/多少钱/攻略…），并**自己拼查询词**。
-            // ★ 2026-11-07 真机：他在打图时问「开头什么配置」，被自动联网当成
-            //   「通用问题兜底」去搜了「开头 配置」——这是图内问题，不该查网。
-            bool mapTalkNow = SwaetRemarkGate.AsksAboutSegments(text)
-                              || SwaetRemarkGate.AsksAboutGame(text);
+            bool anaphoraTalk = SwaetWeb.LooksLikeAnaphoraQuestion(text)
+                                && SwaetWeb.QueryFromUserText(text, searchSubject) == null;
 
-            if (searchBlock == null && userSearchQuery == null && config.WebSearchEnabled
+            bool asksLocalMapStyle = SwaetWeb.LooksLikeLocalMapStyleRequest(text);
+            bool accusedOfLying = SwaetWeb.LooksLikeDeceptionAccusation(text);
+
+            bool mapTalkNow = SwaetRemarkGate.AsksAboutSegments(text)
+                              || SwaetRemarkGate.AsksAboutGame(text)
+                              || anaphoraTalk
+                              || asksLocalMapStyle;
+
+            string? fallbackQuery = searchBlock == null ? userSearchQuery : null;
+
+            if (fallbackQuery == null && searchBlock == null && config.WebSearchEnabled
                 && config.WebSearchAuto && !dryRun && !mapTalkNow)
             {
-                var (need, q, why) = SwaetWeb.AutoQuery(text);
+                var (need, q, why) = SwaetWeb.AutoQuery(text, searchSubject);
 
                 if (need)
                 {
                     // 短追问（「哪个明星」）要接上一轮，不是拿「明星」两个字去搜
-                    autoQuery = SwaetWeb.ContextualizeQuery(text, q, lastUser, lastAssistant);
-                    SwaetLog.Log($"[搜索] 自动判断需要联网（命中「{why}」）→ 查询词「{autoQuery}」");
+                    fallbackQuery = SwaetWeb.ContextualizeQuery(text, q, lastUser, lastAssistant);
+                    SwaetLog.Log($"[搜索] 兜底判断：这句需要外面的事实（命中「{why}」）→ 她没自己查就用「{fallbackQuery}」");
                 }
-            }
-
-            string? queryToRun = userSearchQuery ?? autoQuery;
-
-            if (searchBlock == null && queryToRun != null && config.WebSearchEnabled && !dryRun)
-            {
-                Busy = true;
-                string q = queryToRun;
-                bool auto = autoQuery != null;
-
-                // 同一个查询 3 分钟内不重复搜
-                string? cached = SwaetWeb.Cached(q);
-
-                if (cached != null)
+                else if (SwaetWeb.NeedsWeb(text, searchSubject))
                 {
-                    post(() => Chat(text, dryRun: false, searchBlock: cached));
-                    return;
+                    string forced = SwaetWeb.BuildQuery(text, searchSubject, text);
+
+                    if (forced.Length >= 2)
+                    {
+                        fallbackQuery = forced;
+                        SwaetLog.Log($"[搜索] 兜底判断：外部问句（标记表没命中）→ 她没自己查就用「{forced}」");
+                    }
                 }
-
-                Task.Run(async () =>
-                {
-                    var found = await SwaetWeb.SearchAsync(config, q, token, text).ConfigureAwait(false);
-                    SwaetLog.Log($"[搜索] {(auto ? "自动" : "他让我")}查「{q}」→ {found.Provider} 查到 {found.Hits.Count} 条"
-                                 + (found.Answer.Length > 0 ? "（带 AI 归纳答案）" : "")
-                                 + $"（{found.Error ?? "正常"}）");
-
-                    string block = SwaetWeb.Format(q, found.Hits, found.Provider, found.Error, found.Answer);
-                    SwaetWeb.Remember(q, block);
-                    post(() => Chat(text, dryRun: false, searchBlock: block));
-                }, token);
-
-                return;
             }
 
             // ★ 用户 2026-10-03 要求「全程监测我在游戏里的操作」：把**主人的原话**写进日志。
@@ -1805,6 +1833,20 @@ namespace SwaetPet
             // ★ 2026-11-07：先认「问账号数据」。这种问题**不是**问这张图，
             //   不能因为句子里有「数据 / 多少」就塞谱面上下文（真机就是这么答偏的）。
             bool asksProfile = SwaetRemarkGate.AsksAboutProfile(text);
+            bool asksMusicNow = SwaetWeb.LooksLikeLocalMusicQuestion(text);
+            bool asksMemoryNow = SwaetWeb.LooksLikeMemoryQuestion(text);
+
+            // ★ 2026-11-14：以前「现在放的什么歌」由代码直接回一句固定句。
+            //   现在不再替她回答：播放器状态会作为上下文给她（见下面 asksMusicNow 那段），
+            //   由她自己组织一句人话 —— 这就是"已有信息只是让搜索方便"，不是 canned 答案。
+
+            // 更新线程先认一遍好友名字；日志 / API 拉取都在后台做，不能在这儿碰 bindable 列表。
+            var friendMatch = SwaetOsuData.FindFriend(text);
+
+            // 不是好友、但句子里点了「Moriko_ 的玩家数据」→ 也按名字拉一次主页。
+            string? playerName = friendMatch == null && asksProfile
+                ? SwaetOsuData.ExtractPlayerName(text)
+                : null;
 
             if (asksProfile)
             {
@@ -1862,7 +1904,9 @@ namespace SwaetPet
             bool quietNow = request != null && request.Kind == RequestKind.BeQuiet && SwaetRequest.QuietActive;
             int chatMaxTokens = SwaetTokenBudget.Chat(infoScore, lengthMax,
                                                       structuredAnswer || asksProfile, asksProfile, quietNow);
-            bool chatThinking = structuredAnswer || asksProfile;
+            // 账号 / 好友 / 推荐难度是**查表就能答**的事实，不需要思维链；
+            // 开着思考反而会把 max_tokens 吃光（真机日志里多次出现空正文）。
+            bool chatThinking = structuredAnswer && !asksProfile;
 
             SwaetLog.Log($"[配额] 聊天输出上限 {chatMaxTokens} token"
                          + $"（信息量 {infoScore} / 目标 {lengthMin}~{lengthMax} 字 / 思考={(chatThinking ? "开" : "关")}）");
@@ -1891,6 +1935,13 @@ namespace SwaetPet
 
             // ★ 2026-11-07：先判这一句是什么场合，再决定给哪 3 对情境示例。
             var dialogueState = SwaetDialogueState.From(text, inGameplayNow);
+            bool simpleGreeting = dialogueState.Intent is DialogueIntent.Greeting or DialogueIntent.Goodnight;
+
+            // 打招呼 / 道别不需要旧话题：真机「在吗」她回「那歌的事是我记岔了」，
+            // 就是把上一轮的搜索 / 歌 / 图记忆一起喂进去了。
+            if (simpleGreeting)
+                memoryBlock = "";
+
             SwaetLog.Log($"[场合] {dialogueState.LogLine()}");
 
             string system = Persona.BuildSystem(config.Favor, config.ExtraPersona, memoryBlock,
@@ -1918,6 +1969,50 @@ namespace SwaetPet
                 ? SwaetPlugin.Instance.Watcher?.DescribeCurrentContext(includeKeyTerms: true,
                                                                        includeSegmentData: asksSegments) ?? ""
                 : "";
+
+            // ★ 2026-11-14 真机：「现在放的什么歌」被拿去联网搜「现在放的 出处 原曲」，
+            //   她只能猜「hajimi 那首」。本地播放器明明知道歌名 / 歌手，直接塞给她。
+            if (asksMusicNow)
+            {
+                var player = SwaetPlugin.Instance.Sidebar?.MusicPlayer;
+                string now = player?.DescribeForPrompt() ?? "现在没有本地播放器";
+
+                context += "\n【本地播放器 / 他问的是现在放什么歌】" + now
+                           + (player?.IsPlaying == true
+                               ? "\n播放器正在放上面这首；直接报歌名和歌手。"
+                               : "\n播放器现在**没有在放歌**；如果它是停在某首，就说「现在没放，停在……」。")
+                           + "\n**不要联网搜「现在放的什么歌」**，按本地播放器答。";
+            }
+
+            if (asksMemoryNow)
+            {
+                context += "\n【他在考你记性】他问的是**你们刚才的对话**，不是外面的事。"
+                           + "按【对话账本 / 短期记忆】里他真说过的原话答，先说那件事本身；"
+                           + "**不要联网搜「你记得我刚才说了什么」**。";
+            }
+
+            if (!string.IsNullOrWhiteSpace(searchSubject) && SwaetWeb.LooksLikeSourceQuestion(text))
+            {
+                // 真机：「这首歌出自哪里」——上一轮刚说过「播放器没放歌」，她就反问「哪首歌」。
+                // 明确告诉她「这首歌」指当前选中的图 / 正在放的曲，不要反问、不要提播放器。
+                context += "\n【他说的「这首歌」= " + searchSubject + "】"
+                           + "直接按这个回答；**不要反问他哪首歌**，也不要提「播放器没放」。";
+            }
+
+            if (asksLocalMapStyle)
+            {
+                context += "\n【他要你在谱面库里按曲风 / 相似风格找图】"
+                           + "你**没有后台任务**，不能真的“在翻”；不要承诺「等我 / 快好了 / 最后几首」。"
+                           + "你只能按谱面标签关键词查：用 [[info: 谱面 <标签>]] 当场查；"
+                           + "标签里没有就直说「按曲风筛不了，只能按标签 / 星数 / 键数找」。";
+            }
+
+            if (accusedOfLying)
+            {
+                context += "\n【他抓到你假装在查 / 骗他】先**承认**：你确实没有后台任务，"
+                           + "之前说「在翻 / 快好了」是错的；不要反问他「你心里没数」，不要装委屈，"
+                           + "也不要把自己说成受害者。然后用一句实话说明你现在真能做什么。";
+            }
 
             // ★ 不在打图时（选歌界面）也要答得出「这张图的数据 / 什么键型」——
             //   以前这段上下文只有 Player 里才有，在选歌界面问数据她手上是空的，只能打岔或瞎编。
@@ -2014,9 +2109,41 @@ namespace SwaetPet
             // ★ 2026-11-07：他问账号数据时，**明确把它和「这张图」分开**。
             //   账号块本身已经在记忆里（不可丢），这里再贴近当前问题放一份：
             //   旧历史里她说过「账号摸不着 / 只读得到屏幕」，必须用这一轮的最新块盖过去。
+            // ★ 2026-11-08：osu 聊天 / 频道 / 本地谱面列表也可能是他问的对象。
+            //   这两类不塞进“账号”那一路，单独取相关的一段。
+            if (!asksProfile && SwaetRemarkGate.AsksAboutOsuChat(text))
+            {
+                string chatBlock = SwaetOsuData.ChatDossier("聊天");
+
+                if (chatBlock.Length > 0)
+                    context = context.Length > 0 ? context + "\n" + chatBlock : chatBlock;
+            }
+
+            if (!asksProfile && SwaetRemarkGate.AsksAboutBeatmapList(text))
+            {
+                // 预加载只给「列表概览」；具体找图让她用 [[info: 谱面 6星 4K 叠]] 带查询词再查。
+                string mapBlock = SwaetOsuData.BeatmapDossier("谱面列表");
+
+                if (mapBlock.Length > 0)
+                    context = context.Length > 0 ? context + "\n" + mapBlock : mapBlock;
+            }
+
             if (asksProfile)
             {
-                string account = memory?.ProfileBlock() ?? "";
+                // 问个人信息 / 好友名单时，光靠 pp 那行不够：把主页字段、入坑时间、好友都带上。
+                // 其它账号问题（pp / 排名 / 推荐难度）仍用紧凑画像，避免整块资料挤占上下文。
+                string account = SwaetRemarkGate.AsksAboutPersonalInfo(text)
+                    ? SwaetOsuData.ProfileDossier()
+                    : memory?.ProfileBlock() ?? "";
+
+                if (text.Contains("好友", StringComparison.Ordinal))
+                {
+                    string friendList = SwaetOsuData.FriendsDossier(text);
+
+                    if (friendList.Length > 0)
+                        account = account.Length > 0 ? account + "\n" + friendList : friendList;
+                }
+
                 string accountPrompt;
 
                 if (account.Length > 0)
@@ -2053,6 +2180,23 @@ namespace SwaetPet
                     var sw = System.Diagnostics.Stopwatch.StartNew();
 
                     var (starCenter, keys) = MapLibrary.CurrentSelection(SwaetPlugin.Instance.Game);
+
+                    // ★ 2026-11-14 真机：当前选中的是 dummy「peppy」（0★ / 5K）时，
+                    //   推荐中心变成 0★、键数 5K，结果推了一张 5K 图。没有当前图数据时，
+                    //   用账号画像里的推荐难度 / 主键数兜底。
+                    if (starCenter < 0.5)
+                    {
+                        double? rec = SwaetProfileAnswer.RecommendedStar(memory?.Profile);
+                        int prefKeys = SwaetProfileAnswer.PreferredKeys(memory?.Profile);
+
+                        if (rec is > 0)
+                            starCenter = Math.Clamp(rec.Value, 1, 9);
+
+                        if (prefKeys > 0)
+                            keys = prefKeys;
+
+                        SwaetLog.Log($"[推荐] 当前图没有星数 → 用账号兜底：{starCenter:F2}★ / {keys}K");
+                    }
 
                     // ★ 用户 2026-10-24 真机：「适合我水平的切图」不能只按现在选中的星数。
                     //   他自报的水平比这张高 → 候选中心往上抬一点；低 → 往下压一点。
@@ -2135,6 +2279,49 @@ namespace SwaetPet
                            + "别回「开吧 / 开始吧」；按「你已经在打了」接，可以问他是不是要重开 / 下一把。";
             }
 
+            if (quote != null && !string.IsNullOrWhiteSpace(quote.Content))
+            {
+                string quoted = quote.Content.Replace('\n', ' ').Trim();
+
+                if (quoted.Length > 240)
+                    quoted = quoted[..240] + "…";
+
+                string who = quote.IsUser ? "主人自己" : "你";
+
+                context += "\n【他刚刚引用了这一句】" + who + "说：「" + quoted + "」\n"
+                           + "这一轮必须明显接着这句说：先回应被引用的内容，再回答他新说的话；"
+                           + "不要抛开它另起话题，也不要把原话一字不差地复述一遍。";
+
+                SwaetLog.Log($"[引用] 本轮围绕「{(quoted.Length > 40 ? quoted[..40] + "…" : quoted)}」回答");
+            }
+
+            if (anaphoraTalk)
+            {
+                string prev = (lastAssistant ?? "").Replace('\n', ' ').Trim();
+
+                if (prev.Length > 240)
+                    prev = prev[..240] + "…";
+
+                if (prev.Length > 0)
+                {
+                    context += "\n【他问的是你上一句】你上一句说：「" + prev + "」\n"
+                               + "先解释这句话里的意思 / 那个词，或者换个更简单的说法；"
+                               + "**不要联网搜「这句话什么意思」**，不要提当前图 / 歌 / 难度；"
+                               + "解释词义时只说意思和日常用法，**不许编出处 / 作者 / 影视角色 / 歌词**。";
+                }
+                else
+                {
+                    context += "\n【他没听懂 / 在追问】先问清楚是哪一句，再用大白话解释；"
+                               + "不要联网搜「这句话什么意思」，也不要提当前图 / 歌。";
+                }
+
+                SwaetLog.Log($"[对话] 他在追问上一句 → 不走联网，带着上一句解释（{prev.Length} 字）");
+            }
+
+            // 打招呼 / 道别不塞当前图 / 歌 / 段位上下文：就回一句，别提前面的事。
+            if (simpleGreeting)
+                context = "";
+
             if (context.Length > 0)
             {
                 system += "\n\n" + context;
@@ -2152,16 +2339,30 @@ namespace SwaetPet
 
             // ★ 联网检索结果（如果他明说"搜一下"）当上下文带进去，并标记"这一轮真的查过"
             bool searched = false;
+            bool infoUsed = false;
 
             if (!string.IsNullOrEmpty(searchBlock))
             {
                 system += "\n\n" + searchBlock;
+                // ★ 2026-11-14：真机自测里「这首歌出自哪里」只回了作者，没回答出处。
+                //   检索结果已经给了来源，就把「问什么必须答什么」写死，别只丢一个名字。
+                system += "\n\n【这一轮已经联网查过】先按上面的结果**直接回答他问的那件事**："
+                          + "问出处 / 来源，必须说出结果里的作品 / 来源名；"
+                          + "如果结果只给了作者 / 歌手，就如实说「只查到是 X 写的，出处没查到」，不要只丢一个名字。"
+                          + "**不要反问他「你是说……吧」**；按当前曲目 / 结果直接答。"
+                          + "回答仍用你自己的语气，别把检索块念出来。";
                 searched = true;
                 SwaetLog.Log("[搜索] 已把检索结果带进这一轮（只能用结果里的内容，不许补细节）");
             }
 
             // 日常闲聊 16 条，问数据 / 账号 / 谱面时 24 条（多留一点“刚才那张”的上下文）。
             int historyLimit = SwaetTokenBudget.History(includeMapContext || asksProfile);
+
+            // ★ 2026-11-14 真机：「在吗」她回「刚那歌名我瞎说的吧」——把上一轮的
+            //   搜索 / 歌 / 图旧事带进来了。打招呼 / 道别不需要历史，一条都不带。
+            if (dialogueState.Intent is DialogueIntent.Greeting or DialogueIntent.Goodnight)
+                historyLimit = 0;
+
             var history = memory?.SnapshotForRequest(historyLimit) ?? new List<ChatMessage>();
 
             // ★ 「她以前说过、而这一次**没给过她**的英文词」= 多半是**别的图的名字**
@@ -2284,19 +2485,102 @@ namespace SwaetPet
                 if (extras.Length > 0)
                     systemThis += "\n\n" + extras;
 
+                // ★ 2026-11-08：他点名某个好友（「Moriko_ 的玩家数据」）时，
+                //   本地好友列表只有基础字段，这里按需拉一次对方主页，补上 pp / 排名 / 地图数。
+                bool wantFriendProfile = friendMatch != null
+                                         && (asksProfile
+                                             || SwaetRemarkGate.AsksAboutPersonalInfo(text)
+                                             || text.Contains("玩家", StringComparison.Ordinal)
+                                             || text.Contains("用户", StringComparison.Ordinal)
+                                             || text.Contains("资料", StringComparison.Ordinal)
+                                             || text.Contains("数据", StringComparison.Ordinal)
+                                             || text.Contains("pp", StringComparison.OrdinalIgnoreCase)
+                                             || text.Contains("排名", StringComparison.Ordinal));
+
+                string friendBlock;
+
+                if (wantFriendProfile && friendMatch != null)
+                {
+                    friendBlock = await SwaetOsuData.FriendProfileAsync(friendMatch, token).ConfigureAwait(false);
+                }
+                else if (playerName != null)
+                {
+                    SwaetLog.Log($"[资料] 他提到了非好友玩家「{playerName}」，拉一次主页…");
+                    friendBlock = await SwaetOsuData.PlayerProfileAsync(playerName, token).ConfigureAwait(false);
+                }
+                else
+                {
+                    friendBlock = "";
+                }
+
+                if (friendBlock.Length > 0)
+                {
+                    systemThis += "\n\n" + friendBlock;
+                    SwaetLog.Log($"[好友] 资料块（{friendBlock.Length} 字）：{friendBlock.Split('\n')[0]}");
+                }
+
                 if (picture != null)
                     systemThis += "\n\n" + SwaetSenses.LookNote();
                 else if (wantLook)
                     systemThis += "\n\n" + SwaetSenses.LookFailedNote();
 
-                var reply = await client.AskAsync(systemThis, history, user, token, chatTemperature, picture,
-                                                  origin: picture != null ? "聊天·看图" : "聊天",
+                // ★ 2026-11-14：聊天主路径换成**她自己的工具循环**。
+                //   她第一轮自己决定查不查；查了就把结果还给她，她可以继续查 / 打开网页 / 查本地，
+                //   最后自己组织答案。这里不再由插件预先搜好、再把 canned 结果塞进 system。
+                SwaetReply? reply;
+                SwaetAgentTurn? agentTurn = null;
+
+                if (picture != null)
+                {
+                    // 带图这一轮走原来的单次多模态请求：图 + 工具循环混在一起会把图片消息挤掉。
+                    reply = await client.AskAsync(systemThis, history, user, token, chatTemperature, picture,
+                                                  origin: "聊天·看图",
                                                   maxTokens: chatMaxTokens, thinking: chatThinking).ConfigureAwait(false);
+                }
+                else
+                {
+                    var toolbox = new SwaetToolbox(config, memory, text,
+                                                   (m, q, ct) => readInfoAsync(m, q, ct, toolMode: true));
+
+                    agentTurn = await SwaetAgent.RunAsync(
+                        systemThis, history, user,
+                        (sys, msgs, ct, mt, think) => client.AskAsync(sys, msgs, "", ct, chatTemperature, null,
+                                                                      "聊天·工具", mt, think, appendUser: false),
+                        toolbox.RunAsync, token,
+                        maxRounds: Math.Clamp(config.AgentMaxToolRounds, 1, 8),
+                        fallbackQuery: fallbackQuery,
+                        finalMaxTokens: Math.Max(chatMaxTokens, 400),
+                        finalThinking: chatThinking).ConfigureAwait(false);
+
+                    reply = agentTurn.Reply;
+
+                    if (agentTurn.Rounds > 1 || agentTurn.UsedSearch || agentTurn.UsedLocal || agentTurn.UsedFetch)
+                    {
+                        SwaetLog.Log($"[工具] 这一轮 {agentTurn.Rounds} 次模型调用："
+                                     + $"搜索 {agentTurn.Searches.Count} 次 / 网页 {agentTurn.Fetches.Count} 次 / "
+                                     + $"本地 {agentTurn.LocalQueries.Count} 次"
+                                     + (agentTurn.ForcedSearch ? "（最后一次是兜底查的）" : ""));
+                    }
+
+                    // 打开网页也算真的查过（后面「声称查过」闸门 / 数字允许集合都按这个算）
+                    searched = agentTurn.UsedSearch || agentTurn.UsedFetch;
+                    infoUsed = agentTurn.UsedLocal;
+
+                    foreach (string q in agentTurn.Searches)
+                        SwaetContinuity.Note($"上网查了「{q}」");
+
+                    foreach (string u in agentTurn.Fetches)
+                        SwaetContinuity.Note($"看了网页「{u}」");
+                }
+
+                if (friendMatch != null && reply != null)
+                    SwaetLog.Log($"[好友] 模型回答（{reply.Text.Length} 字）：{reply.Text}");
 
                 // ★ 她自己想看一眼（[[look]]）：截一张，让她**重说** —— 重说这一遍才算数。
                 //   和上面的「他让她看」互斥：这一轮已经带图了就不再截第二张。
                 //   ⚠️ 同样限流 15 秒：模型可能把 [[look]] 当成口头禅，不拦的话每句都截一张图（真金白银）。
-                if (!searched && picture == null && reply?.WantLook == true && config.LiveSenses && config.LookInChat
+                if (!searched && picture == null && reply?.WantLook == true && agentTurn?.UsedLook != true
+                    && config.LiveSenses && config.LookInChat
                     && Environment.TickCount64 - lastChatLookAt > 15_000)
                 {
                     lastChatLookAt = Environment.TickCount64;
@@ -2345,11 +2629,45 @@ namespace SwaetPet
                     }
                 }
 
+                // ★ 2026-11-08：她可以要求**查本地资料**（[[info: …]]），不再对没预置的问题
+                //   直接说「我这里没有」。资料卡包含账号 / 推荐难度 / 好友 / 当前图与歌 / 曲库歌单；
+                //   只把真实读到的摆给她，不替她写答案。
+                string? wantInfo = reply?.Info;
+
+                if (agentTurn == null && !searched && wantInfo != null && wantInfo.Length > 1)
+                {
+                    SwaetLog.Log($"[资料] 她要求查本地资料「{wantInfo}」");
+
+                    string infoBlock = await readInfoAsync(memory, wantInfo, token).ConfigureAwait(false);
+
+                    if (infoBlock.Length > 0)
+                    {
+                        string infoSystem = systemThis + "\n\n" + infoBlock;
+
+                        var again = await client.AskAsync(infoSystem, history, user, token, chatTemperature, picture,
+                                                          origin: "聊天·查资料重说",
+                                                          maxTokens: chatMaxTokens, thinking: chatThinking)
+                            .ConfigureAwait(false);
+
+                        if (again != null && !string.IsNullOrWhiteSpace(again.Text))
+                        {
+                            reply = again;
+                            systemThis = infoSystem;
+                            infoUsed = true;
+                            SwaetLog.Log($"[资料] 本地资料已带进这一轮（{infoBlock.Length} 字），她重说了");
+                        }
+                    }
+                    else
+                    {
+                        SwaetLog.Warn("[资料] 本地资料没读出来（这一轮按原回答继续，让她如实说没查到）");
+                    }
+                }
+
                 // ★ 用户 2026-10-04：联网搜索的**第二条路** —— 她自己要求查（[[search: …]]）：
                 //   去搜一次，然后把结果喂回去让她**重说**（重说这一遍才算数）。
                 string? wantSearch = reply?.Search;
 
-                if (!searched && wantSearch != null && wantSearch.Length > 1 && config.WebSearchEnabled)
+                if (agentTurn == null && !searched && wantSearch != null && wantSearch.Length > 1 && config.WebSearchEnabled)
                 {
                     try
                     {
@@ -2380,10 +2698,89 @@ namespace SwaetPet
                     }
                 }
 
+                // ★ 2026-11-14：她没查却说「我查了一下 / 网上说」，或者直接说「搜不到」——
+                //   以前聊天这条路只提醒模型，不会真的去搜，用户看到的就是「明明能搜却不搜」。
+                //   这里当场补一次真实检索，再让她基于结果重说。
+                if (!searched && config.WebSearchEnabled && reply != null
+                    && (SwaetWeb.ClaimsSearch(reply.Text) || SwaetWeb.LooksLikeSearchRefusal(reply.Text)))
+                {
+                    string retryQuery = SwaetWeb.QueryFromUserText(text, searchSubject) ?? "";
+
+                    if (retryQuery.Length < 2)
+                        retryQuery = SwaetWeb.BuildFollowUpQuery(text, lastUser, lastAssistant) ?? "";
+
+                    if (retryQuery.Length < 2)
+                        retryQuery = SwaetWeb.BuildQuery(text, searchSubject, text);
+
+                    if (retryQuery.Length >= 2)
+                    {
+                        try
+                        {
+                            SwaetLog.Log($"[搜索] 她声称查过 / 说搜不到但这一轮没搜 → 补搜「{retryQuery}」");
+
+                            var found = await SwaetWeb.SearchAsync(config, retryQuery, token, text).ConfigureAwait(false);
+                            string block = SwaetWeb.Format(retryQuery, found.Hits, found.Provider, found.Error, found.Answer);
+                            SwaetWeb.Remember(retryQuery, block);
+
+                            string withResults = systemThis + "\n\n" + block;
+                            var again = await client.AskAsync(withResults, history, user, token, chatTemperature,
+                                                              origin: "聊天·补搜重说",
+                                                              maxTokens: chatMaxTokens, thinking: chatThinking)
+                                .ConfigureAwait(false);
+
+                            if (again != null && !string.IsNullOrWhiteSpace(again.Text))
+                            {
+                                reply = again;
+                                systemThis = withResults;
+                                searched = true;
+                                SwaetContinuity.Note($"上网查了「{retryQuery}」");
+                                SwaetLog.Log($"[搜索] 补搜后重说：{found.Provider} 查到 {found.Hits.Count} 条");
+                            }
+                        }
+                        catch (Exception e)
+                        {
+                            SwaetLog.Warn(e, "[搜索] 补搜失败（这一句按原回答继续）");
+                        }
+                    }
+                }
+
+                // ★ 2026-11-14 真机：她连续几分钟「在翻 / 快好了 / 就差最后两首」，
+                //   但这一轮既没联网、也没查本地资料 —— 没有后台任务，只是拿假进度拖人。
+                //   没有真实结果时，把“在翻”换成实话。
+                if (accusedOfLying && reply != null && SwaetPromiseGate.IsDefensive(reply.Text))
+                {
+                    SwaetLog.Log("[诚实] 他被抓包后她还在嘴硬 → 改成先承认，再说能做什么");
+                    reply.Text = SwaetPromiseGate.Apology(asksLocalMapStyle);
+                }
+                else if (!searched && !infoUsed && reply != null && !string.IsNullOrWhiteSpace(reply.Text)
+                         && SwaetPromiseGate.Find(reply.Text) is { } stall)
+                {
+                    SwaetLog.Log($"[诚实] 她没真的在后台查，却说了「{stall}」→ 改成如实说能力边界");
+                    reply.Text = SwaetPromiseGate.Honest(asksLocalMapStyle);
+                }
+
                 // 先用代码做掉一部分"答应过的事"：去掉括号动作 / 换掉骂人词。
                 // （这一步必须在检查之前 —— 否则会为了一个括号动作再花一次接口。）
                 if (reply != null && !string.IsNullOrWhiteSpace(reply.Text))
                     reply.Text = SwaetRequest.Soften(reply.Text);
+
+                // ★ 2026-11-14 真机：她照着 `[[info: 谱面 6星 4K]]` 报 6.36 / 6.20 / 6.45 和 Jack，
+                //   数字 / 键型闸门却当成"数据里没有"打回 —— 因为工具结果没进允许集合。
+                //   把这一轮真实查到的资料也交给她（重说时能看到），否则她会把刚查到的真数丢掉。
+                string systemForChecks = systemThis;
+                var gateStaleNames = staleNames;
+
+                if (agentTurn != null && agentTurn.Evidence.Length > 0)
+                {
+                    systemForChecks += "\n\n【你这一轮自己查到的资料（回答只能依据这些；和上面冲突时以这份为准）】\n"
+                                       + agentTurn.Evidence;
+                    SwaetLog.Log($"[工具] 把 {agentTurn.Evidence.Length} 字工具结果算进闸门允许集合");
+
+                    // ★ 2026-11-14 真机：谱面列表里的难度名（如 Jack）是她刚查到的，
+                    //   不能因为旧回答里出现过就当成"别的图的名字"打回。允许集合要带上工具结果重算。
+                    gateStaleNames = SwaetStaleNameGate.StaleWords(
+                        history.Where(m => !m.IsUser).Select(m => m.Content), systemForChecks + "\n" + user);
+                }
 
                 // ★ 用户 2026-10-24 第 1/2/3 条：「人味」闸门 ——
                 //   先看她有没有**重复自己**、有没有**违反刚答应的要求**、**是不是太啰嗦**。
@@ -2441,11 +2838,24 @@ namespace SwaetPet
                         }
                     }
 
+                    // ★ 2026-11-14：用户反复说「说话人味少」——先抓最明显的客服/总结腔。
+                    //   不是内容错，是「建议你 / 我理解 / 总的来说 / 注意休息」这种模板话。
+                    if (reminder == null)
+                    {
+                        string? tone = SwaetVoiceGate.AssistantTone(reply.Text);
+
+                        if (tone != null)
+                        {
+                            issue = "客服腔：" + tone;
+                            reminder = SwaetVoiceGate.HumanizeReminder;
+                        }
+                    }
+
                     if (reminder != null)
                     {
                         SwaetLog.Log($"[人味] 这句要重说：{issue}");
 
-                        var again = await client.AskAsync(systemThis + "\n\n" + reminder, history, user, token,
+                        var again = await client.AskAsync(systemForChecks + "\n\n" + reminder, history, user, token,
                                                           chatTemperature, picture, origin: "聊天·人味重说",
                                                           maxTokens: chatMaxTokens, thinking: chatThinking)
                             .ConfigureAwait(false);
@@ -2458,9 +2868,9 @@ namespace SwaetPet
                 // ★ 数字闸门：问数据时她更容易「顺着话头编数字」，这条对聊天尤其重要
                 // ★ 闸门：数字 + 键型术语 + 档位名 + 「他没问数据却念数据」。
                 //   最后一个只对聊天有意义，所以把**主人原话**（没被包装过的 text）传进去。
-                reply = await enforceNumberGate(client, systemThis, history, user, token, chatTemperature, picture, reply,
-                                                text, currentMapName, mapReport, staleNames, candidates, null, searched,
-                                                origin: "聊天", maxTokens: chatMaxTokens, thinking: chatThinking)
+                reply = await enforceNumberGate(client, systemForChecks, history, user, token, chatTemperature, picture,
+                                                reply, text, currentMapName, mapReport, gateStaleNames, candidates, null,
+                                                searched, origin: "聊天", maxTokens: chatMaxTokens, thinking: chatThinking)
                     .ConfigureAwait(false);
 
                 // ★ 2026-11-07 真机截图：她把 `【分段数据…】第1段…rework…` 整段念了出来。
@@ -2477,7 +2887,7 @@ namespace SwaetPet
 
                 // ★ 2026-11-07：她连续说「账号摸不着 / 只读得到屏幕」时，别让她继续错下去。
                 //   账号数据已经在【主人账号】里，这里用代码直接回一句；正常回答不碰。
-                if (asksProfile && reply != null
+                if (asksProfile && friendMatch == null && playerName == null && reply != null
                     && SwaetProfileAnswer.ShouldReplace(reply.Text, text, memory?.Profile)
                     && SwaetProfileAnswer.Build(memory?.Profile, text) is { Length: > 0 } directProfile)
                 {
@@ -2518,9 +2928,11 @@ namespace SwaetPet
                         : null;
 
                     // 他问账号 → 直接用本地画像兜底；推荐 → 点名候选；其余走谱面数据/判断题。
-                    honestAnswer = asksProfile
-                        ? SwaetProfileAnswer.Build(memory?.Profile, text)
-                        : wantRecommend
+                    honestAnswer = (friendMatch != null || playerName != null) && friendBlock.Length > 0
+                        ? friendBlock
+                        : asksProfile
+                            ? SwaetProfileAnswer.Build(memory?.Profile, text)
+                            : wantRecommend
                             ? (MapLibrary.AnswerRecommendation(candidates, libraryReadable, mapRequest)
                                ?? MapDifficulty.AnswerDataQuestion(mapReport, currentMapName, text, levelSelf, gameplayNowMs))
                             : MapDifficulty.AnswerDataQuestion(mapReport, currentMapName, text, levelSelf, gameplayNowMs);
@@ -2538,6 +2950,13 @@ namespace SwaetPet
                 post(() =>
                 {
                     Busy = false;
+
+                    // 撤回 / 新一句已经把这一轮顶掉了：旧回答不许再写回记忆和侧边栏。
+                    if (generation != chatGeneration)
+                    {
+                        SwaetLog.Log("[聊天] 这一轮已经被撤回或新消息取代，丢弃旧回答");
+                        return;
+                    }
 
                     if (reply == null || string.IsNullOrWhiteSpace(reply.Text))
                     {
@@ -2607,6 +3026,48 @@ namespace SwaetPet
                     SwaetPlugin.Instance.SaveConfigQuietly();
                 });
             }, token);
+        }
+
+        /// <summary>
+        /// 把「读本地资料」切回更新线程做（当前图 / 侧边栏音乐库都不是线程安全的）。
+        /// 1.5 秒没回来就当作没查到，绝不卡住整轮聊天。
+        /// </summary>
+        private static async Task<string> readInfoAsync(SwaetMemory? memory, string query, CancellationToken token,
+                                                        bool toolMode = false)
+        {
+            var tcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            try
+            {
+                SwaetPlugin.Instance.Post(() =>
+                {
+                    try
+                    {
+                        // 工具循环里只给她**真查到的数据**：不重复塞实时感官，也不带"你可以查这些"的菜单。
+                        tcs.TrySetResult(SwaetInfo.Build(memory, query, includeSenses: !toolMode, includeHelp: !toolMode));
+                    }
+                    catch (Exception e)
+                    {
+                        SwaetLog.Warn(e, "[资料] 读本地资料失败");
+                        tcs.TrySetResult("");
+                    }
+                });
+            }
+            catch (Exception e)
+            {
+                SwaetLog.Warn(e, "[资料] 切回更新线程失败");
+                return "";
+            }
+
+            var done = await Task.WhenAny(tcs.Task, Task.Delay(1500, token)).ConfigureAwait(false);
+
+            if (done != tcs.Task)
+            {
+                SwaetLog.Warn("[资料] 本地资料读取超时（这一轮先不等了）");
+                return "";
+            }
+
+            return await tcs.Task.ConfigureAwait(false);
         }
 
         private static string DescribeEvent(string type) => type switch

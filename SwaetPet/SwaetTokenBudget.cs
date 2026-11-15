@@ -18,22 +18,25 @@ namespace SwaetPet
         public static int Chat(int infoScore, int targetChars, bool dataQuestion, bool profileQuestion, bool quiet)
         {
             if (quiet)
-                return 80;
+                return 100;
 
-            // 问难度 / 分段 / 键型 / 账号：报告可能超过一两句，给足。
+            // 问难度 / 分段 / 键型：模型要先想再报，500 在「自适应思考」下会被思维链吃光。
+            // 真机日志里多次出现 finish_reason=length + reasoning_content、正文为空，
+            // 她只能走本地兜底 —— 用户看到的就是「没回答 / 没去搜」。
             if (dataQuestion)
-                return 500;
+                return 900;
 
+            // 账号 / 好友 / 推荐难度：答案短，但也可能触发思考；给足余量，别让正文被吃。
             if (profileQuestion)
-                return 220;
+                return 600;
 
             int byInfo = infoScore switch
             {
-                <= 0 => 100,
-                <= 1 => 140,
-                <= 3 => 200,
-                <= 5 => 280,
-                _ => 360,
+                <= 0 => 120,
+                <= 1 => 160,
+                <= 3 => 220,
+                <= 5 => 300,
+                _ => 380,
             };
 
             // 目标字数 × 2 + 40：80 字的目标给 200 左右，110 字给 260 左右。

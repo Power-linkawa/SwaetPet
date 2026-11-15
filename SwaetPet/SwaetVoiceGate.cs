@@ -82,6 +82,44 @@ namespace SwaetPet
             return null;
         }
 
+        /// <summary>客服 / 总结腔的强标记（命中一个就够，别等两个）。</summary>
+        private static readonly string[] assistant_tone_marks =
+        {
+            "建议你", "我建议", "首先", "其次", "总的来说", "总而言之",
+            "希望对你有帮助", "你可以尝试", "你可以试试", "我理解你的感受",
+            "注意休息", "多喝热水", "保持积极", "会好起来的", "别灰心",
+        };
+
+        /// <summary>
+        /// 这句是不是**客服 / 总结腔**（不是内容错，是说话不像人）。
+        /// 只在聊天出口用；返回原因，正常返回 null。
+        /// </summary>
+        public static string? AssistantTone(string? text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return null;
+
+            string t = text!.Trim();
+
+            foreach (string mark in assistant_tone_marks)
+            {
+                if (t.Contains(mark, StringComparison.Ordinal))
+                    return mark;
+            }
+
+            // 「其实你 / 说到底 / 说白了」开头，后面再接一段分析，也很像客服。
+            if (Regex.IsMatch(t, @"^(其实你|说到底|说白了|归根结底)"))
+                return "总结腔开头";
+
+            return null;
+        }
+
+        /// <summary>让她把「客服腔」改回熟人发消息的提醒。</summary>
+        public static string HumanizeReminder =>
+            "\n\n（⚠️ 刚才那句像客服 / 总结。别用「建议你 / 我理解 / 总的来说 / 希望 / 注意休息」这些词；"
+            + "像发微信一样：先给一个**具体反应**（可以只有半句），再说你真正想说的；"
+            + "不要列建议、不要总结、不要升华。）";
+
         private static bool IsAction(string inner)
         {
             foreach (string word in screen_action_words)

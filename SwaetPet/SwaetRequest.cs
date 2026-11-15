@@ -99,6 +99,12 @@ namespace SwaetPet
 
             string t = text!.Trim();
 
+            // ★ 2026-11-08：「我的谱面推荐难度是多少」里的「推荐」不是让他推荐一张图，
+            //   「难度」也不是当前图的数据 —— 它问的是谱面列表里的 Recommended 星数。
+            //   以前这里会进 Map 分支，捞六个候选硬答；现在先排除。
+            if (SwaetRemarkGate.AsksAboutRecommendedDifficulty(t))
+                return RecommendTarget.None;
+
             if (!containsAny(t, request_marks))
                 return RecommendTarget.None;
 
@@ -557,7 +563,19 @@ namespace SwaetPet
             if (t.Contains("安慰我", StringComparison.Ordinal) || t.Contains("哄哄我", StringComparison.Ordinal))
                 return finish(r, RequestKind.Comfort, "安慰我");
 
-            if (t.Contains("看看", StringComparison.Ordinal) || t.Contains("看一眼", StringComparison.Ordinal))
+            // 「帮我看看 Moriko_ 的玩家数据」不是让她看屏幕截图，是让她去查资料。
+            // 句子里带数据 / 玩家 / 好友 / 排名 / 谱面等对象时，不能落到 Look。
+            bool dataLookup = t.Contains("数据", StringComparison.Ordinal)
+                              || t.Contains("资料", StringComparison.Ordinal)
+                              || t.Contains("玩家", StringComparison.Ordinal)
+                              || t.Contains("好友", StringComparison.Ordinal)
+                              || t.Contains("排名", StringComparison.Ordinal)
+                              || t.Contains("pp", StringComparison.OrdinalIgnoreCase)
+                              || t.Contains("谱面", StringComparison.Ordinal)
+                              || t.Contains("聊天", StringComparison.Ordinal);
+
+            if (!dataLookup
+                && (t.Contains("看看", StringComparison.Ordinal) || t.Contains("看一眼", StringComparison.Ordinal)))
                 return finish(r, RequestKind.Look, "看看");
 
             // ---- 换个话题（要求，不是普通聊天） ----
@@ -622,11 +640,17 @@ namespace SwaetPet
         /// <summary>「安静 10 分钟 / 半小时 / 一小时」；没写就默认 10 分钟。</summary>
         public static double quietSeconds(string t)
         {
-            var m = Regex.Match(t, @"(\d+)\s*(分钟|分|小时|时|秒)");
+            // 支持「五分钟 / 十分钟 / 半小时 / 一小时」——旧正则只认阿拉伯数字，
+            // 「安静五分钟」会被当成没写时长、默认 10 分钟（真机 2026-11-14 实测）。
+            var m = Regex.Match(t, @"([0-9]+|[零一二两三四五六七八九十百]+|半)\s*(分钟|分|小时|时|秒)");
 
-            if (m.Success && double.TryParse(m.Groups[1].Value, out double n))
+            if (m.Success)
+            {
+                double n = amount(m.Groups[1].Value);
+
                 return m.Groups[2].Value.Contains("小时") || m.Groups[2].Value == "时" ? n * 3600
                     : m.Groups[2].Value == "秒" ? n : n * 60;
+            }
 
             if (t.Contains("半小时", StringComparison.Ordinal))
                 return 1800;
@@ -640,12 +664,72 @@ namespace SwaetPet
             return 600;
         }
 
+        /// <summary>「五 / 二十五 / 一百二 / 半」→ 数字；解析不了就 0。</summary>
+        private static double amount(string s)
+        {
+            if (double.TryParse(s, out double n))
+                return n;
+
+            if (s == "半")
+                return 0.5;
+
+            int total = 0;
+            int current = 0;
+
+            foreach (char c in s)
+            {
+                if (c == '十')
+                {
+                    if (current == 0)
+                        current = 1;
+
+                    total += current * 10;
+                    current = 0;
+                }
+                else if (c == '百')
+                {
+                    if (current == 0)
+                        current = 1;
+
+                    total += current * 100;
+                    current = 0;
+                }
+                else
+                {
+                    int digit = c switch
+                    {
+                        '零' => 0,
+                        '一' => 1,
+                        '二' or '两' => 2,
+                        '三' => 3,
+                        '四' => 4,
+                        '五' => 5,
+                        '六' => 6,
+                        '七' => 7,
+                        '八' => 8,
+                        '九' => 9,
+                        _ => -1,
+                    };
+
+                    if (digit >= 0)
+                        current = digit;
+                }
+            }
+
+            return total + current;
+        }
+
         private static double duration(string t, double fallback)
         {
-            var m = Regex.Match(t, @"(\d+)\s*(分钟|分|小时|时)");
+            var m = Regex.Match(t, @"([0-9]+|[零一二两三四五六七八九十百]+|半)\s*(分钟|分|小时|时)");
 
-            if (m.Success && double.TryParse(m.Groups[1].Value, out double n))
-                return m.Groups[2].Value.Contains("小时") || m.Groups[2].Value == "时" ? n * 3600 : n * 60;
+            if (m.Success)
+            {
+                double n = amount(m.Groups[1].Value);
+
+                if (n > 0)
+                    return m.Groups[2].Value.Contains("小时") || m.Groups[2].Value == "时" ? n * 3600 : n * 60;
+            }
 
             if (t.Contains("半小时", StringComparison.Ordinal))
                 return 1800;

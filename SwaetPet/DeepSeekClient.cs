@@ -9,12 +9,26 @@ using System.Threading.Tasks;
 
 namespace SwaetPet
 {
+    /// <summary>她这一轮想用的一个工具（她自己决定查什么）。</summary>
+    public readonly record struct SwaetToolCall(string Kind, string Arg);
+
     /// <summary>AI 回复的解析结果。</summary>
     public class SwaetReply
     {
         public string Text = "";
         public int FavorDelta;
         public string? Emotion;
+
+        /// <summary>模型这次输出的**原文**（带工具标记）。工具循环要把它原样放回对话。</summary>
+        public string Raw = "";
+
+        /// <summary>
+        /// 她这一轮想查的东西，**按出现顺序**。可以有多条：
+        /// `search`（联网）/ `fetch`（打开网页）/ `info`（本地 osu 资料）/ `look`（看屏幕）。
+        /// 2026-11-14：以前只认一条，而且要求她"只输出一行"—— 所以她没法先搜、再看、
+        /// 再换关键词。现在允许一次多条，由 <see cref="SwaetAgent"/> 循环执行。
+        /// </summary>
+        public List<SwaetToolCall> Tools = new();
 
         /// <summary>她要求长期记住的事（[[remember:...]]）。</summary>
         public string? Remember;
@@ -30,6 +44,13 @@ namespace SwaetPet
         /// 插件看到这个标记就截一张现在的画面，再让她重说一遍。
         /// </summary>
         public bool WantLook;
+
+        /// <summary>
+        /// 她**要求查本地资料**（`[[info: 账号 / 谱库 / 当前歌 / 曲库 …]]`）。
+        /// 2026-11-08：不再让她对没预置的问题说「我这里没有」，而是像人一样先去查。
+        /// 插件把本地资料卡喂回去，再让她重说。
+        /// </summary>
+        public string? Info;
     }
 
     /// <summary>调用 OpenAI 兼容的对话接口（默认 DeepSeek）。</summary>
@@ -68,6 +89,14 @@ namespace SwaetPet
         private static readonly Regex lookPattern =
             new(bracket_open + @"\s*look\s*" + bracket_close, RegexOptions.IgnoreCase);
 
+        /// <summary>她要求查本地资料：[[info: 账号 / 谱库 / 当前歌 …]]（2026-11-08）</summary>
+        private static readonly Regex infoPattern =
+            new(bracket_open + @"\s*info\s*:\s*([^\]]+?)" + bracket_close, RegexOptions.IgnoreCase);
+
+        /// <summary>她想打开搜索结果里的网页看正文：[[fetch: https://…]]（2026-11-14）</summary>
+        private static readonly Regex fetchPattern =
+            new(bracket_open + @"\s*fetch\s*:\s*([^\]]+?)" + bracket_close, RegexOptions.IgnoreCase);
+
         private static readonly Regex bracketNote = new(@"[\[【][^\]】]*[\]】]");
 
         private readonly SwaetConfig config;
@@ -97,7 +126,8 @@ namespace SwaetPet
         /// </summary>
         public async Task<SwaetReply?> AskAsync(string systemPrompt, IReadOnlyList<ChatMessage> history, string userPrompt,
                                                 CancellationToken token, double? temperature = null, string? imageDataUrl = null,
-                                                string origin = "", int? maxTokens = null, bool? thinking = null)
+                                                string origin = "", int? maxTokens = null, bool? thinking = null,
+                                                bool appendUser = true)
         {
             if (!IsConfigured)
             {
@@ -124,26 +154,29 @@ namespace SwaetPet
                     });
                 }
 
-                if (string.IsNullOrEmpty(imageDataUrl))
+                if (appendUser)
                 {
-                    messages.Add(new Dictionary<string, object?> { ["role"] = "user", ["content"] = userPrompt });
-                }
-                else
-                {
-                    // 多模态：一段文字 + 一张图（OpenAI 兼容格式）
-                    messages.Add(new Dictionary<string, object?>
+                    if (string.IsNullOrEmpty(imageDataUrl))
                     {
-                        ["role"] = "user",
-                        ["content"] = new object[]
+                        messages.Add(new Dictionary<string, object?> { ["role"] = "user", ["content"] = userPrompt });
+                    }
+                    else
+                    {
+                        // 多模态：一段文字 + 一张图（OpenAI 兼容格式）
+                        messages.Add(new Dictionary<string, object?>
                         {
-                            new Dictionary<string, object?> { ["type"] = "text", ["text"] = userPrompt },
-                            new Dictionary<string, object?>
+                            ["role"] = "user",
+                            ["content"] = new object[]
                             {
-                                ["type"] = "image_url",
-                                ["image_url"] = new Dictionary<string, object?> { ["url"] = imageDataUrl },
+                                new Dictionary<string, object?> { ["type"] = "text", ["text"] = userPrompt },
+                                new Dictionary<string, object?>
+                                {
+                                    ["type"] = "image_url",
+                                    ["image_url"] = new Dictionary<string, object?> { ["url"] = imageDataUrl },
+                                },
                             },
-                        },
-                    });
+                        });
+                    }
                 }
 
                 // 每轮可以按信息量覆盖输出额度 / 是否思考（闲聊短句不需要 500 token + 思维链）。
@@ -187,63 +220,134 @@ namespace SwaetPet
                              + $"（{thinkingMode}，max_tokens={effectiveMaxTokens}）" +
                              (temperature == null ? "" : $" · 温度={temperature:F2}"));
 
-                using var request = new HttpRequestMessage(HttpMethod.Post, config.ApiBaseUrl);
-                request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + config.ApiKey.Trim());
-                request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-
-                using var response = await http.SendAsync(request, token).ConfigureAwait(false);
-                string body = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
-
-                if (!response.IsSuccessStatusCode)
+                // 发一次；失败 / 空正文 / 截断都由下面统一重试。抽成局部函数，
+                // 重试时只改 payload 里的 thinking / max_tokens，不再复制一遍 HTTP 代码。
+                async Task<(string? Content, string Finish, bool HasReasoning, bool Failed)> sendAsync(
+                    Dictionary<string, object?> bodyPayload)
                 {
-                    SwaetLog.Warn($"接口返回 {(int)response.StatusCode}：{Trim(body, 300)}");
+                    using var request = new HttpRequestMessage(HttpMethod.Post, config.ApiBaseUrl);
+                    request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + config.ApiKey.Trim());
+                    request.Content = new StringContent(JsonSerializer.Serialize(bodyPayload), Encoding.UTF8, "application/json");
 
-                    // ★ 用户 2026-10-24 实时感官：带图的请求失败多半是**这个模型不识图**
-                    //   （deepseek-flash 支持，deepseek-v4-pro 不支持）——日志里直接点出来，
-                    //   不然只会看到一句「接口返回 400」，完全猜不到是图的问题。
-                    if (!string.IsNullOrEmpty(imageDataUrl))
-                        SwaetLog.Warn($"[感官] 带图的请求失败了 —— 当前模型 {config.EffectiveModel} 可能不识图"
-                                      + "（可以把「聊天时允许她看一眼屏幕」关掉，或换回 deepseek-flash）");
+                    using var response = await http.SendAsync(request, token).ConfigureAwait(false);
+                    string body = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
 
-                    return null;
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        SwaetLog.Warn($"接口返回 {(int)response.StatusCode}：{Trim(body, 300)}");
+
+                        // ★ 用户 2026-10-24 实时感官：带图的请求失败多半是**这个模型不识图**
+                        //   （deepseek-flash 支持，deepseek-v4-pro 不支持）——日志里直接点出来，
+                        //   不然只会看到一句「接口返回 400」，完全猜不到是图的问题。
+                        if (!string.IsNullOrEmpty(imageDataUrl))
+                            SwaetLog.Warn($"[感官] 带图的请求失败了 —— 当前模型 {config.EffectiveModel} 可能不识图"
+                                          + "（可以把「聊天时允许她看一眼屏幕」关掉，或换回 deepseek-flash）");
+
+                        return (null, "", false, true);
+                    }
+
+                    using var doc = JsonDocument.Parse(body);
+                    var choice = doc.RootElement.GetProperty("choices")[0];
+                    var message = choice.GetProperty("message");
+                    string? content = message.TryGetProperty("content", out var c) ? c.GetString() : null;
+                    string finishReason = choice.TryGetProperty("finish_reason", out var reason) ? reason.GetString() ?? "" : "";
+                    bool hasReasoning = message.TryGetProperty("reasoning_content", out var rc)
+                                        && !string.IsNullOrWhiteSpace(rc.GetString());
+
+                    return (content, finishReason, hasReasoning, false);
                 }
 
-                using var doc = JsonDocument.Parse(body);
-                var choice = doc.RootElement.GetProperty("choices")[0];
-                var message = choice.GetProperty("message");
-                string? content = message.TryGetProperty("content", out var c) ? c.GetString() : null;
-                string finishReason = choice.TryGetProperty("finish_reason", out var reason) ? reason.GetString() ?? "" : "";
+                var first = await sendAsync(payload);
+
+                if (first.Failed)
+                    return null;
+
+                string? content = first.Content;
+                string finishReason = first.Finish;
+                bool hasReasoning = first.HasReasoning;
+
+                // ★ 真机反复出现：开了「自适应思考」时，思维链把 max_tokens 吃光，正文为空。
+                //   旧代码到这里直接 return null —— 于是她既不回答、也不会去搜（用户说的
+                //   「明明有搜索能力却不执行」有一半是这种空回复）。这里自动关思考重试一次。
+                if (string.IsNullOrWhiteSpace(content))
+                {
+                    SwaetLog.Warn($"接口返回了空正文（finish_reason={finishReason}" +
+                                  $"{(hasReasoning ? "，且有 reasoning_content —— 思维链把 max_tokens 吃光了" : "")}）");
+
+                    if (config.ThinkingSupported)
+                        payload["thinking"] = new Dictionary<string, string> { ["type"] = "disabled" };
+
+                    payload["max_tokens"] = Math.Max(effectiveMaxTokens, 800);
+                    SwaetLog.Log("[AI] 空正文 → 关掉思考、提高额度，自动重试一次");
+
+                    var retry = await sendAsync(payload);
+
+                    if (retry.Failed)
+                        return null;
+
+                    content = retry.Content;
+                    finishReason = retry.Finish;
+                    hasReasoning = retry.HasReasoning;
+                }
 
                 // ⚠️ 被 max_tokens 掐断的回复是**半句话**（实测出现过「98.11 还有 S，mi」这种），
-                //    直接发出去很出戏。这里退回到最后一个完整句子；一句都没有就整条丢弃、走本地兜底。
+                //    直接发出去很出戏。这里退回到最后一个完整句子；一句都没有就先加额度重试。
                 if (finishReason == "length" && !string.IsNullOrWhiteSpace(content))
                 {
                     string cut = lastCompleteSentence(content!);
 
                     if (cut.Length < 8)
                     {
-                        SwaetLog.Warn($"接口把回复截断了（max_tokens 用尽）且没有完整句子：{Trim(content!, 60)}");
-                        return null;
-                    }
+                        int bumped = Math.Clamp(effectiveMaxTokens * 2, 800, 2000);
 
-                    SwaetLog.Log($"[回复截断] 接口截断，保留到最后一个完整句子：{content!.Length} → {cut.Length} 字");
-                    content = cut;
+                        SwaetLog.Warn($"接口把回复截断了（max_tokens 用尽）且没有完整句子：{Trim(content!, 60)}");
+
+                        if (bumped > effectiveMaxTokens)
+                        {
+                            payload["max_tokens"] = bumped;
+                            SwaetLog.Log($"[AI] 截断且无完整句子 → 额度 {effectiveMaxTokens}→{bumped}，自动重试一次");
+
+                            var retry = await sendAsync(payload);
+
+                            if (retry.Failed)
+                                return null;
+
+                            content = retry.Content;
+                            finishReason = retry.Finish;
+
+                            if (finishReason == "length" && !string.IsNullOrWhiteSpace(content))
+                            {
+                                cut = lastCompleteSentence(content!);
+
+                                if (cut.Length < 8)
+                                    return null;
+                            }
+                            else
+                            {
+                                cut = content ?? "";
+                            }
+                        }
+                        else
+                        {
+                            return null;
+                        }
+
+                        if (cut.Length >= 8)
+                        {
+                            SwaetLog.Log($"[回复截断] 重试后仍截断，保留到最后一个完整句子：{cut.Length} 字");
+                            content = cut;
+                        }
+                    }
+                    else
+                    {
+                        SwaetLog.Log($"[回复截断] 接口截断，保留到最后一个完整句子：{content!.Length} → {cut.Length} 字");
+                        content = cut;
+                    }
                 }
 
                 if (string.IsNullOrWhiteSpace(content))
-                {                    // ⚠️ 这个分支以前是静默 return null，害我们查了半天。
-                    //    最常见的两种原因：
-                    //      1) 思考模式下思维链把 max_tokens 吃光了 → finish_reason=length 且正文为空；
-                    //      2) 服务端只回了 reasoning_content。
-                    //    所以这里把 finish_reason 和有没有 reasoning_content 一起打出来。
-                    string finish = choice.TryGetProperty("finish_reason", out var fr) ? fr.GetString() ?? "?" : "?";
-                    bool hasReasoning = message.TryGetProperty("reasoning_content", out var rc)
-                                        && !string.IsNullOrWhiteSpace(rc.GetString());
-
-                    SwaetLog.Warn($"接口返回了空正文（finish_reason={finish}" +
-                                  $"{(hasReasoning ? "，且有 reasoning_content —— 思维链把 max_tokens 吃光了" : "")}）" +
-                                  $"：把「回复长度上限」调大，或把「思考强度」调成「关闭」");
-
+                {
+                    SwaetLog.Warn($"接口返回空正文（finish_reason={finishReason}，重试后仍为空）");
                     return null;
                 }
 
@@ -281,12 +385,49 @@ namespace SwaetPet
                     reply.Emotion = emotion;
             }
 
-            var sm2 = searchPattern.Match(raw);
-            if (sm2.Success)
+            reply.Raw = raw;
+
+            // ★ 2026-11-14：工具标记按**出现顺序**全收下来，不再只认第一条。
+            //   她可以一次说「搜这个 + 打开那个 + 查本地账号」，也可以查完再查。
+            var found = new List<(int Index, SwaetToolCall Call)>();
+
+            foreach (Match m in searchPattern.Matches(raw))
             {
-                string q = sm2.Groups[1].Value.Trim();
+                string q = m.Groups[1].Value.Trim();
                 if (q.Length >= 2)
-                    reply.Search = q.Length > 120 ? q[..120] : q;
+                    found.Add((m.Index, new SwaetToolCall("search", q.Length > 120 ? q[..120] : q)));
+            }
+
+            foreach (Match m in fetchPattern.Matches(raw))
+            {
+                string url = m.Groups[1].Value.Trim();
+                if (url.Length >= 8)
+                    found.Add((m.Index, new SwaetToolCall("fetch", url.Length > 300 ? url[..300] : url)));
+            }
+
+            foreach (Match m in infoPattern.Matches(raw))
+            {
+                string q = m.Groups[1].Value.Trim();
+                if (q.Length >= 1)
+                    found.Add((m.Index, new SwaetToolCall("info", q.Length > 120 ? q[..120] : q)));
+            }
+
+            var lookMatch = lookPattern.Match(raw);
+            if (lookMatch.Success)
+                found.Add((lookMatch.Index, new SwaetToolCall("look", "")));
+
+            found.Sort((a, b) => a.Index.CompareTo(b.Index));
+
+            foreach (var (_, call) in found)
+            {
+                reply.Tools.Add(call);
+
+                if (call.Kind == "search" && reply.Search == null)
+                    reply.Search = call.Arg;
+                else if (call.Kind == "info" && reply.Info == null)
+                    reply.Info = call.Arg;
+                else if (call.Kind == "look")
+                    reply.WantLook = true;
             }
 
             var rm = rememberPattern.Match(raw);
@@ -296,11 +437,6 @@ namespace SwaetPet
                 if (note.Length > 1)
                     reply.Remember = note.Length > 80 ? note[..80] : note;
             }
-
-            // ★ 她想看一眼屏幕（用户 2026-10-24）：单独成行、没有冒号，
-            //   anyMarker 匹配不到，所以必须先单独认出来再剥掉（不然「[[look]]」会原样念出来）。
-            if (lookPattern.IsMatch(raw))
-                reply.WantLook = true;
 
             string text = anyMarker.Replace(raw, "");
             text = lookPattern.Replace(text, "");

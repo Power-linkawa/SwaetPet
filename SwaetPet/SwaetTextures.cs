@@ -71,10 +71,15 @@ namespace SwaetPet
             yield return $"SwaetPet.Assets.{name}";
         }
 
-        public static readonly string[] AllNames =
+        public static readonly string[] AllNames = buildAllNames();
+
+        private static string[] buildAllNames()
         {
-            "plstand", "plstand_talk", "plsleep", "plwatching", "plgrabbed",
-            "plshy", "plsad", "plangry", "pllaugh", "plshock"
-        };
+            return new[]
+            {
+                "plstand", "plstand_talk", "plsleep", "plwatching", "plgrabbed",
+                "plshy", "plsad", "plangry", "pllaugh", "plshock", "plblink_face",
+            };
+        }
     }
 }

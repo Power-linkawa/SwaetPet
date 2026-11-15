@@ -32,6 +32,14 @@ namespace SwaetPet
         public double MusicSeconds;
         public double MusicLength;
 
+        /// <summary>
+        /// 现在这首 / 选中的图的身份。以前只有「在不在放」，她答不出「这首歌出自哪里」——
+        /// 2026-11-08 补上（来自 lazer 当前 Beatmap，不是截图认字）。
+        /// </summary>
+        public string SongArtist;
+        public string SongTitle;
+        public string SongDifficulty;
+
         /// <summary>最近这几秒听到的判定音（命中 / 空响 / 断连音）。</summary>
         public int Hits;
         public int Misses;
@@ -96,6 +104,14 @@ namespace SwaetPet
         private static PropertyInfo? trackTimeProp;
         private static PropertyInfo? trackLengthProp;
         private static PropertyInfo? trackRunningProp;
+        private static PropertyInfo? beatmapProp;
+        private static PropertyInfo? beatmapValueProp;
+        private static PropertyInfo? beatmapInfoProp;
+        private static FieldInfo? beatmapInfoField;
+        private static PropertyInfo? metadataProp;
+        private static PropertyInfo? artistProp;
+        private static PropertyInfo? titleProp;
+        private static PropertyInfo? difficultyNameProp;
         private static Type? musicType;
         private static Type? trackType;
 
@@ -227,8 +243,9 @@ namespace SwaetPet
 
             s.SoundWindowSeconds = SoundWindowSeconds;
 
-            // ---- 听见：音乐在不在放 ----
+            // ---- 听见：音乐在不在放 + 现在这首是谁 ----
             readAudio(game, ref s);
+            readSong(game, ref s);
 
             lock (sync)
             {
@@ -302,6 +319,23 @@ namespace SwaetPet
                 {
                     lines.Add("- 声音：现在**没有音乐**在放（他暂停了 / 歌停了）。");
                 }
+            }
+
+            // ★ 2026-11-08：不只说「在不在放」，还告诉她「是哪首」。
+            //   以前他问「这首歌出自哪里」，她只能说「歌名我这边读不出来」。
+            string song = songName(s);
+
+            if (song.Length > 0)
+            {
+                string where = s.InGameplay
+                    ? "正在打"
+                    : s.MusicPlaying
+                        ? "正在放"
+                        : s.ScreenLabel == "选歌界面"
+                            ? "选中的图"
+                            : "现在这首";
+
+                lines.Add($"- {where}：{song}。");
             }
 
             int sounds_total = s.Hits + s.Misses + s.Breaks;
@@ -409,6 +443,15 @@ namespace SwaetPet
             if (string.IsNullOrWhiteSpace(userText))
                 return false;
 
+            // 「看看某个玩家 / 好友的资料」是查资料，不是截屏。
+            if (userText!.Contains("玩家", StringComparison.Ordinal)
+                || userText.Contains("好友", StringComparison.Ordinal)
+                || userText.Contains("资料", StringComparison.Ordinal)
+                || userText.Contains("数据", StringComparison.Ordinal)
+                || userText.Contains("排名", StringComparison.Ordinal)
+                || userText.Contains("谱面", StringComparison.Ordinal))
+                return false;
+
             foreach (string mark in new[]
                      {
                          "看看", "看一看", "看一眼", "看一下", "瞧一眼", "瞅一眼", "截图", "截个图", "截一张",
@@ -430,6 +473,84 @@ namespace SwaetPet
                 sounds.RemoveRange(0, sounds.Count - 256);
 
             sounds.Add(new SoundEvent { At = now, Hits = hits, Misses = misses, Breaks = breaks });
+        }
+
+        /// <summary>把当前 Beatmap 的曲名 / 作者 / 难度名拼成一句；读不到就空串。</summary>
+        private static string songName(SenseSnapshot s)
+        {
+            string artist = (s.SongArtist ?? "").Trim();
+            string title = (s.SongTitle ?? "").Trim();
+            string difficulty = (s.SongDifficulty ?? "").Trim();
+
+            if (title.Length == 0)
+                return "";
+
+            string song = artist.Length > 0 ? $"{artist} - {title}" : title;
+
+            if (difficulty.Length > 0)
+                song += $" [{difficulty}]";
+
+            return song;
+        }
+
+        /// <summary>
+        /// 读 lazer 当前 Beatmap 的曲名 / 作者。`OsuGameBase.Beatmap` 是 protected，
+        /// 和 MusicController 一样走反射；这里只读元数据，不碰音频 / 谱面对象。
+        /// </summary>
+        private static void readSong(OsuGame game, ref SenseSnapshot s)
+        {
+            try
+            {
+                beatmapProp ??= findProperty(typeof(OsuGame), "Beatmap");
+
+                object? bindable = beatmapProp?.GetValue(game);
+
+                if (bindable == null)
+                    return;
+
+                beatmapValueProp ??= bindable.GetType().GetProperty("Value", BindingFlags.Public | BindingFlags.Instance);
+
+                object? working = beatmapValueProp?.GetValue(bindable);
+
+                if (working == null)
+                    return;
+
+                // 主菜单 / 没选图时是 DummyWorkingBeatmap，它的 Title 是
+                // “please select or load a beatmap!” —— 不能当成正在放的歌。
+                if (working.GetType().Name.Contains("Dummy", StringComparison.Ordinal))
+                    return;
+
+                // ⚠️ WorkingBeatmap.BeatmapInfo 是 **public readonly 字段**，不是属性。
+                //    只读属性会拿到 null，歌名就永远空着。
+                beatmapInfoProp ??= working.GetType().GetProperty("BeatmapInfo", BindingFlags.Public | BindingFlags.Instance);
+                beatmapInfoField ??= working.GetType().GetField("BeatmapInfo", BindingFlags.Public | BindingFlags.Instance);
+
+                object? info = beatmapInfoProp?.GetValue(working) ?? beatmapInfoField?.GetValue(working);
+
+                if (info == null)
+                    return;
+
+                metadataProp ??= info.GetType().GetProperty("Metadata", BindingFlags.Public | BindingFlags.Instance);
+
+                object? metadata = metadataProp?.GetValue(info);
+
+                if (metadata != null)
+                {
+                    artistProp ??= metadata.GetType().GetProperty("Artist", BindingFlags.Public | BindingFlags.Instance);
+                    titleProp ??= metadata.GetType().GetProperty("Title", BindingFlags.Public | BindingFlags.Instance);
+
+                    s.SongArtist = artistProp?.GetValue(metadata)?.ToString() ?? "";
+                    s.SongTitle = titleProp?.GetValue(metadata)?.ToString() ?? "";
+                }
+
+                difficultyNameProp ??= info.GetType().GetProperty("DifficultyName", BindingFlags.Public | BindingFlags.Instance);
+                s.SongDifficulty = difficultyNameProp?.GetValue(info)?.ToString() ?? "";
+            }
+            catch (Exception e)
+            {
+                // 曲名读不到就不提「是哪首」（宁可不说，也别编）
+                SwaetLog.Warn(e, "[感官] 读当前曲目失败（这次就不提歌名了）");
+            }
         }
 
         private static void readAudio(OsuGame game, ref SenseSnapshot s)

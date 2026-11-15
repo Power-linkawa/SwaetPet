@@ -211,6 +211,11 @@ namespace SwaetPet
             if (AsksAboutSegments(text))
                 return false;
 
+            // 「帮我看看 chocomint 的玩家数据」：他是在查账号/好友/聊天/谱面列表，
+            // 不是在随口评价这张图；不能套「没问数据却念数据」那条闸门。
+            if (AsksAboutProfile(text) || AsksAboutOsuChat(text) || AsksAboutBeatmapList(text))
+                return false;
+
             foreach (string mark in question_marks)
             {
                 if (text.Contains(mark, StringComparison.OrdinalIgnoreCase))
@@ -263,6 +268,15 @@ namespace SwaetPet
             if (string.IsNullOrWhiteSpace(userText))
                 return false;
 
+            // 「推荐难度」是一个独立的账号派生值，不是这张图的 rework 报告；
+            // 不能因为句子里有「难度」就逼她报五项。
+            if (AsksAboutRecommendedDifficulty(userText))
+                return false;
+
+            // 账号 / 好友 / 聊天 / 谱面列表问题也不是「这张图的难度」。
+            if (AsksAboutProfile(userText) || AsksAboutOsuChat(userText) || AsksAboutBeatmapList(userText))
+                return false;
+
             foreach (string mark in difficulty_marks)
             {
                 if (userText!.Contains(mark, StringComparison.OrdinalIgnoreCase))
@@ -282,6 +296,16 @@ namespace SwaetPet
         public static bool AsksForFullReport(string? userText)
         {
             if (string.IsNullOrWhiteSpace(userText))
+                return false;
+
+            // ★ 2026-11-08：「我的谱面推荐难度是多少」里有「难度 / 多少」，
+            //   旧逻辑把它当成「要这张图的整份五项报告」，闸门于是逼她念当前图的
+            //   rework / 档位 / 占比 / 键型 —— 完全答非所问。推荐难度不是这张图的报告。
+            if (AsksAboutRecommendedDifficulty(userText))
+                return false;
+
+            // 账号 / 好友 / 聊天 / 谱面列表问题不要求当前图的五项报告。
+            if (AsksAboutProfile(userText) || AsksAboutOsuChat(userText) || AsksAboutBeatmapList(userText))
                 return false;
 
             // 2026-11-07 真机：问「各个部分是什么键型和难度」时，以前被这句里的「难度」
@@ -414,6 +438,91 @@ namespace SwaetPet
         }
 
         /// <summary>
+        /// 「他问的是谱面列表那个 Recommended 星数吗」。
+        ///
+        /// 2026-11-08 真机：他说「我的谱面推荐难度是多少」，被拆成
+        /// 「推荐（一张图）」+「难度（当前图）」两件事，最后答成候选推荐 / 「我这里没有」。
+        /// 这个数其实是账号 pp 的派生值（官网 Beatmap Listing 的 Recommended 过滤项），
+        /// 必须单独认出来，不能再套当前谱面的五项报告。
+        /// </summary>
+        public static bool AsksAboutRecommendedDifficulty(string? userText)
+        {
+            if (string.IsNullOrWhiteSpace(userText))
+                return false;
+
+            string text = userText!;
+
+            if (text.Contains("推荐难度", StringComparison.Ordinal)
+                || text.Contains("推荐 难度", StringComparison.Ordinal)
+                || text.Contains("recommended", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            // 「谱面列表的推荐是多少 / 列表推荐几星」这种省略说法。
+            return text.Contains("谱面列表", StringComparison.Ordinal)
+                   && text.Contains("推荐", StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        /// 「他问的是**个人资料 / 好友名单**这类大块账号信息吗」。
+        /// 这类问题只靠 pp 那行不够，要把主页字段、入坑时间、好友列表一起带上。
+        /// </summary>
+        public static bool AsksAboutPersonalInfo(string? userText)
+        {
+            if (string.IsNullOrWhiteSpace(userText))
+                return false;
+
+            string text = userText!;
+
+            return text.Contains("个人信息", StringComparison.Ordinal)
+                   || text.Contains("个人资料", StringComparison.Ordinal)
+                   || text.Contains("我的信息", StringComparison.Ordinal)
+                   || text.Contains("我的资料", StringComparison.Ordinal)
+                   || text.Contains("主页", StringComparison.Ordinal)
+                   || text.Contains("入坑", StringComparison.Ordinal)
+                   || text.Contains("注册", StringComparison.Ordinal)
+                   || text.Contains("好友", StringComparison.Ordinal)
+                   || text.Contains("粉丝", StringComparison.Ordinal)
+                   || text.Contains("徽章", StringComparison.Ordinal)
+                   || text.Contains("支持者", StringComparison.Ordinal)
+                   || text.Contains("kudosu", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>「他问的是 osu 聊天 / 私聊 / 频道消息吗」。</summary>
+        public static bool AsksAboutOsuChat(string? userText)
+        {
+            if (string.IsNullOrWhiteSpace(userText))
+                return false;
+
+            string text = userText!;
+
+            return text.Contains("osu聊天", StringComparison.OrdinalIgnoreCase)
+                   || text.Contains("私聊", StringComparison.Ordinal)
+                   || text.Contains("聊天频道", StringComparison.Ordinal)
+                   || text.Contains("谁给我发", StringComparison.Ordinal)
+                   || text.Contains("最近消息", StringComparison.Ordinal)
+                   || text.Contains("消息记录", StringComparison.Ordinal)
+                   || text.Contains("频道里", StringComparison.Ordinal)
+                   || text.Contains("谁在频道", StringComparison.Ordinal);
+        }
+
+        /// <summary>「他问的是本地谱面列表的统计 / 检索吗」。</summary>
+        public static bool AsksAboutBeatmapList(string? userText)
+        {
+            if (string.IsNullOrWhiteSpace(userText))
+                return false;
+
+            string text = userText!;
+
+            return text.Contains("谱面列表", StringComparison.Ordinal)
+                   || text.Contains("本地谱面", StringComparison.Ordinal)
+                   || text.Contains("谱库", StringComparison.Ordinal)
+                   || text.Contains("多少张图", StringComparison.Ordinal)
+                   || text.Contains("几张图", StringComparison.Ordinal)
+                   || text.Contains("谱面数量", StringComparison.Ordinal)
+                   || text.Contains("图的数量", StringComparison.Ordinal);
+        }
+
+        /// <summary>
         /// 「他这一句问的是**账号数据**吗」（我的 pp / 总 pp / 账号画像 / 全球排名 / 游玩时长…）。
         ///
         /// 2026-11-07 真机：他问「我的玩家数据，我的 osumania 的 pp 多少」，
@@ -429,6 +538,44 @@ namespace SwaetPet
                 return false;
 
             string text = userText!;
+
+            // ★ 2026-11-08：「我的谱面列表推荐难度是多少」被当成问这张图的难度 +
+            //   「推荐」被当成让他推荐一张图，最后答成「列表上那个推荐难度我这里没有」。
+            //   推荐难度是**账号 pp 的派生值**，不是当前谱面报告；先归到账号这一路。
+            if (AsksAboutRecommendedDifficulty(text))
+                return true;
+
+            // ★ 2026-11-08：mania 的 4K / 7K 是单独的 variant。他常在问完总排名后
+            //   补一句「4k 模式呢 / 纯 4k 排名」—— 那仍是账号数据，不能因为句子里没有「我」就丢掉画像。
+            if ((text.Contains("4k", StringComparison.OrdinalIgnoreCase)
+                 || text.Contains("7k", StringComparison.OrdinalIgnoreCase))
+                && (text.Contains("排名", StringComparison.Ordinal)
+                    || text.Contains("模式", StringComparison.Ordinal)
+                    || text.Contains("pp", StringComparison.OrdinalIgnoreCase)))
+                return true;
+
+            // ★ 2026-11-08：个人信息 / 主页 / 入坑时间 / 好友名单也走账号这一路。
+            if (text.Contains("个人信息", StringComparison.Ordinal)
+                || text.Contains("个人资料", StringComparison.Ordinal)
+                || text.Contains("我的信息", StringComparison.Ordinal)
+                || text.Contains("我的资料", StringComparison.Ordinal)
+                || text.Contains("我的主页", StringComparison.Ordinal)
+                || text.Contains("主页", StringComparison.Ordinal)
+                || text.Contains("入坑", StringComparison.Ordinal)
+                || text.Contains("注册", StringComparison.Ordinal)
+                || text.Contains("粉丝", StringComparison.Ordinal))
+                return true;
+
+            // 好友 / 粉丝数同样在本地登录状态里，别让她说「我这里没有」。
+            if ((text.Contains("好友", StringComparison.Ordinal) || text.Contains("粉丝", StringComparison.Ordinal))
+                && (text.Contains("多少", StringComparison.Ordinal)
+                    || text.Contains("几个", StringComparison.Ordinal)
+                    || text.Contains("列表", StringComparison.Ordinal)
+                    || text.Contains("数", StringComparison.Ordinal)
+                    || text.Contains("谁", StringComparison.Ordinal)
+                    || text.Contains("都有", StringComparison.Ordinal)
+                    || text.Contains("哪些", StringComparison.Ordinal)))
+                return true;
 
             if (text.Contains("账号", StringComparison.Ordinal)
                 || text.Contains("画像", StringComparison.Ordinal)
@@ -448,6 +595,24 @@ namespace SwaetPet
                               RegexOptions.IgnoreCase))
                 return true;
 
+            // ★ 2026-11-14 真机：「我多少pp，排名多少」被当成问这张图的难度，
+            //   最后答成「这张图我还没算出来」。只要句子里有「我 + pp + 多少/排名/分」
+            //   就是账号，不要求写成「我的 pp」。
+            if (text.Contains("我", StringComparison.Ordinal)
+                && text.Contains("pp", StringComparison.OrdinalIgnoreCase)
+                && (text.Contains("多少", StringComparison.Ordinal)
+                    || text.Contains("排名", StringComparison.Ordinal)
+                    || text.Contains("几", StringComparison.Ordinal)
+                    || text.Contains("分", StringComparison.Ordinal))
+                && !text.Contains("pp图", StringComparison.Ordinal)
+                && !text.Contains("pp谱", StringComparison.Ordinal)
+                && !text.Contains("pp面", StringComparison.Ordinal))
+                return true;
+
+            // 「我排名多少 / 我排多少名 / 我第几」——问自己的排名，不是这张图的榜。
+            if (Regex.IsMatch(text, @"我[^，。！？\s]{0,12}(排名|排多少|多少名|第几)"))
+                return true;
+
             // 「pp 多少 / pp 排名 / pp 数据」；但「pp 图 / pp 谱」不是账号。
             foreach (Match m in Regex.Matches(text, "pp", RegexOptions.IgnoreCase))
             {
@@ -459,7 +624,8 @@ namespace SwaetPet
                     || rest.StartsWith("面", StringComparison.Ordinal))
                     continue;
 
-                if (Regex.IsMatch(rest, @"^\s*(多少|几|有|是|值|排名|数据|分|了)"))
+                // 允许「，排名多少」这种中间带标点的写法。
+                if (Regex.IsMatch(rest, @"^[\s，,。；;]*(多少|几|有|是|值|排名|数据|分|了)"))
                     return true;
             }
 

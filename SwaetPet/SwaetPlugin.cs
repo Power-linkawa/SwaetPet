@@ -230,8 +230,9 @@ namespace SwaetPet
         }
 
         /// <summary>
-        /// v0.5 只剩「打开 / 收起侧边栏」一个快捷键。把 v0.4 的立绘 / 静音 / 摸头三条
-        /// realm 记录删掉，否则原生按键设置和历史记录里会留下无法触发的空动作。
+        /// v0.5 只剩「打开 / 收起侧边栏」一个快捷键。把 v0.4 的立绘 / 静音 / 摸头，
+        /// 以及 v0.5.40 的换装键（ActionInt=5）realm 记录删掉，
+        /// 否则原生按键设置和历史记录里会留下无法触发的空动作。
         /// </summary>
         private void migrateRetiredHotkeys()
         {
@@ -240,7 +241,7 @@ namespace SwaetPet
 
             try
             {
-                var retired = new[] { 2, 3, 4 };
+                var retired = new[] { 2, 3, 4, 5 };
 
                 var all = Realm.Realm.All<osu.Game.Input.Bindings.RealmKeyBinding>()
                                .Where(b => b.RulesetName == "swaet")
@@ -259,7 +260,7 @@ namespace SwaetPet
                         r.Remove(b);
                 });
 
-                SwaetLog.Log($"已清理 {hits.Count} 条 v0.4 废弃快捷键（v0.5 只保留打开侧边栏）");
+                SwaetLog.Log($"已清理 {hits.Count} 条废弃快捷键（swaet 只剩打开侧边栏）");
             }
             catch (Exception e)
             {
@@ -761,6 +762,70 @@ namespace SwaetPet
 
         /// <summary>被摸了多少次（只用于让她说「今天第 N 次」）。</summary>
         private int headPatCount;
+
+        /// <summary>
+        /// 身体部位被摸（头 / 脸 / 肩 / 手臂 / 手 / 腰 / 大腿 / 小腿 / 脚）。
+        ///
+        /// 和摸头不同：这里**不走 AI**，用 <see cref="SwaetPetting"/> 的组合台词即时回应，
+        /// 所以不会有等待、也不会因为接口失败变成固定台词；每个部位有几百种组合并避开最近说过的。
+        /// 好感不够时会拒绝、不加好感，而且判定要求更高（见 PetOverlay.pollPetStroke）。
+        /// </summary>
+        public void PetBodyPart(string partId)
+        {
+            if (Config == null)
+                return;
+
+            var zone = SwaetPetting.Get(partId);
+
+            if (zone == null)
+                return;
+
+            var overlay = PetOverlay;
+
+            if (overlay == null)
+                return;
+
+            bool accepted = Config.Favor >= zone.FavorRequired;
+
+            if (accepted)
+            {
+                Config.Favor = Math.Clamp(Config.Favor + zone.FavorGain, 0, 1000);
+                SaveConfigQuietly();
+                overlay.ShowEmotion(zone.Emotion, 1.8, delayMs: 0);
+                SwaetLog.Log($"摸「{zone.Name}」→ 好感度 {Config.Favor}（+{zone.FavorGain}）");
+                overlay.RefreshOutfit();
+                SwaetSettingsUi.RefreshAll();
+            }
+            else
+            {
+                overlay.ShowEmotion("angry", 1.2, delayMs: 0);
+                SwaetLog.Log($"摸「{zone.Name}」被拒绝：好感度 {Config.Favor} < {zone.FavorRequired}");
+            }
+
+            petPartCount++;
+
+            string line = SwaetPetting.Line(zone, accepted, Config.Favor, DateTime.Now, overlay.CurrentOutfitId);
+
+            if (overlay.Say(line) && Config.ChatVoice)
+                overlay.Tts?.Speak(line);
+
+            Memory?.AddScene(Persona.BuildSceneRecord(new SwaetScene
+            {
+                Type = "pet",
+                Part = zone.Name,
+                Count = petPartCount,
+            }));
+        }
+
+        /// <summary>被摸身体部位的次数（写进短期记忆，让她知道今天被摸了几次）。</summary>
+        private int petPartCount;
+
+        /// <summary>
+        /// 快捷键循环装扮：v0.5.41 起已取消其它装扮，保留空实现只为兼容旧调用。
+        /// </summary>
+        public void CycleOutfit()
+        {
+        }
 
         /// <summary>
         /// 开关主侧边栏。保留旧方法名，避免旧调用方/测试找不到入口。

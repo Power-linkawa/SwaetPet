@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
@@ -51,13 +53,35 @@ namespace SwaetPet
 
         private Container petContainer = null!;
         private Sprite petSprite = null!;
+        private Sprite transitionSprite = null!;
+        private Sprite blinkFace = null!;
         private SpeechBubble bubble = null!;
+
+        /// <summary>表情切换的连号：后一次切换会取消前一次还没落地的定时器。</summary>
+        private int spriteTransitionSerial;
+
+        /// <summary>常态呼吸 / 轻微摇摆用的时间（秒）。</summary>
+        private float idleSeconds;
+
+        /// <summary>下一次眨眼的时间 / 眨眼脸层纹理。</summary>
+        private double nextBlinkAt;
+        private Texture? blinkTexture;
 
         private Texture? currentTexture;
         private string currentSpriteName = "plstand";
+
+        /// <summary>当前装扮（default / night / sailor / cardigan / casual）。</summary>
+        private string currentOutfitId = SwaetOutfits.Default;
+
+        /// <summary>下一次检查“是不是该换装”的时间。</summary>
+        private double nextOutfitCheck;
+
         private Texture? emotionTexture;
         private string? emotionSpriteName;
         private double emotionEndTime;
+
+        /// <summary>当前装扮 id（侧边栏 / 调试用）。</summary>
+        public string CurrentOutfitId => currentOutfitId;
 
         /// <summary>
         /// 立绘纹理变了（说话 / 表情 / 表情结束回到站立）就通知订阅者。
@@ -66,9 +90,11 @@ namespace SwaetPet
         public event Action<string>? PortraitChanged;
 
         /// <summary>当前真正显示的立绘资源名（表情优先于说话 / 站立）。</summary>
-        public string CurrentTextureName => emotionTexture != null && Time.Current < emotionEndTime
-            ? emotionSpriteName ?? currentSpriteName
-            : currentSpriteName;
+        public string CurrentTextureName => SwaetOutfits.ResolveTexture(
+            currentOutfitId,
+            emotionTexture != null && Time.Current < emotionEndTime
+                ? emotionSpriteName ?? currentSpriteName
+                : currentSpriteName);
 
         private bool draggingPet;
         private bool draggingBubble;
@@ -92,32 +118,42 @@ namespace SwaetPet
         /// <summary>超过这个时间也不算单击（毫秒）。</summary>
         private const double click_max_ms = 600;
 
-        // ==================== 摸摸头：蹭头判定（移植自 oc.py 的 check_head_stroke）====================
-        // oc.py 的原始参数（它按绝对像素算）：
-        //   HEAD_ZONE_RATIO     = 0.35   → 头部 = 立绘上方 35%
-        //   HEAD_STROKE_DISTANCE = 150   → 累计移动 150px 判定一次
-        //   HEAD_STROKE_COOLDOWN = 3.0   → 触发后 3 秒冷却
-        //   HEAD_STROKE_DECAY    = 20    → 离开头部时每次采样衰减 20
-        // 我们的立绘大小可调（0.1~1.0 屏高），固定 150px 在她很小/很大时手感会完全不同，
-        // 所以把「长度」按立绘高度等比换算（150px ≈ 立绘高度的 45%），冷却与衰减照旧。
+        // ==================== 摸摸：身体部位蹭动判定 ====================
+        // 用户 2026-11-15：各个部位被摸时要有对话，而且**阈值要调高、防误触**。
+        //
+        // 判定不再只看“在头上划了多远”，而是四道门一起过：
+        //   ① 光标必须一直落在同一个部位里（离开就重置）；
+        //   ② 累计位移 ≥ 立绘高度 × 部位阈值（头 0.72，小部位 0.26~0.48）；
+        //   ③ 至少出现 1 次明确的左右/上下反向（直线划过不算“摸”）；
+        //   ④ 持续 ≥ 380ms，且距上次摸（全局 3.5s / 同部位 7s）够久。
+        //
+        // 这样鼠标只是从她身上划过去、或者轻微抖一下，都不会误触。
 
-        /// <summary>头部区域占立绘高度的比例（和 oc.py 一致）。</summary>
-        private const double head_zone_ratio = 0.35;
+        /// <summary>触发一次之后的全局冷却（毫秒）。</summary>
+        private const double pet_cooldown_ms = 3500;
 
-        /// <summary>累计位移达到立绘高度的这个比例就算「蹭够了」（对应 oc.py 的 150px）。</summary>
-        // ⚠️ 用户反馈「摸头太容易误触」→ 从 0.45 提到 1.1（要在她头上认真蹭够一个立绘高度才算），
-        //    冷却也从 3 秒加到 8 秒，离开头部时衰减更快（划过去就白划）。
-        private const double head_stroke_ratio = 1.1;
+        /// <summary>同一个部位再次触发的冷却（毫秒）。</summary>
+        private const double pet_part_cooldown_ms = 7000;
 
-        /// <summary>触发一次之后的冷却（毫秒）。</summary>
-        private const double head_stroke_cooldown = 8000;
+        /// <summary>离开部位时累计位移的衰减速度（每秒）。</summary>
+        private const double pet_decay_per_second = 900;
 
-        /// <summary>离开头部时累计位移的衰减速度（每秒）。</summary>
-        private const double head_stroke_decay_per_second = 700;
+        /// <summary>一次“摸”至少要持续的毫秒数。</summary>
+        private const double pet_min_ms = 380;
 
-        private double headStrokeDistance;
+        /// <summary>至少要几次明确的反向，才算来回蹭。</summary>
+        private const int pet_direction_changes = 1;
+
+        private string? strokePart;
+        private double strokeDistance;
+        private double strokeStartedAt;
         private Vector2? lastStrokeSample;
-        private double lastHeadPatTime;
+        private double lastPetTime;
+        private int strokeDirectionChanges;
+        private int lastStrokeSignX;
+        private int lastStrokeSignY;
+
+        private readonly Dictionary<string, double> lastPartPetTime = new();
 
         /// <summary>当前是否应该显示（由插件根据游戏界面决定）。</summary>
         public bool WantedVisible { get; private set; }
@@ -160,14 +196,33 @@ namespace SwaetPet
                     RelativePositionAxes = Axes.Both,
                     Anchor = Anchor.TopLeft,
                     Origin = Anchor.Centre,
-                    Child = petSprite = new Sprite
+                    Children = new Drawable[]
                     {
-                        Anchor = Anchor.Centre,
-                        Origin = Anchor.Centre,
-                        // ⚠️ 必须用绝对尺寸：如果开 RelativeSizeAxes 再把 Size 设成像素值，
-                        // osu.Framework 会把像素当倍数（立绘会变成几百倍大）
-                        FillMode = FillMode.Fit,
-                    }
+                        petSprite = new Sprite
+                        {
+                            Anchor = Anchor.Centre,
+                            Origin = Anchor.Centre,
+                            // ⚠️ 必须用绝对尺寸：如果开 RelativeSizeAxes 再把 Size 设成像素值，
+                            // osu.Framework 会把像素当倍数（立绘会变成几百倍大）
+                            FillMode = FillMode.Fit,
+                        },
+                        // 换表情时新表情从 0 淡入，身体保持不透明垫在下面；两张身体像素完全一样
+                        transitionSprite = new Sprite
+                        {
+                            Anchor = Anchor.Centre,
+                            Origin = Anchor.Centre,
+                            FillMode = FillMode.Fit,
+                            Alpha = 0,
+                        },
+                        // 眨眼只盖眼睛（透明脸层），嘴和身体保持当前状态
+                        blinkFace = new Sprite
+                        {
+                            Anchor = Anchor.Centre,
+                            Origin = Anchor.Centre,
+                            FillMode = FillMode.Fit,
+                            Alpha = 0,
+                        },
+                    },
                 },
                 bubble = new SpeechBubble(config)
                 {
@@ -178,12 +233,18 @@ namespace SwaetPet
             };
 
             setSprite("plstand", instant: true);
+            currentOutfitId = SwaetOutfits.Pick(config.Favor, config.OutfitOverride, DateTime.Now);
+            setSprite("plstand", instant: true, force: true);
             applyPositions();
         }
 
         protected override void LoadComplete()
         {
             base.LoadComplete();
+
+            blinkTexture = textures?.Get("plblink_face");
+            nextBlinkAt = Time.Current + 5000;
+
             updateSpriteSize();
             applyPositions();
             WantedVisible = false;
@@ -202,6 +263,8 @@ namespace SwaetPet
             try
             {
                 updateSpriteSize();
+                updateIdleMotion();
+                updateBlink();
 
                 // 气泡宽度由外层统一决定（不能用气泡自身的 DrawWidth，否则会每帧自我缩小）
                 if (bubble != null && DrawWidth > 1)
@@ -209,7 +272,7 @@ namespace SwaetPet
 
                 TickPortraitState();
 
-                pollHeadStroke();
+                pollPetStroke();
 
                 // Q 弹：每帧查一次鼠标有没有压在她身上
                 // （原来靠 OnMouseMove，那个只有按下拖动时才来，所以「碰到变大」一直没生效）
@@ -225,27 +288,24 @@ namespace SwaetPet
             }
         }
 
-        // ==================== 摸摸头：蹭头判定 ====================
+        // ==================== 摸摸：身体部位蹭动判定 ====================
 
         /// <summary>
-        /// 每帧看一遍鼠标：在她**头部**来回蹭够了就摸头。
-        /// 这是 oc.py <c>check_head_stroke</c> 的逐行移植：
-        ///   • 头部 = 立绘矩形上方 <see cref="head_zone_ratio"/>（35%）那一条；
-        ///   • 在头部时按帧累加位移（单帧位移过大视为瞬移，忽略）；
-        ///   • 离开头部时累计值按时间衰减（oc.py 是每次采样 -20，对应约 400/秒）；
-        ///   • 累计 ≥ 立绘高度 × <see cref="head_stroke_ratio"/> 且距上次触发超过
-        ///     <see cref="head_stroke_cooldown"/> 毫秒 → 判定一次摸头。
+        /// 每帧看一遍鼠标：在同一个身体部位里来回蹭够了才判定一次。
         ///
-        /// ⚠️ 这里故意用「每帧读输入状态」而不是 OnMouseMove：
+        /// ⚠️ 故意用「每帧读输入状态」而不是 OnMouseMove：
         ///    OnMouseMove 只能拿到落在这个控件上的事件，而且在 Alpha=0（她隐藏）时
         ///    整个 Update 都不会跑 —— 正好符合「看不见就摸不到」。
         /// </summary>
-        private void pollHeadStroke()
+        private void pollPetStroke()
         {
-            // 看不见就别摸：立绘隐藏时（设置页一开就藏起来）不该再响应蹭头，
-            // 否则对着空白处划两下也会「摸摸头」。
+            // 看不见就别摸：立绘隐藏时（设置页一开就藏起来）不该再响应，
+            // 否则对着空白处划两下也会触发。
             if (!PetShouldShow)
+            {
+                resetPetStroke();
                 return;
+            }
 
             var inputManager = GetContainingInputManager();
 
@@ -257,51 +317,132 @@ namespace SwaetPet
 
             if (quad.Width <= 1 || quad.Height <= 1)
             {
-                headStrokeDistance = 0;
+                resetPetStroke();
                 lastStrokeSample = cursor;
                 return;
             }
 
-            float headTop = quad.TopLeft.Y;
-            float headBottom = headTop + quad.Height * (float)head_zone_ratio;
+            bool inside = cursor.X >= quad.TopLeft.X && cursor.X <= quad.BottomRight.X
+                          && cursor.Y >= quad.TopLeft.Y && cursor.Y <= quad.BottomRight.Y;
 
-            bool inHead = cursor.X >= quad.TopLeft.X && cursor.X <= quad.BottomRight.X
-                          && cursor.Y >= headTop && cursor.Y <= headBottom;
-
-            if (!inHead)
+            if (!inside)
             {
+                resetPetStroke();
                 lastStrokeSample = cursor;
-
-                if (headStrokeDistance > 0)
-                {
-                    // oc.py：每次采样 -20；换算成按时间衰减，避免帧率影响手感
-                    headStrokeDistance = Math.Max(0, headStrokeDistance - head_stroke_decay_per_second * Time.Elapsed / 1000.0);
-                }
-
                 return;
             }
 
-            if (lastStrokeSample.HasValue)
-            {
-                double d = (cursor - lastStrokeSample.Value).Length;
+            double u = (cursor.X - quad.TopLeft.X) / quad.Width;
+            double v = (cursor.Y - quad.TopLeft.Y) / quad.Height;
 
-                // 单帧位移过大 → 光标瞬移（切窗口之类），不计入
-                if (d < Math.Max(60, quad.Height * 0.6))
-                    headStrokeDistance += d;
+            if (config.PetFlipHorizontal)
+                u = 1 - u;
+
+            var zone = SwaetPetting.HitTest(u, v);
+
+            if (zone == null)
+            {
+                resetPetStroke();
+                lastStrokeSample = cursor;
+                return;
             }
 
+            // 换部位 = 重新开始，之前蹭的距离不带到新部位上
+            if (strokePart != zone.Id)
+            {
+                strokePart = zone.Id;
+                strokeDistance = 0;
+                strokeStartedAt = Time.Current;
+                strokeDirectionChanges = 0;
+                lastStrokeSignX = 0;
+                lastStrokeSignY = 0;
+                lastStrokeSample = cursor;
+                return;
+            }
+
+            if (!lastStrokeSample.HasValue)
+            {
+                lastStrokeSample = cursor;
+                return;
+            }
+
+            Vector2 delta = cursor - lastStrokeSample.Value;
             lastStrokeSample = cursor;
 
-            double threshold = quad.Height * head_stroke_ratio;
+            double d = delta.Length;
+            double maxStep = Math.Max(60, quad.Height * 0.55);
 
-            if (headStrokeDistance < threshold || Time.Current - lastHeadPatTime <= head_stroke_cooldown)
+            // 单帧位移过大 → 光标瞬移（切窗口之类），不计入
+            if (d >= 2 && d < maxStep)
+            {
+                strokeDistance += d;
+
+                int signX = Math.Abs(delta.X) >= 2 ? Math.Sign(delta.X) : 0;
+                int signY = Math.Abs(delta.Y) >= 2 ? Math.Sign(delta.Y) : 0;
+
+                if (signX != 0)
+                {
+                    if (lastStrokeSignX != 0 && signX != lastStrokeSignX)
+                        strokeDirectionChanges++;
+
+                    lastStrokeSignX = signX;
+                }
+
+                if (signY != 0)
+                {
+                    if (lastStrokeSignY != 0 && signY != lastStrokeSignY)
+                        strokeDirectionChanges++;
+
+                    lastStrokeSignY = signY;
+                }
+            }
+
+            double threshold = quad.Height * zone.ThresholdRatio;
+            bool accepted = config.Favor >= zone.FavorRequired;
+
+            // 好感不够时不是完全没反应，而是要求更“认真”的蹭法（少误触、也少被拒绝刷屏）
+            if (!accepted)
+            {
+                threshold *= 1.35;
+                if (strokeDirectionChanges < pet_direction_changes + 1)
+                    return;
+            }
+
+            if (strokeDistance < threshold
+                || strokeDirectionChanges < pet_direction_changes
+                || Time.Current - strokeStartedAt < pet_min_ms
+                || Time.Current - lastPetTime < pet_cooldown_ms)
+            {
                 return;
+            }
 
-            headStrokeDistance = 0;
-            lastHeadPatTime = Time.Current;
+            if (lastPartPetTime.TryGetValue(zone.Id, out double lastPart)
+                && Time.Current - lastPart < pet_part_cooldown_ms)
+            {
+                return;
+            }
 
-            SwaetLog.Log($"在她头上蹭了 {threshold:F0}px → 判定摸头");
-            SwaetPlugin.Instance.HeadPat();
+            lastPetTime = Time.Current;
+            lastPartPetTime[zone.Id] = Time.Current;
+
+            double traveled = strokeDistance;
+            int changes = strokeDirectionChanges;
+            resetPetStroke();
+
+            SwaetLog.Log($"在她「{zone.Name}」上蹭了 {traveled:F0}px / 反向 {changes} 次 → 判定抚摸" +
+                         $"（好感 {config.Favor}，门槛 {zone.FavorRequired}，{(accepted ? "接受" : "拒绝")}）");
+
+            SwaetPlugin.Instance.PetBodyPart(zone.Id);
+        }
+
+        private void resetPetStroke()
+        {
+            strokePart = null;
+            strokeDistance = 0;
+            strokeStartedAt = 0;
+            strokeDirectionChanges = 0;
+            lastStrokeSignX = 0;
+            lastStrokeSignY = 0;
         }
 
         // ==================== 显示控制 ====================
@@ -317,6 +458,52 @@ namespace SwaetPet
 
         /// <summary>鼠标压在她身上时的放大倍率。</summary>
         private const float hover_scale = 1.06f;
+
+        /// <summary>
+        /// 常态动效：呼吸（轻微缩放）+ 上下浮 + 极慢摇摆。
+        /// 只动立绘自身，不动 petContainer —— 拖动 / Q 弹 / 吸附的坐标逻辑完全不受影响。
+        /// </summary>
+        private void updateIdleMotion()
+        {
+            idleSeconds += (float)(Time.Elapsed / 1000.0);
+
+            float bob = MathF.Sin(idleSeconds * 1.7f) * 2.2f;
+            float sway = MathF.Sin(idleSeconds * 0.65f) * 0.35f;
+            float breathe = 1f + MathF.Sin(idleSeconds * 1.7f + 0.5f) * 0.006f;
+            float flip = config.PetFlipHorizontal ? -1f : 1f;
+            var scale = new Vector2(flip * breathe, breathe);
+
+            petSprite.Y = bob;
+            petSprite.Rotation = sway;
+            petSprite.Scale = scale;
+
+            transitionSprite.Y = bob;
+            transitionSprite.Rotation = sway;
+            transitionSprite.Scale = scale;
+
+            blinkFace.Y = bob;
+            blinkFace.Rotation = sway;
+            blinkFace.Scale = scale;
+        }
+
+        /// <summary>偶尔眨一下眼：只盖眼睛的透明脸层，不动嘴和身体。</summary>
+        private void updateBlink()
+        {
+            if (!PetShouldShow || blinkTexture == null || Time.Current < nextBlinkAt)
+                return;
+
+            nextBlinkAt = Time.Current + 4200 + Random.Shared.Next(3000);
+
+            // 眨眼层只对齐了原始站姿的脸；其它装扮/表情的眼睛位置和形状不同，叠上去会错位。
+            if (currentOutfitId != SwaetOutfits.Default || currentSpriteName is not ("plstand" or "plstand_talk"))
+                return;
+
+            blinkFace.Texture = blinkTexture;
+            blinkFace.Alpha = 0;
+            blinkFace.FadeTo(1, 45, Easing.OutQuint);
+
+            Scheduler.AddDelayed(() => blinkFace?.FadeTo(0, 85, Easing.OutQuint), 110);
+        }
 
         private bool cursorOverPet;
 
@@ -642,14 +829,14 @@ namespace SwaetPet
                 _ => "plstand"
             };
 
-            emotionTexture = textures?.Get(name);
+            emotionTexture = textures?.Get(SwaetOutfits.ResolveTexture(currentOutfitId, name));
             emotionSpriteName = name;
             emotionEndTime = Time.Current + seconds * 1000;
 
             if (emotionTexture != null)
                 petSprite.Texture = emotionTexture;
 
-            PortraitChanged?.Invoke(name);
+            PortraitChanged?.Invoke(SwaetOutfits.ResolveTexture(currentOutfitId, name));
         }
 
         /// <summary>待切换的表情（先说话、过后再换脸）。</summary>
@@ -669,6 +856,8 @@ namespace SwaetPet
         {
             try
             {
+                TickOutfit();
+
                 if (emotionTexture != null && Time.Current >= emotionEndTime)
                 {
                     emotionTexture = null;
@@ -682,6 +871,60 @@ namespace SwaetPet
             catch (Exception e)
             {
                 SwaetLog.Error(e, "推进表情状态失败（已忽略）");
+            }
+        }
+
+        /// <summary>
+        /// 每秒核对一次“现在该穿哪套”：到 22 点换睡衣、到 6 点换回日常、
+        /// 好感涨过门槛时也会自己换。侧边栏开着时本图层不 Update，
+        /// 所以 Sidebar 每帧调 <see cref="TickPortraitState"/> 也会顺带跑到这里。
+        /// </summary>
+        private void TickOutfit()
+        {
+            if (Time.Current < nextOutfitCheck)
+                return;
+
+            nextOutfitCheck = Time.Current + 1000;
+
+            string picked = SwaetOutfits.Pick(config.Favor, config.OutfitOverride, DateTime.Now);
+
+            if (picked != currentOutfitId)
+                RefreshOutfit();
+        }
+
+        /// <summary>
+        /// 立刻按当前好感 / 时间 / 玩家指定重算装扮。
+        /// force=true 用于玩家按快捷键强制切同一套（例如从 auto 切到 auto 也要刷新）。
+        /// </summary>
+        public void RefreshOutfit(bool force = false)
+        {
+            try
+            {
+                string picked = SwaetOutfits.Pick(config.Favor, config.OutfitOverride, DateTime.Now);
+
+                if (!force && picked == currentOutfitId)
+                    return;
+
+                string old = currentOutfitId;
+                currentOutfitId = picked;
+
+                SwaetLog.Log($"换装：{SwaetOutfits.DisplayName(old)} → {SwaetOutfits.DisplayName(picked)}" +
+                             $"（好感 {config.Favor}，{DateTime.Now:HH:mm}）");
+
+                // 换装是整只身体变了：直接换贴图（instant），避免旧衣服半透明叠在新衣服上。
+                setSprite(currentSpriteName, instant: true, force: true);
+
+                if (emotionTexture != null && Time.Current < emotionEndTime && emotionSpriteName != null)
+                {
+                    double remaining = Math.Max(0.15, (emotionEndTime - Time.Current) / 1000.0);
+                    applyEmotion(emotionSpriteName, remaining);
+                }
+
+                PortraitChanged?.Invoke(CurrentTextureName);
+            }
+            catch (Exception e)
+            {
+                SwaetLog.Error(e, "换装失败（已忽略）");
             }
         }
 
@@ -712,19 +955,57 @@ namespace SwaetPet
             _ => "plstand"
         };
 
-        private void setSprite(string name, bool instant = false)
+        private void setSprite(string name, bool instant = false, bool force = false)
         {
-            if (!instant && currentSpriteName == name)
+            if (!force && !instant && currentSpriteName == name)
                 return;
 
             currentSpriteName = name;
-            currentTexture = textures?.Get(name);
+            string resolved = SwaetOutfits.ResolveTexture(currentOutfitId, name);
+            var tex = textures?.Get(resolved);
 
-            if (currentTexture != null)
-                petSprite.Texture = currentTexture;
+            if (tex == null)
+                return;
+
+            currentTexture = tex;
+
+            if (instant)
+            {
+                // 初始化 / 表情结束回站立：不走淡化，避免启动时闪一下
+                spriteTransitionSerial++;
+                petSprite.Texture = tex;
+                petSprite.Alpha = 1;
+                transitionSprite.Alpha = 0;
+            }
+            else
+            {
+                // 身体在站立表情里是同一张图，只叠一层新表情淡入，
+                // 看上去就是“只有表情在变”，不会整只跳一下。
+                // 换装时整只身体不同，同样用“旧身体垫底 + 新装扮淡入”，不会闪白。
+                int serial = ++spriteTransitionSerial;
+
+                // ⚠️ 旧身体不能跟着淡出：两层半透明叠在一起会让整只立绘短暂变透，
+                //    深色背景上就是一次 100ms 的闪。身体保持不透明垫在下面，
+                //    只让新表情层淡入；淡入完成后直接换贴图。
+                petSprite.Alpha = 1;
+                transitionSprite.Texture = tex;
+                transitionSprite.Alpha = 0;
+                transitionSprite.Scale = petSprite.Scale;
+                transitionSprite.FadeTo(1, 110, Easing.OutQuint);
+
+                Scheduler.AddDelayed(() =>
+                {
+                    if (serial != spriteTransitionSerial)
+                        return;
+
+                    petSprite.Texture = tex;
+                    petSprite.Alpha = 1;
+                    transitionSprite.Alpha = 0;
+                }, 125);
+            }
 
             updateSpriteSize();
-            PortraitChanged?.Invoke(name);
+            PortraitChanged?.Invoke(resolved);
         }
 
         private void updateSpriteSize()
@@ -734,11 +1015,19 @@ namespace SwaetPet
                 return;
 
             // 给一个正方形盒子 + FillMode.Fit，立绘自动按比例缩放
-            float side = DrawHeight * (float)config.PetScaleClamped;
-            petSprite.Size = new Vector2(Math.Max(8, side));
+            float side = Math.Max(8, DrawHeight * (float)config.PetScaleClamped);
+            var size = new Vector2(side);
+
+            petSprite.Size = size;
+            transitionSprite.Size = size;
+            blinkFace.Size = size;
 
             // 水平翻转（把她放到右边时可以面朝中间）
-            petSprite.Scale = new Vector2(config.PetFlipHorizontal ? -1f : 1f, 1f);
+            var flip = new Vector2(config.PetFlipHorizontal ? -1f : 1f, 1f);
+
+            petSprite.Scale = flip;
+            transitionSprite.Scale = flip;
+            blinkFace.Scale = flip;
         }
 
         public void ApplyConfig()
@@ -748,6 +1037,7 @@ namespace SwaetPet
                 updateSpriteSize();
                 applyPositions();
                 bubble.ApplyConfig();
+                RefreshOutfit();
 
                 // 统一走可见性计算：总开关、立绘常驻、透明度、侧边栏互斥都会在这里生效
                 refreshVisibility(logWhenShown: true);
@@ -814,6 +1104,7 @@ namespace SwaetPet
             {
                 if (sidebarOpen)
                 {
+                    recordSaid(text);
                     SwaetPlugin.Instance.Sidebar?.OnSwaetSaid(text);
                     return true;
                 }
@@ -835,12 +1126,14 @@ namespace SwaetPet
                 // 主侧边栏开着时只进聊天记录，不再额外弹一个气泡（避免同一句出现两次）。
                 if (sidebarOpen)
                 {
+                    recordSaid(text);
                     SwaetPlugin.Instance.Sidebar?.OnSwaetSaid(text);
                     SetTalking(true);
                     punchScale();
                     return true;
                 }
 
+                recordSaid(text);
                 bubble.Say(text);
                 SetTalking(true);
                 punchScale();
@@ -851,6 +1144,31 @@ namespace SwaetPet
                 SwaetLog.Error(e, "让她说话时出错（已忽略）");
                 return false;
             }
+        }
+
+        /// <summary>
+        /// 把真正说出口的台词写进同一份 Transcript。
+        /// 以前自由立绘只弹气泡、不写记忆，侧边栏历史里就看不到这些句子。
+        /// </summary>
+        private static void recordSaid(string text)
+        {
+            var memory = SwaetPlugin.Instance.Memory;
+
+            if (memory == null)
+                return;
+
+            string trimmed = text.Trim();
+            var last = memory.Transcript.LastOrDefault(m => !m.IsUser && !string.IsNullOrWhiteSpace(m.Content));
+
+            if (last != null
+                && last.AtMs > 0
+                && DateTimeOffset.Now.ToUnixTimeMilliseconds() - last.AtMs <= 3000
+                && string.Equals(last.Content, trimmed, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            memory.AddSwaet(trimmed);
         }
 
         /// <summary>「她不在画面上所以没说话」只提示一次，避免刷屏。</summary>

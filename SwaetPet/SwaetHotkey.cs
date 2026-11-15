@@ -40,6 +40,9 @@ namespace SwaetPet
 
         [System.ComponentModel.Description("（旧）swaet 摸头")]
         HeadPat = 4,
+
+        [System.ComponentModel.Description("（旧）swaet 换装")]
+        CycleOutfit = 5,
     }
 
     /// <summary>

@@ -16,6 +16,7 @@ namespace SwaetPet
         Goodnight,
         Complaint,
         Bragging,
+        Confused,
     }
 
     /// <summary>
@@ -81,6 +82,8 @@ namespace SwaetPet
                 s.Intent = DialogueIntent.Greeting;
             else if (IsComfort(t))
                 s.Intent = DialogueIntent.Comfort;
+            else if (IsConfused(t))
+                s.Intent = DialogueIntent.Confused;
             else if (IsBanter(t))
                 s.Intent = DialogueIntent.Banter;
             else if (IsBragging(t))
@@ -102,6 +105,7 @@ namespace SwaetPet
                 DialogueIntent.Greeting or DialogueIntent.Goodnight
                     or DialogueIntent.Correction or DialogueIntent.Banter => 14,
                 DialogueIntent.Comfort or DialogueIntent.Complaint => 22,
+                DialogueIntent.Confused => 28,
                 _ => 18,
             };
 
@@ -121,7 +125,7 @@ namespace SwaetPet
             if (s.Short)
                 s.Tags.Add("short");
 
-            if (s.Intent is DialogueIntent.Comfort or DialogueIntent.Casual)
+            if (s.Intent is DialogueIntent.Comfort or DialogueIntent.Casual or DialogueIntent.Confused)
             {
                 s.Tags.Add("no-advice");
                 s.Tags.Add("no-game");
@@ -147,11 +151,14 @@ namespace SwaetPet
             string body = s.Intent switch
             {
                 DialogueIntent.Comfort =>
-                    "他是在倾诉，不是求建议。先接住他的情绪，别问打图、别列建议、别总结。回一两句就够。",
+                    "他是在倾诉，不是求建议。先站他这边，第一句可以直接骂对方 / 心疼他；别问打图、别分析对错、别劝大度、别列建议。回一两句就够。",
                 DialogueIntent.Banter =>
-                    "他在开玩笑 / 吐槽，不是在问事。先接住这个玩笑，别一本正经解释，也别扯回打图。一两句。",
+                    "他在开玩笑 / 吐槽，不是在问事。先接住这个梗，可以跟着爆一句粗或追问细节；别一本正经解释，也别扯回打图。",
                 DialogueIntent.Correction =>
                     "他在纠正你。先认，再改；别狡辩、别反问、别解释一大堆。一句就够。",
+                DialogueIntent.Confused =>
+                    "他没听懂 / 在追问你上一句。用更简单的话解释你上一句里的意思，"
+                    + "别引入新词，别编出处 / 作者 / 影视作品，也别扯到当前图 / 歌；一两句就够。",
                 DialogueIntent.Data when s.FullReport =>
                     "他在问整图的难度 / 段位。先按上下文把该报的项报全，别漏；用一两句话说清，别背表、别列报告腔。",
                 DialogueIntent.Data =>
@@ -159,15 +166,16 @@ namespace SwaetPet
                 DialogueIntent.Request =>
                     "他在让你做事。先答应 / 拒绝清楚，再补一句；别装没听见、别绕。",
                 DialogueIntent.Greeting =>
-                    "他只是在打招呼。接住就好，别立刻追问、别扯游戏。一句。",
+                    "他只是在打招呼。接住就好，一句；**别提前面聊过的歌 / 图 / 搜索 / 任何旧话题**，"
+                    + "也别追问、别扯游戏。",
                 DialogueIntent.Goodnight =>
                     "他要睡了。先道别，别把刚才的话题拖回来。一句。",
                 DialogueIntent.Bragging =>
-                    "他在分享好消息。先替他高兴，具体夸一句；别泼冷水、别转去讲数据。",
+                    "他在分享好消息。先替他高兴，具体夸一句「牛逼 / 这么能保」，别泼冷水、别转去讲数据。",
                 DialogueIntent.Complaint =>
-                    "他在抱怨这局 / 这张图。先接住情绪，别急着教他怎么打。一两句。",
+                    "他在抱怨这局 / 这张图。先接住情绪，可以跟着骂这图一句，别急着教他怎么打。一两句。",
                 _ =>
-                    "他在随口聊天。先接他这一句，别每句都拐回游戏；他发得短你也短，不用每句都追问。",
+                    "他在随口聊天。先接他这一句，可以只回半句；别每句都拐回游戏，也别每句都追问。",
             };
 
             return "【这一句的场合（先看这个，再看人设）】\n" + body;
@@ -179,7 +187,7 @@ namespace SwaetPet
                 return "烦";
 
             if (HasAny(t, "难受", "想哭", "委屈", "崩了", "撑不住", "压力", "被骂", "老板骂", "老师骂", "骂我",
-                       "心情不好", "倒霉", "累"))
+                       "心情不好", "倒霉", "累", "道歉"))
                 return "低";
 
             if (HasAny(t, "紧张", "慌", "害怕", "焦虑", "睡不着"))
@@ -199,6 +207,7 @@ namespace SwaetPet
             DialogueIntent.Comfort => "被听见",
             DialogueIntent.Data or DialogueIntent.Request => "答案",
             DialogueIntent.Correction => "你改",
+            DialogueIntent.Confused => "解释",
             DialogueIntent.Banter => "陪着贫",
             DialogueIntent.Greeting or DialogueIntent.Goodnight => "打个招呼",
             DialogueIntent.Bragging => "被夸一句",
@@ -221,6 +230,7 @@ namespace SwaetPet
             "被听见" => "listen",
             "答案" => "answer",
             "你改" => "fix",
+            "解释" => "explain",
             "陪着贫" => "company",
             "打个招呼" => "greet",
             "被夸一句" => "praise",
@@ -234,13 +244,22 @@ namespace SwaetPet
 
         private static bool IsComfort(string t) =>
             HasAny(t, "难受", "想哭", "委屈", "撑不住", "压力", "被骂", "老板骂", "老师骂", "骂我",
-                   "心情不好", "倒霉", "好累", "累死", "烦", "崩了", "失眠", "焦虑", "害怕", "紧张");
+                   "心情不好", "倒霉", "好累", "累死", "烦", "崩了", "失眠", "焦虑", "害怕", "紧张",
+                   "道歉", "被欺负", "欺负我", "针对我");
+
+        private static bool IsConfused(string t) =>
+            t is "?" or "？" or "??" or "？？" or "没听懂" or "听不懂" or "啥" or "啊？"
+            || HasAny(t, "这句话", "那句", "什么意思", "啥意思", "你刚才说", "你刚说",
+                      "上一句", "什么鬼", "啥玩意", "没听懂", "听不懂");
 
         private static bool IsBanter(string t) =>
             t is "草" or "？" or "?" or "乐" or "笑死" or "绷不住" or "服了" or "6" or "666"
             || t.StartsWith("草", StringComparison.Ordinal)
             || t.StartsWith("哈哈", StringComparison.Ordinal)
-            || t.StartsWith("笑死", StringComparison.Ordinal);
+            || t.StartsWith("笑死", StringComparison.Ordinal)
+            || t.StartsWith("妈的", StringComparison.Ordinal)
+            || t.StartsWith("卧槽", StringComparison.Ordinal)
+            || HasAny(t, "看见一个人", "遇到一个人", "听说", "离谱", "逆天", "社会实验");
 
         private static bool IsBragging(string t) =>
             HasAny(t, "我过了", "终于过了", "我全连", "全连了", "新纪录", "破纪录", "收了", "fc了");

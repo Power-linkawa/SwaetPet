@@ -128,7 +128,7 @@ namespace SwaetPet
         [BackgroundDependencyLoader]
         private void load()
         {
-            panel = SwaetTheme.Glass(Size, corner: 18, strongBorder: true, shadowRadius: 26);
+            panel = SwaetTheme.Glass(Size, corner: SwaetTheme.Corner, strongBorder: true, shadowRadius: 18);
             panel.RelativeSizeAxes = Axes.Both;
             panel.Size = Vector2.One;
 
@@ -175,28 +175,28 @@ namespace SwaetPet
             if (DrawHeight < 2)
                 return;
 
-            header.Height = 64;
+            header.Height = 56;
             header.Width = 1;
 
             rail.X = 0;
-            rail.Y = 64;
-            rail.Width = 158;
-            rail.Height = Math.Max(80, DrawHeight - 64);
+            rail.Y = 56;
+            rail.Width = 156;
+            rail.Height = Math.Max(80, DrawHeight - 56);
 
-            searchHost.X = 178;
-            searchHost.Y = 64;
-            searchHost.Width = Math.Max(120, DrawWidth - 196);
-            searchHost.Height = 38;
+            searchHost.X = 172;
+            searchHost.Y = 56;
+            searchHost.Width = Math.Max(120, DrawWidth - 188);
+            searchHost.Height = 34;
 
-            contentHost.X = 178;
-            contentHost.Y = 110;
-            contentHost.Width = Math.Max(120, DrawWidth - 196);
-            contentHost.Height = Math.Max(80, DrawHeight - 128);
+            contentHost.X = 172;
+            contentHost.Y = 98;
+            contentHost.Width = Math.Max(120, DrawWidth - 188);
+            contentHost.Height = Math.Max(80, DrawHeight - 114);
 
             if (searchScroll != null)
             {
-                searchScroll.Y = 84;
-                searchScroll.Height = Math.Max(60, contentHost.Height - 92);
+                searchScroll.Y = 76;
+                searchScroll.Height = Math.Max(60, contentHost.Height - 84);
             }
 
             if (searchSummary != null)
@@ -227,28 +227,33 @@ namespace SwaetPet
             var container = new Container
             {
                 RelativeSizeAxes = Axes.X,
-                Height = 64,
+                Height = 56,
             };
 
-            container.Add(new SwaetIconButton(OsuIcon.LeftCircle, onClose, 31)
+            container.Add(new SwaetIconButton(OsuIcon.LeftCircle, onClose, 28)
             {
                 Anchor = Anchor.CentreLeft,
                 Origin = Anchor.CentreLeft,
-                Position = new Vector2(20, 0),
+                Position = new Vector2(18, 0),
             });
 
             var title = new FillFlowContainer
             {
                 Anchor = Anchor.CentreLeft,
                 Origin = Anchor.CentreLeft,
-                Position = new Vector2(64, 0),
+                Position = new Vector2(56, 0),
                 AutoSizeAxes = Axes.Both,
                 Direction = FillDirection.Vertical,
                 Spacing = new Vector2(0, -2),
             };
 
-            title.Add(SwaetTheme.Latin("SETTINGS", 18, SwaetTheme.Text, FontWeight.Bold));
-            title.Add(SwaetTheme.Label("她的设置", 10.5f, SwaetTheme.TextFaint));
+            title.Add(new OsuSpriteText
+            {
+                Text = "SETTINGS",
+                Font = SwaetTheme.Display(17, FontWeight.Bold),
+                Colour = SwaetTheme.Text,
+            });
+            title.Add(SwaetTheme.Label("她的设置", 10f, SwaetTheme.TextFaint));
 
             container.Add(title);
 
@@ -256,7 +261,7 @@ namespace SwaetPet
             {
                 Anchor = Anchor.CentreRight,
                 Origin = Anchor.CentreRight,
-                Position = new Vector2(-58, 0),
+                Position = new Vector2(-54, 0),
             });
 
             container.Add(new Box
@@ -264,9 +269,9 @@ namespace SwaetPet
                 Anchor = Anchor.BottomCentre,
                 Origin = Anchor.BottomCentre,
                 RelativeSizeAxes = Axes.X,
-                Width = 0.94f,
+                Width = 1,
                 Height = 1,
-                Colour = new Color4(255, 190, 220, 28),
+                Colour = SwaetTheme.Divider,
             });
 
             return container;
@@ -285,17 +290,17 @@ namespace SwaetPet
                 Anchor = Anchor.CentreLeft,
                 Origin = Anchor.CentreLeft,
                 RelativeSizeAxes = Axes.X,
-                Width = 0.89f,
+                Width = 0.91f,
                 Height = 34,
                 FontSize = 13,
                 PlaceholderText = "搜索设置…（名称 / 关键词）",
                 Masking = true,
-                CornerRadius = 10,
+                CornerRadius = SwaetTheme.ControlCorner,
             };
 
             host.Add(searchBox);
 
-            clearSearchButton = new SwaetIconButton(OsuIcon.Cross, () => searchBox.Text = "", 27)
+            clearSearchButton = new SwaetIconButton(OsuIcon.Cross, () => searchBox.Text = "", 24)
             {
                 Anchor = Anchor.CentreRight,
                 Origin = Anchor.CentreRight,
@@ -314,16 +319,16 @@ namespace SwaetPet
                 Alpha = 0,
             };
 
-            searchHeading = SwaetTheme.Label("搜索", 27, SwaetTheme.Text, FontWeight.SemiBold);
+            searchHeading = SwaetTheme.Label("搜索", 22, SwaetTheme.Text, FontWeight.SemiBold);
             searchHeading.Anchor = Anchor.TopLeft;
             searchHeading.Origin = Anchor.TopLeft;
-            searchHeading.Position = new Vector2(2, 0);
+            searchHeading.Position = new Vector2(0, 0);
             view.Add(searchHeading);
 
             searchSummary = SwaetTheme.Label("", 11.5f, SwaetTheme.TextMuted, FontWeight.Regular);
             searchSummary.Anchor = Anchor.TopLeft;
             searchSummary.Origin = Anchor.TopLeft;
-            searchSummary.Position = new Vector2(3, 39);
+            searchSummary.Position = new Vector2(1, 33);
             view.Add(searchSummary);
 
             view.Add(new Box
@@ -331,10 +336,10 @@ namespace SwaetPet
                 Anchor = Anchor.TopLeft,
                 Origin = Anchor.TopLeft,
                 RelativeSizeAxes = Axes.X,
-                Width = 0.98f,
+                Width = 1,
                 Height = 1,
-                Position = new Vector2(2, 72),
-                Colour = new Color4(255, 190, 220, 30),
+                Position = new Vector2(0, 64),
+                Colour = SwaetTheme.Divider,
             });
 
             searchFlow = new FillFlowContainer
@@ -362,23 +367,23 @@ namespace SwaetPet
             var container = new Container
             {
                 Masking = true,
-                CornerRadius = 12,
-                Margin = new MarginPadding { Left = 14, Bottom = 14 },
+                CornerRadius = 8,
+                Margin = new MarginPadding { Left = 12, Bottom = 12 },
             };
 
             container.Add(new Box
             {
                 RelativeSizeAxes = Axes.Both,
-                Colour = new Color4(5, 3, 6, 45),
+                Colour = new Color4(5, 3, 6, 30),
             });
 
             categoryFlow = new FillFlowContainer
             {
                 RelativeSizeAxes = Axes.X,
                 AutoSizeAxes = Axes.Y,
-                Position = new Vector2(8, 12),
+                Position = new Vector2(8, 10),
                 Direction = FillDirection.Vertical,
-                Spacing = new Vector2(0, 4),
+                Spacing = new Vector2(0, 2),
             };
 
             addCategory(SwaetSettingsCategory.Pet, "桌宠", OsuIcon.Heart);
@@ -616,7 +621,7 @@ namespace SwaetPet
                 RelativeSizeAxes = Axes.X,
                 Height = 78,
                 Masking = true,
-                CornerRadius = 12,
+                CornerRadius = SwaetTheme.CardCorner,
                 BorderThickness = 1,
                 BorderColour = new Color4(255, 176, 211, 28),
                 Margin = new MarginPadding { Bottom = 10 },
@@ -986,14 +991,14 @@ namespace SwaetPet
 
         private void buildHotkeyView(FillFlowContainer flow)
         {
-            section(flow, "侧边栏快捷键", "原生设置里只保留这一个 swaet 项，其它功能全在这里。");
+            section(flow, "快捷键", "原生设置里只保留一个 swaet 项：打开侧边栏。");
 
             var box = new Container
             {
                 RelativeSizeAxes = Axes.X,
-                Height = 86,
+                Height = 96,
                 Masking = true,
-                CornerRadius = 12,
+                CornerRadius = SwaetTheme.CardCorner,
                 BorderThickness = 1,
                 BorderColour = SwaetTheme.Border,
                 Margin = new MarginPadding { Bottom = 10 },
@@ -1358,15 +1363,15 @@ namespace SwaetPet
             public CategoryButton(SwaetSettingsCategory category, string text, IconUsage iconUsage, Action action)
             {
                 Action = action;
-                Height = 42;
+                Height = 40;
                 Masking = true;
-                CornerRadius = 10;
+                CornerRadius = SwaetTheme.ControlCorner;
 
                 Add(background = new Container
                 {
                     RelativeSizeAxes = Axes.Both,
                     Masking = true,
-                    CornerRadius = 10,
+                    CornerRadius = SwaetTheme.ControlCorner,
                     Child = new Box { RelativeSizeAxes = Axes.Both, Colour = Color4.Transparent },
                 });
 
@@ -1385,10 +1390,10 @@ namespace SwaetPet
                 icon = new SpriteIcon
                 {
                     Icon = iconUsage,
-                    Size = new Vector2(14),
+                    Size = new Vector2(13),
                     Anchor = Anchor.CentreLeft,
                     Origin = Anchor.CentreLeft,
-                    Position = new Vector2(13, 0),
+                    Position = new Vector2(12, 0),
                     Colour = SwaetTheme.TextFaint,
                 };
 
@@ -1397,7 +1402,7 @@ namespace SwaetPet
                 label = SwaetTheme.Label(text, 12, SwaetTheme.TextMuted, FontWeight.SemiBold);
                 label.Anchor = Anchor.CentreLeft;
                 label.Origin = Anchor.CentreLeft;
-                label.Position = new Vector2(38, 0);
+                label.Position = new Vector2(34, 0);
                 Add(label);
             }
 
@@ -1437,16 +1442,16 @@ namespace SwaetPet
 
             public CategoryView(string title, string descriptionText, Action<FillFlowContainer> build)
             {
-                var heading = SwaetTheme.Label(title, 27, SwaetTheme.Text, FontWeight.SemiBold);
+                var heading = SwaetTheme.Label(title, 22, SwaetTheme.Text, FontWeight.SemiBold);
                 heading.Anchor = Anchor.TopLeft;
                 heading.Origin = Anchor.TopLeft;
-                heading.Position = new Vector2(2, 0);
+                heading.Position = new Vector2(0, 0);
                 Add(heading);
 
                 description = SwaetTheme.Label(descriptionText, 11.5f, SwaetTheme.TextMuted, FontWeight.Regular);
                 description.Anchor = Anchor.TopLeft;
                 description.Origin = Anchor.TopLeft;
-                description.Position = new Vector2(3, 39);
+                description.Position = new Vector2(1, 33);
                 Add(description);
 
                 Add(new Box
@@ -1454,10 +1459,10 @@ namespace SwaetPet
                     Anchor = Anchor.TopLeft,
                     Origin = Anchor.TopLeft,
                     RelativeSizeAxes = Axes.X,
-                    Width = 0.98f,
+                    Width = 1,
                     Height = 1,
-                    Position = new Vector2(2, 72),
-                    Colour = new Color4(255, 190, 220, 30),
+                    Position = new Vector2(0, 64),
+                    Colour = SwaetTheme.Divider,
                 });
 
                 var flow = new FillFlowContainer
@@ -1488,8 +1493,8 @@ namespace SwaetPet
                 if (scroll == null)
                     return;
 
-                scroll.Y = 84;
-                scroll.Height = Math.Max(60, DrawHeight - 92);
+                scroll.Y = 76;
+                scroll.Height = Math.Max(60, DrawHeight - 84);
                 description.Width = Math.Max(80, DrawWidth - 8);
             }
         }

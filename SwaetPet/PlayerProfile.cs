@@ -94,7 +94,7 @@ namespace SwaetPet
 
                     if (cached != null)
                     {
-                        string text = format(username, ruleset, cached);
+                        string text = format(username, ruleset, cached, api);
 
                         if (!string.IsNullOrWhiteSpace(text))
                         {
@@ -124,7 +124,7 @@ namespace SwaetPet
                                     if (fresh == null)
                                         return;
 
-                                    string text = format(username, ruleset, fresh);
+                                    string text = format(username, ruleset, fresh, api);
                                     if (!string.IsNullOrWhiteSpace(text))
                                         onUpdated?.Invoke(text);
                                 }
@@ -192,7 +192,7 @@ namespace SwaetPet
         }
 
         /// <summary>把 <see cref="UserStatistics"/> 拼成人话。</summary>
-        private static string format(string username, RulesetInfo ruleset, UserStatistics s)
+        private static string format(string username, RulesetInfo ruleset, UserStatistics s, IAPIProvider? api)
         {
             var sb = new StringBuilder();
 
@@ -204,8 +204,23 @@ namespace SwaetPet
 
             var parts = new List<string>();
 
-            if (s.PP.HasValue && s.PP.Value > 0)
-                parts.Add($"pp {s.PP.Value:N0}");
+            double pp = (double)(s.PP ?? 0);
+
+            if (pp > 0)
+                parts.Add($"pp {pp:N0}");
+
+            // ★ 2026-11-08：谱面列表里「Recommended」那个星数不是另一份档案，
+            //   就是拿这个模式的 pp 按官网同一个公式算出来的：
+            //   mania / osu / fruits = pp^0.4 * 0.195，taiko = pp^0.35 * 0.27。
+            //   以前她的账号块里只有 pp，没有这个派生值，于是被问到时只能说「我这里没有」。
+            if (pp > 0)
+            {
+                double recommended = ruleset.ShortName == "taiko"
+                    ? Math.Pow(pp, 0.35) * 0.27
+                    : Math.Pow(pp, 0.4) * 0.195;
+
+                parts.Add($"推荐难度 {recommended:F2}★");
+            }
 
             if (s.GlobalRank.HasValue)
             {
@@ -215,6 +230,44 @@ namespace SwaetPet
 
             if (s.CountryRank.HasValue && s.CountryRank.Value > 0)
                 parts.Add($"国内排名 #{s.CountryRank.Value:N0}");
+
+            // ★ 2026-11-08：mania 的 4K / 7K 排名是单独的 variant，不在总体 GlobalRank 里。
+            //   以前他问「4K 模式呢」她只能答「只有综合排名」；现在把两个 variant 都带上。
+            if (s.Variants != null)
+            {
+                foreach (var v in s.Variants)
+                {
+                    if (v == null)
+                        continue;
+
+                    string label = v.VariantType switch
+                    {
+                        UserStatistics.RulesetVariant.FourKey => "4K",
+                        UserStatistics.RulesetVariant.SevenKey => "7K",
+                        _ => string.IsNullOrWhiteSpace(v.Mode) ? "variant" : v.Mode,
+                    };
+
+                    var bits = new List<string>();
+
+                    if (v.PP > 0)
+                        bits.Add($"pp {v.PP:N0}");
+
+                    if (v.GlobalRank is int g && g > 0)
+                        bits.Add($"全球 #{g:N0}");
+
+                    if (v.CountryRank is int c && c > 0)
+                        bits.Add($"国内 #{c:N0}");
+
+                    if (bits.Count > 0)
+                        parts.Add($"{label} " + string.Join(" / ", bits));
+                }
+            }
+
+            // ★ 2026-11-08：好友数在本地登录状态里（不是截图、不是谱面数据）。
+            string social = socialOf(api);
+
+            if (social.Length > 0)
+                parts.Add(social);
 
             if (s.Accuracy > 0)
             {
@@ -252,6 +305,38 @@ namespace SwaetPet
                 sb.Append("（未上榜）");
 
             return sb.ToString();
+        }
+
+        /// <summary>
+        /// 好友 / 粉丝数。好友列表挂在 <see cref="ILocalUserState"/> 上（登录后才会填），
+        /// 未登录或还没拉回来时返回空串 —— 不能把「还没加载」说成「0 个好友」。
+        /// </summary>
+        private static string socialOf(IAPIProvider? api)
+        {
+            try
+            {
+                if (api == null || !api.IsLoggedIn)
+                    return "";
+
+                var state = api.LocalUserState;
+
+                if (state?.Friends == null)
+                    return "";
+
+                int friends = state.Friends.Count;
+                int followers = api.LocalUser.Value?.FollowerCount ?? 0;
+
+                if (friends <= 0 && followers <= 0)
+                    return "";
+
+                return followers > 0
+                    ? $"好友 {friends} 个，粉丝 {followers}"
+                    : $"好友 {friends} 个";
+            }
+            catch
+            {
+                return "";
+            }
         }
     }
 }

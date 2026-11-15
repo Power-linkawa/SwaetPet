@@ -22,6 +22,7 @@
     <Compile Include="PatternCheck.cs" /><Compile Include="LiveCheck.cs" /><Compile Include="ThinkCheck.cs" /><Compile Include="PromptDump.cs" />
     <Compile Include="SimChat.cs" />
     <Compile Include="HumanChat.cs" />
+    <Compile Include="AgentLive.cs" />
     <ProjectReference Include="..\SwaetPet\SwaetPet.csproj" />
   </ItemGroup>
 </Project>

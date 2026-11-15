@@ -567,6 +567,18 @@ namespace SwaetPet
                 AtMs = DateTimeOffset.Now.ToUnixTimeMilliseconds(),
             };
 
+            // 同一句 assistant 台词可能先由立绘气泡说出、随后又被 Brain / Comment 写一次；
+            // 3 秒内内容相同就只保留第一条，避免侧边栏历史里出现重复。
+            var previous = Transcript.LastOrDefault(m => !m.IsUser && !string.IsNullOrWhiteSpace(m.Content));
+            if (!message.IsUser
+                && previous != null
+                && previous.AtMs > 0
+                && message.AtMs - previous.AtMs <= 3000
+                && string.Equals(previous.Content, message.Content, StringComparison.Ordinal))
+            {
+                return;
+            }
+
             History.Add(message);
 
             // 侧边栏显示用：和短期记忆分开裁，重启后不会因为 History 被压缩/裁剪而少一截。
@@ -622,6 +634,74 @@ namespace SwaetPet
 
                 History.RemoveAt(idx);
             }
+        }
+
+        /// <summary>
+        /// 撤回：把这条消息和它之后的全部对话从 History / Transcript 里删掉。
+        ///
+        /// 侧边栏右键「撤回」用它。用消息对象定位；如果对象是重新加载后的副本，
+        /// 就按 AtMs 找到同一时间点，再退回「角色 + 内容」匹配。
+        /// </summary>
+        public bool RollbackTo(ChatMessage message)
+        {
+            if (message == null)
+                return false;
+
+            int transcriptIndex = rollbackIndex(Transcript, message);
+            int historyIndex = rollbackIndex(History, message);
+
+            if (transcriptIndex < 0 && historyIndex < 0)
+                return false;
+
+            int removedTranscript = 0;
+            int removedHistory = 0;
+
+            if (transcriptIndex >= 0)
+            {
+                removedTranscript = Transcript.Count - transcriptIndex;
+                Transcript.RemoveRange(transcriptIndex, removedTranscript);
+            }
+
+            if (historyIndex >= 0)
+            {
+                removedHistory = History.Count - historyIndex;
+                History.RemoveRange(historyIndex, removedHistory);
+            }
+
+            // 滚动摘要可能已经覆盖了被撤回的那段；清掉让它从剩下的对话重新滚。
+            // （已经压进 LongTerm 的要点无法精确定位，保留不动。）
+            RollingSummary = "";
+            SummaryUntilMs = 0;
+
+            Save();
+
+            SwaetLog.Log($"撤回：到这条为止，删除显示记录 {removedTranscript} 条 / 短期记忆 {removedHistory} 条");
+            return true;
+        }
+
+        /// <summary>在列表里找撤回点：对象 → 时间戳 → 角色 + 内容。</summary>
+        private static int rollbackIndex(List<ChatMessage> list, ChatMessage target)
+        {
+            int exact = list.IndexOf(target);
+
+            if (exact >= 0)
+                return exact;
+
+            if (target.AtMs > 0)
+            {
+                int byTime = list.FindIndex(m => m.AtMs >= target.AtMs);
+
+                if (byTime >= 0)
+                    return byTime;
+            }
+
+            for (int i = list.Count - 1; i >= 0; i--)
+            {
+                if (list[i].Role == target.Role && list[i].Content == target.Content)
+                    return i;
+            }
+
+            return -1;
         }
 
         // ==================== 长期记忆：把一段短期对话压缩进去 ====================

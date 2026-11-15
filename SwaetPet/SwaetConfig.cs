@@ -206,6 +206,12 @@ namespace SwaetPet
         /// </summary>
         public bool WebSearchAuto { get; set; } = true;
 
+        /// <summary>
+        /// 她一轮对话里最多自己查几次（工具循环轮数，1~8）。
+        /// 默认 4：够她搜一次、打开一页、再补搜一次；再多会明显变慢。
+        /// </summary>
+        public int AgentMaxToolRounds { get; set; } = 4;
+
         // ================== 直播（用户 2026-10-23 第 1 条）==================
 
         /// <summary>
@@ -481,6 +487,12 @@ namespace SwaetPet
 
         /// <summary>好感度（0~1000），影响说话风格</summary>
         public int Favor { get; set; } = 200;
+
+        /// <summary>
+        /// 装扮：auto = 按时间 / 好感自动换；也可以强制指定已解锁的装扮。
+        /// 没解锁的装扮会被 <see cref="SwaetOutfits.Pick"/> 自动忽略。
+        /// </summary>
+        public string OutfitOverride { get; set; } = SwaetOutfits.Auto;
 
         [JsonIgnore]
         public double PetScaleClamped => Math.Clamp(PetScale, 0.05, 1.5);

@@ -33,8 +33,9 @@ dotnet build .\测试\SwaetTest.csproj -c Debug
 .\测试\bin\Debug\net10.0\SwaetTest.exe
 ```
 
-- 无参数跑完整逻辑测试；当前基线 **714 / 714**。
-- 也支持 `prompt` / `sim` / `human` / `quality` / `chat` / `live` / `think` / `map` 等调试入口（见 `测试/TestMain.cs`）。
+- 无参数跑完整逻辑测试；当前基线 **769 / 769**。
+- 也支持 `prompt` / `sim` / `human` / `quality` / `chat` / `agent` / `live` / `think` / `map` 等调试入口（见 `测试/TestMain.cs`）。
+- `agent "问题"` 不启动游戏，直接跑她自己的工具循环（真实模型 + 真实搜索 + 网页）。
 - 改行为/预算/提示词时，必须补或改对应 `Check(...)`，并跑完整测试。
 - 不要把它改成 xUnit；现有测试台和输出格式是本仓库的约定。
 
@@ -42,8 +43,8 @@ dotnet build .\测试\SwaetTest.csproj -c Debug
 
 ```text
 SwaetPet/                 插件源码
-  测试/                   自定义测试台
   Assets/                 立绘（嵌入 DLL）
+测试/                     自定义测试台
 docs/history/             历史记录：CHANGELOG、旧任务、踩坑
 README.md                 现状：安装 / 功能 / 构建 / 测试
 说明.md                   使用与设置说明（按需查）
@@ -62,12 +63,35 @@ AGENTS.md                 本文件
 ## 行为/数据约束
 
 - 她的数据来源必须是**本地可验证**的：游戏状态、谱面分析、记忆、明确检索结果。
+- 信息检索是**她自己决定**的：`SwaetAgent` 工具循环（`search` / `fetch` / `info`），不要改回“插件先按关键词搜好、再把 canned 结果塞给她”。
+- 本地账号 / 谱库 / 当前图 / 曲库是**素材**，不是预先写好的答案；正常路径由模型读资料后自己组织，代码模板只做接口失败兜底。
 - 问难度/分段/键型时，数据必须来自 `MapDifficulty` / `ChartSegments` / `GameplayWatcher`，不许模型自己编。
 - 账号 pp/排名只来自本地登录账号的 `PlayerProfile`；不许说“只看得到屏幕/摸不着账号”。
 - 打图进度用 `GameplayClockContainer.CurrentTime`，**不要用 `player.Time`**（那是进程时间）。
 - 自动评论有每局预算；结算是例外，必须保留。
-- 聊天按信息量分配 `max_tokens`；数据/账号问题保留 500，不要一刀切。
+- 聊天按信息量分配 `max_tokens`；数据问题 900、账号 600（思考会吃正文，别压太低），普通闲聊 120~380。
 - 记忆分层：`History` 是最近原话；更早靠当前话题、重要旧话、长期记忆、滚动摘要、上下文账本。不要让“省 token”误删这些层。
+- 搜索默认关闭：只有外部事实 / 他明确要求才自动查；不要恢复「通用问题兜底」或按「为什么/最近」这类词硬判。
+
+## 立绘约束
+
+- 原始状态文件名固定：`plstand` / `plstand_talk` / `plangry` / `plgrabbed` / `pllaugh` / `plsad` / `plshock` / `plshy` / `plsleep` / `plwatching`；`PetOverlay` 按这些名字取图。
+- **v0.5.42 起立绘就是站直、双手叉腰那一套原图**（= v0.5.40 的基础立绘，11 张 PNG 逐字节一致，含 `plblink_face`）；睡衣 / 水手服 / 开衫 / 毛衣等装扮已取消，不要再加回 `plnight_*` / `plsailor_*` / `plcardigan_*` / `plcasual_*`。
+- **不要再重画站姿**：v0.5.35~v0.5.38 那套「手臂垂在身侧」的重画版已经被用户否掉，改图（补袜子、修撕裂、加第二张脸）没有解决任何问题，只会越改越糟。要换图，只换回这套原图。
+- `plblink_face` 在原图里是**全透明**图层（原作者没给闭眼帧），所以眨眼层现在是空操作；要做眨眼必须另找同一套的闭眼帧，不要自己画。
+- 每张必须是 **2048×2048 RGBA 透明底**；同一套表情必须共用**同一副身体**，只换头部（脸 / 发型），身体像素不动，这样切表情时身体不会跳。
+- **保留原图头部左上的汗滴装饰**；这是用户明确要求保留的识别点，不要删。
+- 换表情用 `transitionSprite` 淡入叠层，常态用呼吸 / 浮动 / 眨眼；不要退回整只硬切。
+- 背景必须透明，不能带白底 / 地面阴影 / 桌沿残片（偷看状态的“扒边”除外）。
+- 改立绘后必须重新编译 DLL（资源是嵌入的），并在游戏里实际看一眼；不要只改 PNG 就当完成。
+
+## 互动约束
+
+- 不再有换装门槛 / 夜间换装 / `Ctrl+Shift+O`；`SwaetOutfits` 只返回原始立绘，旧装扮 id 仅用于兼容旧配置。
+- 抚摸判定必须防误触：同一部位累计位移 + 至少 2 次反向 + 持续 600ms + 全局 6s / 同部位 12s 冷却；头部门槛 1.25 个立绘高度。不要退回“鼠标划过就触发”。
+- **自由立绘和侧边栏全身立绘共用同一套 `SwaetPetting.HitTest` 与状态机**；侧边栏不能只做摸头。
+- 各部位台词用 `SwaetPetting` 的组合台词池，不要固定一句；好感不够时提高判定门槛并说拒绝台词。
+- **所有真正说出口的台词都必须进 `SwaetMemory.Transcript`**（`PetOverlay.Say` 里统一记录）；侧边栏历史只认这份记录，不能只弹气泡不写内存。连续 3 秒内同内容的 assistant 台词要自动去重，避免气泡 + Brain 各写一次。
 
 ## 代码约定
 
@@ -90,9 +114,3 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 - 发布包在 `发布/`（gitignore，不提交）。
 - GitHub Release 资产：`SwaetPet-vX.Y.Z.zip` + `osu.Game.Rulesets.SwaetPet.dll`。
 - 版本号同时改 `SwaetPet/SwaetPet.csproj` 和侧边栏版本 pill。
-
-## 当前重点
-
-- 保持人设：嘴硬、害羞、吃醋、会顶嘴；出口闸门只清“屏幕/面板/数据”类舞台说明，不要洗掉情绪动作。
-- 保持数据准确：账号、打图计时、分段、难度、评论预算。
-- 省 token 但不牺牲功能：优先砍自动请求、历史冗余、重复 system；不要砍账号/谱面/长期记忆。

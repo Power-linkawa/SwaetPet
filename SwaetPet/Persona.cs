@@ -653,7 +653,9 @@ namespace SwaetPet
             if (!string.IsNullOrWhiteSpace(memory))
             {
                 sb.AppendLine();
-                sb.AppendLine("【你长期记得的事（不是本次对话，是以前攒下来的）】");
+                // ⚠️ 这块不只是「长期记得的事」：里面有此刻在聊的话题、场景、账号、活动记录。
+                //   以前标题写成「你长期记得的事」，模型会把刚说的话也当成旧事 —— 标题按实际内容改。
+                sb.AppendLine("【你的记忆（下面按块写：此刻在聊什么 / 你记得的旧事 / 账号 / 活动；别把块与块搞混）】");
                 sb.AppendLine(memory.Trim());
             }
 

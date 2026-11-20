@@ -23,6 +23,17 @@ namespace SwaetPet
     /// </summary>
     public static class SwaetSummary
     {
+        /// <summary>
+        /// 摘要口径版本（2026-11-20）。
+        ///
+        /// v0：只留「稳定的偏好 / 计划 / 关系变化」，话题被当成一次性内容丢掉 ——
+        ///     真机滚了十几轮后只剩 80 字「主人叫 Ekiro，玩音游」，
+        ///     于是他问「之前聊的那个哲学问题」时摘要里一个字都没有。
+        /// v1：**按日期保留聊过的话题**（哪怕只是随口聊的哲学 / 音乐 / 动画）。
+        /// 读档发现版本更低 → 清空摘要和游标，按新口径重滚（见 <see cref="SwaetMemory.Load"/>）。
+        /// </summary>
+        public const int CurrentVersion = 1;
+
         /// <summary>至少攒了这么多条"还没摘要过的"旧聊天，才值得再花一次接口。</summary>
         public const int MinNewChat = 8;
 
@@ -37,10 +48,11 @@ namespace SwaetPet
 
         public const string SystemPrompt =
             "你是对话摘要器。把「旧摘要」和「这一批新对话」合并成一段**更早以前的对话摘要**。\n"
-            + "只保留：主人最近在做的事 / 计划 / 状态变化、他明确说过的事实和偏好、你们之间的约定、"
-            + "关系或情绪上的明显变化。\n"
-            + "丢掉：某一局的成绩和数字、当时的天气、重复的客套、你的评价和吐槽。\n"
-            + "输出纯文本一段，不超过二百字；不要标题、不要编号、不要解释；"
+            + "**必须留下**：① 你们**聊过的话题**（哪怕只是随口聊的哲学、音乐、动画、新闻，"
+            + "写清**日期**，例如「11-14 聊了唯物主义和死后意识去哪」）；"
+            + "② 主人明确说过的事实 / 偏好 / 计划 / 约定；③ 关系或情绪上的明显变化。\n"
+            + "可以丢：某一局的具体成绩数字、当时的天气、重复的客套。\n"
+            + "输出纯文本一段，不超过三百字；**按时间顺序**写；不要标题、不要编号、不要解释；"
             + "**不许编对话里没有的事**，拿不准就不写。";
 
         /// <summary>现在该不该更新摘要（纯函数，测试直接调）。</summary>
@@ -109,11 +121,17 @@ namespace SwaetPet
                 if (text.Length > 120)
                     text = text[..120] + "…";
 
-                sb.AppendLine($"{who}：{text}");
+                // ★ 2026-11-20：带上日期。不带日期的话，摘要里写不出「11-14 聊了唯物主义」，
+                //   他问「上周」时摘要就没法对上。
+                string when = string.IsNullOrWhiteSpace(m.When) ? "" : "[" + m.When.Trim() + "] ";
+                sb.AppendLine($"{when}{who}：{text}");
             }
 
             sb.AppendLine();
-            sb.Append("把上面的旧摘要和这批新对话**合并**成一段新的更早摘要（不超过二百字）。");
+            sb.Append("把上面的旧摘要和这批新对话**合并**成一段新的更早摘要。"
+                      + "**每一批里聊到的话题都要留下名字**（哪怕只是随口聊的哲学 / 音乐 / 动画），"
+                      + "最好带上日期（如「11-14 聊了唯物主义和死后意识」）；"
+                      + "别把话题当成一次性内容删掉。不超过三百字。");
             return sb.ToString();
         }
 
@@ -159,6 +177,7 @@ namespace SwaetPet
                 return 0;
 
             memory.RollingSummary = clean;
+            memory.SummaryVersion = CurrentVersion;
 
             long newest = memory.SummaryUntilMs;
 
@@ -186,6 +205,7 @@ namespace SwaetPet
             sb.AppendLine(memory.RollingSummary.Trim());
             sb.Append("⚠️ 这些是**更早**的事，别当成他刚说的；只在他问起、或者接得上时才用，");
             sb.Append("也别把摘要里的说法当原话复述。");
+            sb.Append("他问「之前 / 上周 / 上次聊过什么」时，**先在这里找**，找到就说出来，别直接说没印象。");
 
             return sb.ToString();
         }

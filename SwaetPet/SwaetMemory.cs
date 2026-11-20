@@ -120,6 +120,26 @@ namespace SwaetPet
         /// <summary>摘要已经覆盖到哪条消息（Unix 毫秒；0 = 还没摘要过）。</summary>
         public long SummaryUntilMs { get; set; }
 
+        /// <summary>
+        /// 摘要的**口径版本**（2026-11-20）。
+        ///
+        /// v0 的摘要只留「稳定的偏好」，越重写越短（真机只剩 80 字「主人叫 Ekiro，玩音游」）；
+        /// v1 起要求按日期保留**聊过的话题**。读档发现还是 v0 → 清空摘要与游标，
+        /// 让历史（只要还在 History 里）按新口径重新滚一遍，否则 11-14 那批会被
+        /// 「已覆盖」永久跳过，再也进不了摘要。
+        /// </summary>
+        [JsonPropertyName("summaryVersion")]
+        public int SummaryVersion { get; set; }
+
+        /// <summary>
+        /// **按天的话题日记**（2026-11-20，见 <see cref="SwaetTopicDiary"/>）。
+        ///
+        /// key = 本地日期 "yyyy-MM-dd"，value = 当天的原话摘要（"他：…" / "你：…"）。
+        /// 和 LongTerm 的分工：LongTerm 记「稳定的规矩 / 偏好」；这里记「哪天聊过什么」。
+        /// </summary>
+        [JsonPropertyName("dayLog")]
+        public Dictionary<string, List<string>> DayLog { get; set; } = new();
+
         /// <summary>心情上次更新的时间戳（进程内计时，只用于兼容旧档）。</summary>
         [JsonPropertyName("moodAtMs")]
         public long MoodAtMs { get; set; }
@@ -192,6 +212,8 @@ namespace SwaetPet
                         //    （17:54 / 17:56 / 17:58 各摘要一遍同一批），心情也一起丢。
                         memory.RollingSummary = loaded.RollingSummary ?? "";
                         memory.SummaryUntilMs = loaded.SummaryUntilMs;
+                        memory.SummaryVersion = loaded.SummaryVersion;
+                        memory.DayLog = loaded.DayLog ?? new Dictionary<string, List<string>>();
                         memory.MoodScores = loaded.MoodScores ?? new Dictionary<string, double>();
                         memory.MoodAtMs = loaded.MoodAtMs;
 
@@ -203,8 +225,26 @@ namespace SwaetPet
                         if (memory.Transcript.Count == 0 && memory.History.Count > 0)
                             memory.Transcript.AddRange(memory.History);
 
+                        // ★ 2026-11-20：按天话题日记是后加的，先把 History 里还没记的补进去 ——
+                        //   11-14 / 11-15 的「哲学 / 唯物主义」只剩在 History 里，删了就没了。
+                        //   必须排在 DedupeLongTerm / PurgeDataDumps 之前：它们会 Save()，
+                        //   而 Save() 会按上限裁 History（旧档上限更小时就把前几天的聊天削掉了）。
+                        SwaetTopicDiary.Backfill(memory);
+
                         memory.PurgeDataDumps();
                         memory.DedupeLongTerm();
+
+                        // ★ 2026-11-20：摘要口径升级（v0 只留偏好，话题全丢了）→ 清空重滚。
+                        //   不清游标的话，11-14 那批已经被标成「已摘要」，新口径永远轮不到它们。
+                        if (memory.SummaryVersion < SwaetSummary.CurrentVersion)
+                        {
+                            if (!string.IsNullOrWhiteSpace(memory.RollingSummary))
+                                SwaetLog.Log("[摘要] 旧摘要只留了偏好、没留话题 → 按新口径重滚一遍");
+
+                            memory.RollingSummary = "";
+                            memory.SummaryUntilMs = 0;
+                        }
+
                         // ★ 心情变量接着上次的状态（时间会按半衰期回落，见 SwaetMood.Decay）
                         SwaetMood.Restore(loaded.MoodScores, loaded.MoodAtMs);
                     }
@@ -584,6 +624,10 @@ namespace SwaetPet
             // 侧边栏显示用：和短期记忆分开裁，重启后不会因为 History 被压缩/裁剪而少一截。
             Transcript.Add(message);
 
+            // ★ 2026-11-20：真聊天同时记进「按天话题日记」。
+            //   它不参与裁剪 / 压缩 / 摘要，是「上周聊过什么」唯一不会丢的底。
+            SwaetTopicDiary.Remember(this, message);
+
             trim();
 
             Save();
@@ -807,15 +851,16 @@ namespace SwaetPet
         /// 判据：字符二元组 Jaccard 相似度 ≥ <see cref="same_fact_threshold"/>。
         /// 中文短句用字符二元组就够，不需要分词。
         ///
-        /// 阈值 0.55 是**拿真机的 memory.json 量出来的**（2026-10-04，20 条长期记忆）：
+        /// 阈值 0.53 是**拿真机的 memory.json 量出来的**（2026-10-04 及 2026-11-20 复量，20 条长期记忆）：
         ///   • 明显是同一件事的不同版本：0.809 ~ 0.943（「时长 414 ↔ 415 小时」、「…挑图磨蹭」各版本）
         ///   • 语义是同一件事、措辞差别较大的：**0.588**（「除打音游外还开发插件…闷头敲代码不理我」）
+        ///   • 「打图时绝不能说你能收…」两条几乎同一规矩：**0.541**（原阈值 0.55 放过，白占一格）
         ///   • 相关但不是一件事的：**0.447**（两条「常无视我搭话」，一条多了「独自等他会觉得没意思」）
-        /// → 取 0.55：能收掉 0.588 那对，又不会把 0.447 那对（有额外信息）并掉。
+        /// → 取 0.53：能收掉 0.541 那对，又不会把 0.447 那对（有额外信息）并掉。
         /// </summary>
         public static bool SameFact(string a, string b) => similarity(a, b) >= same_fact_threshold;
 
-        private const double same_fact_threshold = 0.55;
+        private const double same_fact_threshold = 0.53;
 
         private static double similarity(string a, string b)
         {

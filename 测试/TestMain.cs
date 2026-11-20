@@ -366,6 +366,12 @@ class TestMain
             Environment.Exit(SwaetTest.PromptDump.Run(args));
         }
 
+        // 排错：按天话题日记里都记了什么、这一轮带不带：SwaetTest.exe diary ["问题"]
+        if (args.Length > 0 && args[0] == "diary")
+        {
+            Environment.Exit(await SwaetTest.DiaryDump.Run(args));
+        }
+
         // 用脚本和她真聊一轮：SwaetTest.exe sim [剧本.txt] [模型]
         if (args.Length > 0 && args[0] == "sim")
         {
@@ -2517,7 +2523,7 @@ class TestMain
         Directory.CreateDirectory(Path.Combine(memDir, "swaet"));
         File.WriteAllText(Path.Combine(memDir, "swaet", "memory.json"),
                           "{\"History\":[],\"Notes\":[],\"LongTerm\":[],\"RollingSummary\":\"旧摘要还在\","
-                          + "\"SummaryUntilMs\":123456,\"mood\":{\"happy\":0.7},\"moodAtMs\":0}",
+                          + "\"SummaryUntilMs\":123456,\"summaryVersion\":1,\"mood\":{\"happy\":0.7},\"moodAtMs\":0}",
                           System.Text.Encoding.UTF8);
 
         var loadedMem = SwaetMemory.Load(memDir);
@@ -2527,6 +2533,103 @@ class TestMain
               $"summary={loadedMem.RollingSummary} until={loadedMem.SummaryUntilMs} happy={SwaetMood.ScoreOf("happy"):F2}");
 
         try { Directory.Delete(memDir, true); } catch { }
+        SwaetMood.Reset();
+
+        // ---- 按天话题日记（2026-11-20 用户：「上周和她聊的话题无法被记得了」）----
+        // 真机：11-20 22:32 他问「你还记得之前和你聊的那个哲学问题吗」，她答「我这边真没这个印象」；
+        // 而 11-14 23:57 那句「按唯物主义…意识…」还在 memory.json 里。
+        var diaryMem = new SwaetMemory();
+        var diaryDay = DateTime.Today.AddDays(-6);
+        long diaryAt = new DateTimeOffset(diaryDay.AddHours(23).AddMinutes(57)).ToUnixTimeMilliseconds();
+
+        var diaryLine = new ChatMessage("assistant", "按唯物主义这个说法，物质条件重新凑齐，意识就会跟着出现。",
+                                        diaryDay.ToString("MM-dd") + " 23:57", "chat")
+        {
+            AtMs = diaryAt,
+        };
+
+        Check("话题日记：真聊天按天记下来（她自己说的话也记）",
+              SwaetTopicDiary.Remember(diaryMem, diaryLine)
+              && diaryMem.DayLog.Count == 1
+              && SwaetTopicDiary.LinesOf(diaryMem, diaryDay).Count == 1
+              && SwaetTopicDiary.LinesOf(diaryMem, diaryDay)[0].StartsWith("你：", StringComparison.Ordinal)
+              && SwaetTopicDiary.LinesOf(diaryMem, diaryDay)[0].Contains("唯物主义"),
+              string.Join(" | ", SwaetTopicDiary.LinesOf(diaryMem, diaryDay)));
+
+        var diaryScene = new ChatMessage("user", "[miss 15] KOAN Sound - Vibrant 5.05★", "", "scene")
+        {
+            AtMs = diaryAt + 60000,
+        };
+        var diaryDump = new ChatMessage("assistant", "连击 218 / acc 97.2% / miss 0", "", "chat")
+        {
+            AtMs = diaryAt + 120000,
+        };
+
+        Check("话题日记：打图场景和她念过的数据不进日记（免得「上周聊过什么」全是成绩）",
+              !SwaetTopicDiary.Remember(diaryMem, diaryScene)
+              && !SwaetTopicDiary.Remember(diaryMem, diaryDump)
+              && SwaetTopicDiary.LinesOf(diaryMem, diaryDay).Count == 1,
+              $"条数={SwaetTopicDiary.LinesOf(diaryMem, diaryDay).Count}");
+
+        var diaryBackfill = new SwaetMemory();
+        diaryBackfill.History.Add(new ChatMessage("user", "你还记得之前和你聊的那个哲学问题吗", "", "chat")
+        {
+            AtMs = diaryAt - 3600000,
+        });
+        diaryBackfill.History.Add(new ChatMessage("assistant", "哲学问题？我这边真没这个印象。", "", "chat")
+        {
+            AtMs = diaryAt - 3500000,
+        });
+
+        Check("话题日记：读档时从短期历史回填（11-14 那批只剩在 History 里）",
+              SwaetTopicDiary.Backfill(diaryBackfill) == 2 && diaryBackfill.DayLog.Count == 1,
+              $"回填 {diaryBackfill.DayLog.Count} 天");
+
+        Check("话题日记：认得出「他在问以前」的话",
+              SwaetTopicDiary.LooksLikeRecallQuestion("你还记得之前和你聊的那个哲学问题吗")
+              && SwaetTopicDiary.LooksLikeRecallQuestion("上周我们都聊了什么")
+              && SwaetTopicDiary.LooksLikeRecallQuestion("上次那个话题还没说完")
+              && !SwaetTopicDiary.LooksLikeRecallQuestion("今天天气怎么样")
+              && !SwaetTopicDiary.LooksLikeRecallQuestion("这张图多少星"));
+
+        var (lastWeekFrom, lastWeekTo) = SwaetTopicDiary.Range("上周聊了什么", new DateTime(2026, 11, 20));
+        Check("话题日记：「上周」= 上周一到周日（2026-11-20 是周五 → 11-09～11-15）",
+              lastWeekFrom == new DateTime(2026, 11, 9) && lastWeekTo == new DateTime(2026, 11, 15),
+              $"{lastWeekFrom:MM-dd}～{lastWeekTo:MM-dd}");
+
+        string diaryBlock = SwaetTopicDiary.BuildBlock(diaryMem, "你还记得之前聊的哲学问题吗", true);
+        Check("话题日记：问以前时把当天的话题（含她自己说的唯物主义）整块列进 system",
+              diaryBlock.Contains("以前聊过的事") && diaryBlock.Contains("唯物主义")
+              && diaryBlock.Contains("不许再说"),
+              diaryBlock);
+
+        Check("话题日记：没问以前时只带最近两天，不翻旧账",
+              SwaetTopicDiary.BuildBlock(diaryMem, "今天天气怎么样", false).Length == 0);
+
+        string diarySystem = SwaetBrain.BuildMemoryBlock(diaryMem, "你还记得之前和你聊的那个哲学问题吗");
+        Check("BuildMemoryBlock：问以前时必须带上话题日记",
+              diarySystem.Contains("以前聊过的事") && diarySystem.Contains("唯物主义"),
+              diarySystem.Length > 120 ? diarySystem[..120] : diarySystem);
+
+        Check("摘要口径 v1：要求保留「聊过的话题」和日期（旧口径只留偏好，话题被丢光）",
+              SwaetSummary.SystemPrompt.Contains("聊过的话题")
+              && SwaetSummary.SystemPrompt.Contains("日期")
+              && SwaetSummary.CurrentVersion >= 1);
+
+        // 旧口径的摘要在读档时要清空 + 游标归零，否则 11-14 那批会被「已覆盖」永久跳过。
+        string verDir = Path.Combine(Path.GetTempPath(), "swaet_mem_ver_" + Guid.NewGuid().ToString("N")[..6]);
+        Directory.CreateDirectory(Path.Combine(verDir, "swaet"));
+        File.WriteAllText(Path.Combine(verDir, "swaet", "memory.json"),
+                          "{\"History\":[],\"Notes\":[],\"LongTerm\":[],\"RollingSummary\":\"主人叫 Ekiro，玩音游\","
+                          + "\"SummaryUntilMs\":1795185099879}",
+                          System.Text.Encoding.UTF8);
+
+        var verMem = SwaetMemory.Load(verDir);
+        Check("旧口径摘要（没有话题）读档时清空、游标归零，按新口径重滚",
+              verMem.RollingSummary == "" && verMem.SummaryUntilMs == 0,
+              $"summary={verMem.RollingSummary} until={verMem.SummaryUntilMs}");
+
+        try { Directory.Delete(verDir, true); } catch { }
         SwaetMood.Reset();
 
         // ---- 思考强度：聊天 / 打图评价共用一档（用户 2026-10-24 第 1 条）----
@@ -2620,6 +2723,13 @@ class TestMain
               && brainSource.Contains("MaybeUpdateRollingSummary")
               && SwaetSummary.ShouldUpdate(summaryMem) == false,
               "SwaetBrain.cs / SwaetSummary.cs");
+
+        // 2026-11-20：摘要以前是「可选、优先级 65」，一天日志里被预算丢了 81 次。
+        Check("摘要和话题日记在上下文里的优先级是写死的（摘要必带、问以前时日记必带）",
+              brainSource.Contains("add(\"滚动摘要\", summary, 89, false)")
+              && brainSource.Contains("SwaetTopicDiary.BuildBlock(memory, currentText, recallQuestion)")
+              && brainSource.Contains("recallQuestion ? 97 : 74"),
+              "SwaetBrain.cs");
 
         Check("打图计时用 GameplayClockContainer.CurrentTime，不再用进程级的 player.Time",
               watcherSource.Contains("GameplayClockContainer")
@@ -3284,10 +3394,12 @@ class TestMain
               && !SwaetMemory.SameFact("主人音游累计时长约415小时，准度是短板",
                                        "主人常无视我的搭话，我会戳他求回应"));
 
-        // 阈值是拿真机 memory.json 量出来的（0.55）：这两个案例就是当时量到的 0.588 / 0.447
-        Check("判重阈值 0.55 的实测标定：0.588 那对要并、0.447 那对（多一层信息）不能并",
+        // 阈值是拿真机 memory.json 量出来的（0.53）：这三个案例就是当时量到的 0.588 / 0.541 / 0.447
+        Check("判重阈值 0.53 的实测标定：0.588 / 0.541 那两对要并、0.447 那对（多一层信息）不能并",
               SwaetMemory.SameFact("主人除打音游外还开发音游相关插件（如自动下图、自动操作选项），常长时间闷头敲代码不理我。",
                                    "主人除了打音游，还在开发音游相关插件（如自动下图、自动操作选项），常因此长时间不理我。")
+              && SwaetMemory.SameFact("打图时绝不能说“你能收/该收了/平时该收”及其任何变体，也不做鼓励、催促或走势评价；只如实报断连、掉分，认可已打出的段落，不劝换图、不预言收歌；他把打高分和能收分得很清，低难度图也一样。",
+                                      "打图时我绝不能对主人说“你能收/该收了/平时该收/本来该收”及其任何变体，也不做鼓励、催促、走势评价或事后点评；只如实报断连掉分、认可已打出的段落，不劝换图、不预言收歌。")
               && !SwaetMemory.SameFact("主人常无视我的搭话，我会主动凑近屏幕、戳他求回应。",
                                        "主人常无视我的搭话，我独自等他时会觉得没意思，会主动戳他求回应。"));
 

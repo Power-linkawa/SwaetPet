@@ -659,6 +659,13 @@ namespace SwaetPet
             //   排在"此刻"之后、长期记忆之前 —— 先接眼前，再想更早。
             string summary = SwaetSummary.Block(memory);
 
+            // ★ 2026-11-20（用户：「上周和她聊的话题无法被记得了」）：
+            //   摘要 / 长期记忆都不存「哪天聊过什么」，所以补一层按天话题日记。
+            //   他明着问以前（记得吗 / 之前 / 上周 / 上次）→ 列 8 天、必进 system；
+            //   平时只当两天的背景，可丢。
+            bool recallQuestion = SwaetTopicDiary.LooksLikeRecallQuestion(currentText);
+            string diary = SwaetTopicDiary.BuildBlock(memory, currentText, recallQuestion);
+
             string important = memory.ImportantBlock(count: 6, skip: topicMessages,
                                                      maxLongTerm: 10, query: currentText);
             string recent = memory.RecentLinesBlock(4);
@@ -722,7 +729,12 @@ namespace SwaetPet
             add("对话账本", context, 98, false);
             add("实时感官", senses, 95, false);
             add("本局实时数据", liveStats, 94, false);
-            add("滚动摘要", summary, 65, true);
+            // ★ 2026-11-20：他问「以前」时，日记比「重要旧话」更该先留（那里只有他以前的 6 句，
+            //   而且不含她自己说过的话题）。平时只占两行、可丢。
+            add("话题日记", diary, recallQuestion ? 97 : 74, !recallQuestion);
+            // ★ 2026-11-20：摘要从「可选、优先级 65」改成**必带**。
+            //   真机一天日志里被预算丢了 81 次 —— 长期记忆等于没有。
+            add("滚动摘要", summary, 89, false);
             add("重要旧话", important, 90, true);
             add("活动记录", activity, 70, true);
             // 心情 / 情绪是她“有性格”的一部分，不能一超预算就先丢 —— 丢了就变成客服腔。
@@ -758,7 +770,9 @@ namespace SwaetPet
                        + "**不许**装作没发生过、**不许**把旧事当新事、也**不许**完全无视记忆另起一个无关话题。",
             });
 
-            string assembled = SwaetContextAssembler.Assemble(parts, 2600, out var dropped);
+            // ★ 2026-11-20：预算 2600 → 3000。摘要现在必带（最多 600 字），
+            //   话题日记在「问以前」时也要整块进来；2600 会把它们重新挤掉。
+            string assembled = SwaetContextAssembler.Assemble(parts, 3000, out var dropped);
 
             if (dropped.Count > 0)
             {

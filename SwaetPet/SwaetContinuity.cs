@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace SwaetPet
 {
@@ -51,6 +52,7 @@ namespace SwaetPet
 
             var userLines = new List<string>();
             var herLines = new List<string>();
+            string lastUserRaw = "";
 
             for (int i = memory.History.Count - 1; i >= 0 && (userLines.Count < 2 || herLines.Count < 2); i--)
             {
@@ -60,13 +62,31 @@ namespace SwaetPet
                     continue;
 
                 if (m.IsUser && userLines.Count < 2)
+                {
+                    if (lastUserRaw.Length == 0)
+                        lastUserRaw = m.Content.Trim();
+
                     userLines.Insert(0, shortLine(m.Content));
+                }
 
                 if (!m.IsUser && herLines.Count < 2)
                     herLines.Insert(0, shortLine(m.Content));
             }
 
+            bool continueFromLast = IsShortAck(lastUserRaw);
+            string lastHer = LastHerLine(memory);
+
             var sb = new StringBuilder();
+
+            if (continueFromLast && lastHer.Length > 0)
+            {
+                sb.AppendLine("【他在接你上一条】");
+                sb.AppendLine($"他刚回的是「{lastUserRaw}」——这是在应你上一句，不是新话题。你上一条说的是：");
+                sb.AppendLine($"「{lastHer}」");
+                sb.AppendLine("→ 接着这条往下说：你刚才提的方案 / 答应要查要做的 / 让他选的那个选项，"
+                              + "现在直接说下一步或进展；不要只回「嗯 / 好」，不要重新开场，也不要反问他「怎么了」。");
+                sb.AppendLine();
+            }
 
             if (userLines.Count > 0 || herLines.Count > 0 || actions.Count > 0)
             {
@@ -118,6 +138,10 @@ namespace SwaetPet
                 return null;
 
             string newText = normalise(reply!);
+
+            // ★ 2026-11-20：只回一个「嗯 / 好」= 没接上她上一条（用户明确抱怨过）。
+            if (newText.Length <= 4 && IsShortAck(reply))
+                return "只回了一个「嗯 / 好」，没接上你上一条";
 
             if (newText.Length < 4)
                 return null;
@@ -181,8 +205,78 @@ namespace SwaetPet
         }
 
         public static string ReminderBlock(string reason)
-            => "【⚠️ 你上一句在重复】" + reason
-               + "\n换一种说法重说**一句**：换个开头、换个角度；别解释、别道歉、别把刚才那句再说一遍。";
+        {
+            // ★ 2026-11-20：只回一个「嗯 / 好」不是"重复"，是**没接上**——提醒的说法要不一样。
+            if (reason.StartsWith("只回了一个", StringComparison.Ordinal))
+            {
+                return "【⚠️ 你刚才只回了一个「嗯 / 好」，没接上你上一条】"
+                       + "\n重说：接着你上一条提的方案 / 答应要查要做的事往下说，直接说下一步或进展；"
+                       + "别再只回一个应声词，也别重新开场。";
+            }
+
+            return "【⚠️ 你上一句在重复】" + reason
+                   + "\n换一种说法重说**一句**：换个开头、换个角度；别解释、别道歉、别把刚才那句再说一遍。";
+        }
+
+        // ==================== 「嗯 / 好 / 继续」这种短应声 ====================
+
+        private static readonly string[] ack_words =
+        {
+            "嗯", "恩", "哦", "噢", "喔", "好", "好的", "好呀", "好吧", "好嘞", "行", "行吧", "行呀",
+            "可以", "对", "是", "是的", "没错", "继续", "接着", "然后", "然后呢", "接着呢",
+            "懂", "懂了", "明白", "明白了", "知道了", "收到", "ok", "okay", "嗯嗯", "好好", "行行", "对对",
+            "好继续", "嗯继续", "行继续", "你继续", "那你继续", "继续吧", "接着说", "你接着说",
+        };
+
+        /// <summary>
+        /// 「嗯 / 好 / 行 / 继续 / 然后呢」——这种短答复不是在开新话题，是在**应上一条**。
+        /// 用户 2026-11-20 抱怨：她上一条刚提了方案，他只回「嗯」，她就接不下去（只回一个「嗯」）。
+        /// </summary>
+        public static bool IsShortAck(string? text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return false;
+
+            string t = text.Trim();
+
+            foreach (char c in new[] { '。', '，', '！', '!', '？', '?', '…', '~', '、', ' ', '\t', '\n', '\r' })
+                t = t.Replace(c.ToString(), "");
+
+            if (t.Length == 0 || t.Length > 6)
+                return false;
+
+            foreach (string w in ack_words)
+            {
+                if (string.Equals(t, w, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>她上一条的完整原话（去掉开头括号动作），用于「接着上一条说」。</summary>
+        public static string LastHerLine(SwaetMemory? memory, int max = 160)
+        {
+            if (memory == null)
+                return "";
+
+            for (int i = memory.History.Count - 1; i >= 0; i--)
+            {
+                var m = memory.History[i];
+
+                if (m.IsScene || m.IsUser || string.IsNullOrWhiteSpace(m.Content))
+                    continue;
+
+                string t = Regex.Replace(m.Content.Replace("\n", " "), @"^[（(][^）)]*[）)]\s*", "").Trim();
+
+                if (t.Length == 0)
+                    continue;
+
+                return t.Length <= max ? t : t[..max] + "…";
+            }
+
+            return "";
+        }
 
         /// <summary>测试用：清空动作日志。</summary>
         public static void Reset() => actions.Clear();

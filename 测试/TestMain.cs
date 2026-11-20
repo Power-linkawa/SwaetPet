@@ -3922,7 +3922,7 @@ class TestMain
               && brainSource.Contains("fallbackQuery")
               && brainSource.Contains("fakeSearch")
               && File.ReadAllText(Path.Combine(sourceDir, "SwaetToolbox.cs"))
-                  .Contains("SwaetWeb.SearchAsync(config, query, token, question)")
+                  .Contains("SwaetWeb.ResearchAsync(config, query, question, token)")
               && File.ReadAllText(Path.Combine(sourceDir, "SwaetWeb.cs"))
                   .Contains("public static string Format("), "SwaetBrain.cs / SwaetToolbox.cs");
 
@@ -5122,6 +5122,91 @@ class TestMain
               && sys.Contains("【现在】", StringComparison.Ordinal)
               && sys.Contains("别拿去年当今年", StringComparison.Ordinal),
               $"今天 {DateTime.Now:yyyy-MM-dd}");
+
+        Console.WriteLine();
+        Console.WriteLine("[研究] 多角度搜索 / 网页链接 / 接话");
+
+        var angles = SwaetWeb.QueryAngles("ReeK - UTOPIA;OVERTURE 出处", "HARDCORE UTOPIA VI 专辑里有没有这首歌");
+
+        Check("一次没搜到时会换角度（专辑曲目 / site:genius.com / 歌词页）",
+              angles.Count >= 2
+              && angles.Any(a => a.Contains("tracklist", StringComparison.OrdinalIgnoreCase))
+              && angles.Any(a => a.Contains("site:genius.com", StringComparison.OrdinalIgnoreCase)),
+              string.Join(" | ", angles));
+
+        SwaetWeb.ResetSources();
+        SwaetWeb.NoteSources(new[]
+        {
+            new SwaetWeb.Hit("UTOPIA;OVERTURE - Genius", "歌词页", "https://genius.com/ReeK-utopia-overture-lyrics"),
+            new SwaetWeb.Hit("HARDCORE UTOPIA VI", "曲目表", "https://example.com/hcu6"),
+        });
+
+        Check("记下查到的网页，能直接回答「网址发出来」",
+              SwaetWeb.IsLinkRequest("网址发出来呗")
+              && SwaetWeb.IsLinkRequest("哪个网页")
+              && !SwaetWeb.IsLinkRequest("这图挺难的")
+              && SwaetWeb.BuildSourcesBlock().Contains("genius.com", StringComparison.Ordinal)
+              && SwaetWeb.BuildLinksNote(2).Contains("https://", StringComparison.Ordinal),
+              SwaetWeb.BuildSourcesBlock().Replace("\n", " / "));
+
+        SwaetContinuity.Reset();
+
+        var ackMem = new SwaetMemory();
+        ackMem.AddPlayer("HARDCORE UTOPIA VI 里到底有没有这首？");
+        ackMem.AddSwaet("我分两步：先查 HARDCORE UTOPIA VI 的曲目表，再上 Genius 找这首歌的页面。");
+        ackMem.AddPlayer("嗯");
+
+        string ackBlock = SwaetContinuity.BuildBlock(ackMem);
+
+        Check("他只回「嗯」时，把她上一条的完整方案带回上下文",
+              ackBlock.Contains("他在接你上一条", StringComparison.Ordinal)
+              && ackBlock.Contains("曲目表", StringComparison.Ordinal)
+              && SwaetContinuity.IsShortAck("嗯")
+              && SwaetContinuity.IsShortAck("好的。")
+              && !SwaetContinuity.IsShortAck("今天好累"),
+              ackBlock.Replace("\n", " / "));
+
+        Check("她只回一个「嗯」会被打回重说",
+              SwaetContinuity.Check("嗯。", ackMem) != null,
+              SwaetContinuity.Check("嗯。", ackMem) ?? "null");
+
+        Check("被打回时提示的是「接着上一条」而不是「别重复」",
+              SwaetContinuity.ReminderBlock("只回了一个「嗯 / 好」，没接上你上一条")
+                  .Contains("接着你上一条", StringComparison.Ordinal),
+              SwaetContinuity.ReminderBlock("只回了一个「嗯 / 好」，没接上你上一条"));
+
+        Check("接话时长度提示改成「接着说下去」",
+              SwaetLength.BuildPromptBlock(0, 5, 18, continuePrevious: true).Contains("接着你上一条", StringComparison.Ordinal)
+              && !SwaetLength.BuildPromptBlock(0, 5, 18).Contains("接着你上一条", StringComparison.Ordinal),
+              SwaetLength.BuildPromptBlock(0, 5, 18, continuePrevious: true));
+
+        Check("「alpha / technic」这类图内追问算数据问题（不会掉进「走神了」）",
+              SwaetRemarkGate.AsksAboutMapFacts("这图应该有alpha了吧")
+              && SwaetRemarkGate.AsksAboutMapFacts("technic")
+              && !SwaetRemarkGate.AsksAboutMapFacts("这张图挺难的"),
+              "alpha / technic");
+
+        Check("说「搜了圈 / 翻不到」也算查过 / 放弃（会被逼着换角度重查）",
+              SwaetWeb.ClaimsSearch("我搜了圈，没人排过这个榜")
+              && SwaetWeb.LooksLikeSearchRefusal("我翻不到那张专辑的曲目")
+              && SwaetWeb.LooksLikeSearchRefusal("这张图没收录"),
+              "搜了圈 / 翻不到 / 没收录");
+
+        Check("问「来源是哪里」不会被当成要链接（不会拿 URL 抢答）",
+              !SwaetWeb.IsLinkRequest("这首歌来源是哪里")
+              && SwaetWeb.IsLinkRequest("把网址发出来"),
+              "来源 vs 网址");
+
+        Check("换角度会优先拿原话里的专辑名去搜",
+              SwaetWeb.QueryAngles("ReeK UTOPIA;OVERTURE 专辑", "HARDCORE UTOPIA VI 里有没有这首")
+                  .Any(a => a.Equals("HARDCORE UTOPIA VI tracklist", StringComparison.OrdinalIgnoreCase)),
+              string.Join(" | ", SwaetWeb.QueryAngles("ReeK UTOPIA;OVERTURE 专辑", "HARDCORE UTOPIA VI 里有没有这首")));
+
+        SwaetWeb.ResetSources();
+
+        Check("没查过网页时不会硬编链接",
+              SwaetWeb.BuildLinksNote(3).Length == 0 && SwaetWeb.BuildSourcesBlock().Length == 0,
+              "空");
     }
 
     /// <summary>从可执行文件所在目录往上找插件源码目录（<c>SwaetPet\SwaetPet.csproj</c> 那一层）。</summary>

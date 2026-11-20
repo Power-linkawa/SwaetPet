@@ -656,6 +656,36 @@ namespace SwaetPet
             return false;
         }
 
+        /// <summary>
+        /// 「这句是在问这张图的**硬数据**吗」——键型名 / 档位名（alpha / beta / reform / dan）/
+        /// 「有没有 alpha」「technic 占多少」这类。
+        ///
+        /// 2026-11-20 真机：他在选歌界面问「这图应该有alpha了吧」「technic」，
+        /// 旧逻辑当成「随口评价」，不给她谱面数据；闸门又逼她报数 → 她只能回「刚才走神了，你再说一次？」。
+        /// 现在这类追问一律按「图内数据问题」处理，把当前谱面数据带进上下文。
+        /// </summary>
+        public static bool AsksAboutMapFacts(string? userText)
+        {
+            if (string.IsNullOrWhiteSpace(userText))
+                return false;
+
+            foreach (string mark in map_fact_marks)
+            {
+                if (userText!.Contains(mark, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>「图内硬数据」的标记（见 <see cref="AsksAboutMapFacts"/>）。</summary>
+        private static readonly string[] map_fact_marks =
+        {
+            "alpha", "beta", "gamma", "reform", "dan", "段位", "档位", "米档", "面档",
+            "键型", "占比", "technic", "minijack", "jumpstream", "chordjack", "handstream",
+            "trill", "jack", "stream", "rework", "多少星", "星数",
+        };
+
         /// <summary>「他问的是游戏里的事」的标记（见 <see cref="AsksAboutGame"/>）。</summary>
         private static readonly string[] game_topic_marks =
         {

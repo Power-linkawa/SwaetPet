@@ -118,8 +118,15 @@ namespace SwaetPet
         /// 给她看的一句"这次回多长"。用中文数字，**不写阿拉伯数字** ——
         /// 数字闸门的允许集合就是从 system 里取的，写个"45"她就能随便说 45。
         /// </summary>
-        public static string BuildPromptBlock(int score, int min, int max)
+        public static string BuildPromptBlock(int score, int min, int max, bool continuePrevious = false)
         {
+            if (continuePrevious)
+            {
+                return "【他在接你上一条】这句不是新话题：他刚在应你上一条（可能只回了「嗯 / 好」）。"
+                       + "接着你上一条说下去 —— 刚才提的方案 / 答应要查要做的事，直接说下一步或进展；"
+                       + "不要只回「嗯 / 好」，不要重新开场。回**两到四句**，把这件事说完整，别写成总结。";
+            }
+
             string mood = score switch
             {
                 <= 0 => "他就丢了几个字，没什么信息",

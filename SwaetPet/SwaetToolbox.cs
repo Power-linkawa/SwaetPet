@@ -79,13 +79,9 @@ namespace SwaetPet
                 return cached;
             }
 
-            var found = await SwaetWeb.SearchAsync(config, query, token, question).ConfigureAwait(false);
-
-            SwaetLog.Log($"[工具] 查「{query}」→ {found.Provider} {found.Hits.Count} 条"
-                         + (found.Answer.Length > 0 ? "（带 AI 归纳答案）" : "")
-                         + $"（{found.Error ?? "正常"}）");
-
-            string block = SwaetWeb.Format(query, found.Hits, found.Provider, found.Error, found.Answer);
+            // ★ 2026-11-20：0 条时自动换角度（专辑曲目 / site: / 歌词页），
+            //   不再一次没搜到就把「找不到」丢给主人。
+            string block = await SwaetWeb.ResearchAsync(config, query, question, token).ConfigureAwait(false);
             SwaetWeb.Remember(query, block);
             return block;
         }

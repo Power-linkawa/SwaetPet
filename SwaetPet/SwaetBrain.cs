@@ -1099,7 +1099,11 @@ namespace SwaetPet
                 // ★ 「他没问数据，她却念了一串数据」（用户 2026-10-02：
                 //   「随便评价几句『这图挺难的』她也会跳出 rework 的数据」）。
                 //   只对**聊天**判（评论那条路的 user 是场景说明，不是主人原话）。
-                bool unsolicited = !string.IsNullOrEmpty(rawUserText)
+                // ★ 2026-11-20：问「alpha / technic / 键型」这类图内硬数据时，不算「随口评价」。
+                bool asksMapFacts = !string.IsNullOrEmpty(rawUserText)
+                                     && SwaetRemarkGate.AsksAboutMapFacts(rawUserText);
+
+                bool unsolicited = !asksMapFacts && !string.IsNullOrEmpty(rawUserText)
                                    && SwaetRemarkGate.IsBareRemark(rawUserText)
                                    && SwaetRemarkGate.DumpsData(reply?.Text);
 
@@ -1132,6 +1136,7 @@ namespace SwaetPet
                                  && (SwaetRemarkGate.AsksForFullReport(rawUserText)
                                      || SwaetRemarkGate.AsksForDifficulty(rawUserText)
                                      || SwaetRemarkGate.AsksAboutSegments(rawUserText)
+                                     || asksMapFacts
                                      || MapDifficulty.AsksAboutPattern(rawUserText, report));
 
                 bool reportDumped = !dataAsked && !judgement && report != null
@@ -1316,6 +1321,7 @@ namespace SwaetPet
                                       && (SwaetRemarkGate.AsksForFullReport(rawUserText)
                                           || SwaetRemarkGate.AsksForDifficulty(rawUserText)
                                           || SwaetRemarkGate.AsksAboutSegments(rawUserText)
+                                          || asksMapFacts
                                           || MapDifficulty.AsksAboutPattern(rawUserText, report));
 
                 bool reportDumpedAgain = !dataAskedAgain && !judgement && report != null
@@ -1863,9 +1869,17 @@ namespace SwaetPet
                 }
             }
 
+            // ★ 2026-11-20：问 alpha / technic / 具体键型这些图内硬数据，也算「在问游戏里的事」，
+            //   否则谱面数据根本不进上下文，闸门却逼她报数 → 只能回「刚才走神了」。
+            bool asksMapFacts = SwaetRemarkGate.AsksAboutMapFacts(text);
+
+            if (asksMapFacts)
+                SwaetLog.Log("[聊天] 这句是图内硬数据追问（alpha / 键型 / 档位…）→ 把当前谱面数据带进上下文");
+
             bool gameQuestion = !asksProfile
                                 && (SwaetRemarkGate.AsksAboutGame(text)
-                                    || SwaetRemarkGate.AsksAboutSegments(text));
+                                    || SwaetRemarkGate.AsksAboutSegments(text)
+                                    || asksMapFacts);
 
             // ★ 2026-11-06：先分「谱面推荐 / 音乐推荐 / 其他推荐」。
             //   以前只要句子里有「推荐」就按谱面推荐走，连「推荐一个 nanahira 的歌」
@@ -2468,9 +2482,20 @@ namespace SwaetPet
                 // ★ 第 3 条：把「刚才说过 / 做过什么」和"别重复"的清单带上；
                 //   第 2 条：这一句该说多长；第 1 条：他刚才的要求（含这一句的处理结果）。
                 string extras = SwaetContinuity.BuildBlock(memory);
+
+                // ★ 2026-11-20：把刚才查到的网页（标题 + 链接）也带上，他追问「网址」时她能直接贴。
+                string sourcesBlock = SwaetWeb.BuildSourcesBlock();
+
+                if (sourcesBlock.Length > 0)
+                    extras = extras.Length > 0 ? extras + "\n\n" + sourcesBlock : sourcesBlock;
+
+                bool continuePrevious = SwaetContinuity.IsShortAck(text);
+
+                if (continuePrevious)
+                    SwaetLog.Log("[接话] 他这句是短应声（嗯 / 好 / 继续）→ 带上你上一条的完整方案，接着说下去");
                 string behaviorBlock = SwaetBehavior.PromptBlock();
                 string requestBlock = SwaetRequest.BuildPromptBlock();
-                string lengthBlock = SwaetLength.BuildPromptBlock(infoScore, lengthMin, lengthMax);
+                string lengthBlock = SwaetLength.BuildPromptBlock(infoScore, lengthMin, lengthMax, continuePrevious);
 
                 foreach (string part in new[] { behaviorBlock, requestBlock, lengthBlock })
                 {
@@ -2671,13 +2696,10 @@ namespace SwaetPet
                 {
                     try
                     {
-                        var found = await SwaetWeb.SearchAsync(config, wantSearch, token, text).ConfigureAwait(false);
-                        SwaetLog.Log($"[搜索] 她自己要求查「{wantSearch}」→ {found.Provider} 查到 {found.Hits.Count} 条"
-                                     + (found.Answer.Length > 0 ? "（带 AI 归纳答案）" : "")
-                                     + $"（{found.Error ?? "正常"}）");
+                        string block = await SwaetWeb.ResearchAsync(config, wantSearch, text, token).ConfigureAwait(false);
+                        SwaetLog.Log($"[搜索] 她自己要求查「{wantSearch}」→ 资料 {block.Length} 字"
+                                     + (block.Contains("换了个问法", StringComparison.Ordinal) ? "（换了角度）" : ""));
 
-                        string block = SwaetWeb.Format(wantSearch, found.Hits, found.Provider, found.Error, found.Answer);
-                        SwaetWeb.Remember(wantSearch, block);
                         string userWithResults = user + "\n\n" + block;
                         var again = await client.AskAsync(systemThis, history, userWithResults, token, chatTemperature,
                                                           origin: "聊天·查完重说",
@@ -2718,9 +2740,7 @@ namespace SwaetPet
                         {
                             SwaetLog.Log($"[搜索] 她声称查过 / 说搜不到但这一轮没搜 → 补搜「{retryQuery}」");
 
-                            var found = await SwaetWeb.SearchAsync(config, retryQuery, token, text).ConfigureAwait(false);
-                            string block = SwaetWeb.Format(retryQuery, found.Hits, found.Provider, found.Error, found.Answer);
-                            SwaetWeb.Remember(retryQuery, block);
+                            string block = await SwaetWeb.ResearchAsync(config, retryQuery, text, token).ConfigureAwait(false);
 
                             string withResults = systemThis + "\n\n" + block;
                             var again = await client.AskAsync(withResults, history, user, token, chatTemperature,
@@ -2734,7 +2754,7 @@ namespace SwaetPet
                                 systemThis = withResults;
                                 searched = true;
                                 SwaetContinuity.Note($"上网查了「{retryQuery}」");
-                                SwaetLog.Log($"[搜索] 补搜后重说：{found.Provider} 查到 {found.Hits.Count} 条");
+                                SwaetLog.Log($"[搜索] 补搜后重说：资料 {block.Length} 字");
                             }
                         }
                         catch (Exception e)
@@ -2885,6 +2905,16 @@ namespace SwaetPet
                                  + (string.IsNullOrWhiteSpace(reply.Text) ? "，改走代码回答" : ""));
                 }
 
+                // ★ 2026-11-20：他直接问「网址 / 链接」时，用刚才真实查到的网页回答，
+                //   别再让她说「我这边没存下来 / 没法在后台一直弄」。
+                if (reply != null && SwaetWeb.IsLinkRequest(text)
+                    && !reply.Text.Contains("http", StringComparison.OrdinalIgnoreCase)
+                    && SwaetWeb.BuildLinksNote(3) is { Length: > 0 } links)
+                {
+                    SwaetLog.Log("[搜索] 他要链接 → 直接用刚才查到的网页回答");
+                    reply.Text = "刚才查到的：\n" + links;
+                }
+
                 // ★ 2026-11-07：她连续说「账号摸不着 / 只读得到屏幕」时，别让她继续错下去。
                 //   账号数据已经在【主人账号】里，这里用代码直接回一句；正常回答不碰。
                 if (asksProfile && friendMatch == null && playerName == null && reply != null
@@ -2901,7 +2931,7 @@ namespace SwaetPet
                 {
                     reply.Text = SwaetRequest.Soften(reply.Text);
 
-                    if (infoScore <= 1)
+                    if (infoScore <= 1 && !continuePrevious)
                         reply.Text = SwaetLength.FitShort(reply.Text, lengthMax, infoScore <= 0 ? 1.2 : 1.6);
 
                     reply.Text = SwaetSpeech.Naturalize(reply.Text);
@@ -2915,8 +2945,30 @@ namespace SwaetPet
                     reply.Text = SwaetBehavior.ApplyToReply(reply.Text);
 
                     // 他发得短，就别回一段小作文；数据 / 请求不受这条限制。
-                    if (dialogueState.MirrorMax > 0)
+                    if (dialogueState.MirrorMax > 0 && !continuePrevious)
                         reply.Text = SwaetLength.FitShort(reply.Text, dialogueState.MirrorMax, 1.35);
+                }
+
+                // ★ 2026-11-20：空回答先重试一次，别直接一句「走神了」把话题打断。
+                if (!dryRun && (reply == null || string.IsNullOrWhiteSpace(reply.Text)))
+                {
+                    try
+                    {
+                        var again = await client.AskAsync(
+                            systemThis + "\n\n（你上一条没生成出内容。这次直接说一句完整的话，别空着，也别道歉。）",
+                            history, user, token, chatTemperature, picture,
+                            origin: "聊天·空回答重试", maxTokens: 300, thinking: false).ConfigureAwait(false);
+
+                        if (again != null && !string.IsNullOrWhiteSpace(again.Text))
+                        {
+                            reply = again;
+                            SwaetLog.Log("[聊天] 空回答 → 重试拿到了一句完整的话");
+                        }
+                    }
+                    catch (Exception e)
+                    {
+                        SwaetLog.Warn(e, "[聊天] 空回答重试失败");
+                    }
                 }
 
                 if (reply == null || string.IsNullOrWhiteSpace(reply.Text))

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace SwaetPet
@@ -166,6 +167,25 @@ namespace SwaetPet
                 return true;
 
             return !digit_re.IsMatch(said);
+        }
+
+        /// <summary>
+        /// 她拒答 / 打岔时，带着真实画像让她**自己重说一句**（2026-11-21）。
+        /// 不再直接把代码拼的「你 pp 11,014。」甩出去 —— 那是关键词查表，不带语气也不带刚才的话。
+        /// </summary>
+        public static string RetryHint(string? profile, string? userText)
+        {
+            if (string.IsNullOrWhiteSpace(profile))
+                return "";
+
+            var sb = new StringBuilder();
+            sb.AppendLine();
+            sb.AppendLine("（⚠️ 你刚才在拒答 / 打岔。他的账号数据就在下面，**照着回答他这一句**：");
+            sb.AppendLine("【主人账号】" + profile!.Trim());
+            sb.AppendLine("他这一句问的是：" + (userText ?? "").Trim());
+            sb.AppendLine("用你平时对他说话的语气，**一两句**把问的那项说清楚（可以带一点你的反应）；"
+                          + "别报成报表，别再说「看不到 / 摸不着 / 只读得到屏幕」。）");
+            return sb.ToString();
         }
 
         /// <summary>

@@ -697,6 +697,13 @@ namespace SwaetPet
             return sb.ToString().TrimEnd();
         }
 
+        /// <summary>他要链接、可她没贴时：让她带着刚查到的网页自己重说一句（别用罐头）。</summary>
+        public static string LinkRetryHint(string links)
+            => "\n\n（⚠️ 他这一句要的是**网址 / 链接**。你刚才真的查到了这些网页：\n"
+               + links
+               + "\n**用你自己的话**把链接给他（可以说「刚看的这个」），一两句；"
+               + "别再说「没存下来 / 没法给」，也别把整个搜索结果念一遍。）";
+
         /// <summary>从她的话里抠出「我要查什么」（`[[search: …]]` 由 DeepSeekClient 解析，这里只处理他明说的情况）。</summary>
         public static string? QueryFromUserText(string? text, string? subject = null)
         {

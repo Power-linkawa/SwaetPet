@@ -1070,6 +1070,7 @@ namespace SwaetPet
         public List<ChatMessage> SnapshotForRequest(int maxMessages = 0)
         {
             int dataDumps = 0;
+            int toneFixed = 0;
             int scenes = 0;
             long prevAt = 0;
             bool first = true;
@@ -1096,7 +1097,14 @@ namespace SwaetPet
 
                 string content = h.Content;
 
-                if (!h.IsUser && IsDataDump(content))
+                if (!h.IsUser && SwaetToneGate.NeedsSanitize(content))
+                {
+                    // ★ 2026-11-21：她以前说过「这张你本来就该收 / 0 miss 还 FC…」——
+                    //   原样喂回去等于自己教自己继续说。先洗掉禁句 / 成绩单朗读。
+                    content = SwaetToneGate.Sanitize(content);
+                    toneFixed++;
+                }
+                else if (!h.IsUser && IsDataDump(content))
                 {
                     content = DataDumpPlaceholder;
                     dataDumps++;
@@ -1122,6 +1130,12 @@ namespace SwaetPet
             {
                 SwaetLog.Log($"[记忆] 本次请求把 {dataDumps} 条念过数据的旧回答改成了占位句"
                              + "（保留轮次，免得下一句接不上；数字一个都不留）");
+            }
+
+            if (toneFixed > 0)
+            {
+                SwaetLog.Log($"[记忆] 本次请求把 {toneFixed} 条「该收 / 念成绩」的旧回答洗成了中性说法"
+                             + "（不让她照着自己以前那句学）");
             }
 
             if (scenes > 0)
@@ -1207,7 +1221,7 @@ namespace SwaetPet
             sb.AppendLine("【你刚才说过的话（逐字，主人回头问起就照着答）】");
 
             foreach (var m in mine)
-                sb.AppendLine($"- （{RelativeLabel(m)}）" + m.Content.Trim());
+                sb.AppendLine($"- （{RelativeLabel(m)}）" + SwaetToneGate.Sanitize(m.Content).Trim());
 
             sb.Append("⚠️ 上面是**你自己说过的话**，不是数据：主人问「你刚才说什么 / 你刚说的那个是什么意思」就照它答，");
             sb.Append("**不许说不记得、不许换话题**；里面的数字/档位是**当时**的，不许当成本局或这张图的数据再念一遍");
@@ -1242,7 +1256,7 @@ namespace SwaetPet
 
             foreach (var m in scenes)
             {
-                string text = m.Content.Trim().Replace("\n", " ");
+                string text = SwaetToneGate.Sanitize(m.Content).Trim().Replace("\n", " ");
 
                 // 场上事件（[miss 3] / [断连…] 这种）只保留事件标签，别把整张图的数据再灌一遍
                 if (m.IsUser)
@@ -1387,7 +1401,8 @@ namespace SwaetPet
                + "+ 这次对话里我给你的上下文（图的数据、你的状态、他自己填的东西）。\n"
                + "- ⚠️ **不在这上面的，一个字都不许编**：不许说「我记得你以前…」（上面没有就是没有）、"
                + "不许编别人的事、也不许编网上/新闻/赛事的具体内容（你**没有联网**）。\n"
-               + "- 拿不准就如实说（「我这边没有这个」「记不清了，你再说一遍」）—— 比编了强。\n"
+               + "- 拿不准**先翻一遍上面的记忆块和他这一句**（包括更早以前聊过的事）；"
+               + "真没有就如实说没记住 / 不确定，比编了强 —— 但**别一开口就用「我这边没有」打发他**。\n"
                + "- **时间标注要用起来**：标「刚刚 / 几分钟前」的是刚发生的，标「昨天 / N 天前」的是旧的，"
                + "别把旧的当成刚说的、也别把刚说的当成老黄历。";
 
@@ -1515,7 +1530,9 @@ namespace SwaetPet
             sb.AppendLine("【你们此刻正在聊的话题（**最高优先级**，先接这个）】");
 
             foreach (var m in recent)
-                sb.AppendLine($"- {(m.IsUser ? "主人" : "你")}（{RelativeLabel(m)}）：" + m.Content.Trim().Replace("\n", " "));
+                sb.AppendLine($"- {(m.IsUser ? "主人" : "你")}（{RelativeLabel(m)}）："
+                              + (m.IsUser ? m.Content.Trim() : SwaetToneGate.Sanitize(m.Content).Trim())
+                                         .Replace("\n", " "));
 
             sb.AppendLine("⚠️ 你这一句**必须接着这里**说 —— 他刚问的 / 刚说的那个，就是你该答的那件事。");
             sb.AppendLine("⚠️ **不许另起话题**，也不许把下面【回答时先依据这些】里的**旧事**拿出来当新话题：");
@@ -1565,6 +1582,9 @@ namespace SwaetPet
                                //    等于把「（凑近屏幕）Hitsugi to Futago ~ Epsilon ~，米档位 Epsilon mid/high…」
                                //    当范文摆在她眼前（真机就是这么被复述走的）。见 IsDataDump。
                                .Where(m => !IsDataDump(m.Content))
+                               // ★ 2026-11-21：说过「该收 / 能收」或一句念一串成绩的旧回答，
+                               //   也不能当"最近开头"的范文（等于教她继续说）。
+                               .Where(m => !SwaetToneGate.NeedsSanitize(m.Content))
                                // ⚠️ 带数字的句子也**不做范文**：那种基本是"3.35 星 / 195 BPM / 99.99%"
                                //    这类成绩或难度播报，学过去只会让她复述旧数（真机实锤见 SwaetStaleNameGate）。
                                .Where(m => !hasDigit(m.Content))

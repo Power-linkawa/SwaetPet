@@ -766,9 +766,12 @@ namespace SwaetPet
         /// <summary>
         /// 身体部位被摸（头 / 脸 / 肩 / 手臂 / 手 / 腰 / 大腿 / 小腿 / 脚）。
         ///
-        /// 和摸头不同：这里**不走 AI**，用 <see cref="SwaetPetting"/> 的组合台词即时回应，
-        /// 所以不会有等待、也不会因为接口失败变成固定台词；每个部位有几百种组合并避开最近说过的。
-        /// 好感不够时会拒绝、不加好感，而且判定要求更高（见 PetOverlay.pollPetStroke）。
+        /// ★ 2026-11-21（用户：「不要识别到关键词 / 事件就触发定式回答」「任何时候都要结合记忆」）：
+        ///   以前这里**不走 AI**，用 <see cref="SwaetPetting"/> 的组合台词即时回应 ——
+        ///   摸肩膀永远是「唔……那里酸酸的」，完全不管刚才在聊什么。
+        ///   现在改成和摸头同一条 <see cref="SwaetBrain.Comment"/> 路径：
+        ///   system 里有当前话题 / 长期记忆 / 最近对话，她按此刻的事现说一句；
+        ///   那套组合台词只在接口失败时兜底。
         /// </summary>
         public void PetBodyPart(string partId)
         {
@@ -804,6 +807,20 @@ namespace SwaetPet
 
             petPartCount++;
 
+            // 走 AI：和摸头同一条路径（Comment 自己会把这次被摸登记进短期记忆）。
+            if (Brain != null)
+            {
+                Brain.Comment(new SwaetScene
+                {
+                    Type = accepted ? "pet" : "pet_refuse",
+                    Part = zone.Name,
+                    Count = petPartCount,
+                }, force: true, interactive: true);
+
+                return;
+            }
+
+            // 没有 Brain（极旧调用 / 初始化失败）才用组合台词兜底。
             string line = SwaetPetting.Line(zone, accepted, Config.Favor, DateTime.Now, overlay.CurrentOutfitId);
 
             if (overlay.Say(line) && Config.ChatVoice)

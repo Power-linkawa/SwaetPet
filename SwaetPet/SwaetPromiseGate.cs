@@ -40,6 +40,25 @@ namespace SwaetPet
         public static bool IsDefensive(string? reply)
             => !string.IsNullOrWhiteSpace(reply) && defensive.IsMatch(reply!);
 
+        /// <summary>被抓包时的重说提示：让她自己认，不用固定台词。</summary>
+        public static string ApologyHint(bool localMapStyle)
+            => "\n\n（⚠️ 他刚抓到你根本没在查 / 只是拿假进度拖他。**先用你自己的话认**"
+               + "（别反问「你心里没数」、别装委屈、别把自己说成受害者），"
+               + "再说你现在**真能做什么**"
+               + (localMapStyle
+                   ? "（只能按标签 / 星数 / 键数查，查不到就说没有）。"
+                   : "（给他一个具体条件，现在就能查；查不到就直说）。")
+               + "一两句，别背现成模板。）";
+
+        /// <summary>假进度被抓后的重说提示：如实说能力边界，但用自己的话。</summary>
+        public static string HonestHint(bool localMapStyle)
+            => "\n\n（⚠️ 你上一句说「还在翻 / 快好了」——可这一轮你**没有真实检索、也没有本地结果**，"
+               + "你根本没有后台任务。**用你自己的话**如实说这一点，再给他一个你现在真能做的办法"
+               + (localMapStyle
+                   ? "（按标签 / 星数 / 键数查；标签里没有就说没有）。"
+                   : "（让他给一个具体条件，你现在就查；查不到就直说）。")
+               + "别用「我这边没法…」这句固定话，一两句。）";
+
         /// <summary>被抓包时先认错，再说现在真能做什么。</summary>
         public static string Apology(bool localMapStyle)
         {

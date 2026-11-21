@@ -351,7 +351,7 @@ namespace SwaetPet
                 // 没填 Key：第一次直接提醒去哪填，之后用本地台词垫场
                 string line = !keyHintShown
                     ? "唔…你还没给我 API Key 呢。按 Ctrl+Shift+J 打开侧边栏，在「设置 → 智能」里填一下，我就能吐槽了。"
-                    : Persona.FallbackLine(config.Favor, scene.Type);
+                    : Persona.FallbackLine(config.Favor, scene.Type, scene.Part);
 
                 keyHintShown = true;
                 overlay.Say(line);
@@ -497,6 +497,53 @@ namespace SwaetPet
                         }
                     }
 
+                    // ★ 2026-11-21（用户：检查旧优化有没有被顶掉）：
+                    //   长期记忆里他早定过「打图时不许说你该收/能收」，
+                    //   可 PlayerLevel 的提示词一直教她「可以自然地说这张你该收」，把禁令顶掉了。
+                    //   11-21 13:00 真机就说了「这张你本来就该收」。提示词已改，这里再兜一道。
+                    if (SwaetToneGate.FindForbidden(reply.Text) is { } bannedTone)
+                    {
+                        SwaetLog.Log($"[评论] 说了禁句「{bannedTone}」（该收/能收/收歌）→ 让她重说");
+
+                        var toneRetry = await client.AskAsync(
+                                system + "\n\n" + SwaetToneGate.ForbiddenWarning(bannedTone),
+                                history, user, token, sceneTemperature, imageDataUrl,
+                                origin: "打图评价·禁句重说", maxTokens: commentMaxTokens, thinking: false)
+                            .ConfigureAwait(false);
+
+                        if (toneRetry != null && !string.IsNullOrWhiteSpace(toneRetry.Text))
+                            reply = toneRetry;
+
+                        reply.Text = SwaetRequest.Soften(reply.Text);
+
+                        if (SwaetToneGate.FindForbidden(reply.Text) is { } stillBanned)
+                        {
+                            SwaetLog.Log($"[评论] 重说又用了「{stillBanned}」→ 这条不说了");
+                            post(() => Busy = false);
+                            return;
+                        }
+                    }
+
+                    // ★ 2026-11-21（用户：「打图的评价没必要把信息都完整复制念出来」）：
+                    //   一句里报了 acc / 连 / miss / FC 两类以上 → 让她只挑一个在意的点说。
+                    int metricKinds = SwaetToneGate.CountMetrics(reply.Text);
+
+                    if (metricKinds >= 2)
+                    {
+                        SwaetLog.Log($"[评论] 一句里念了 {metricKinds} 类成绩数据 → 让她挑一个说");
+
+                        var reciteRetry = await client.AskAsync(
+                                system + "\n\n" + SwaetToneGate.ReciteWarning(),
+                                history, user, token, sceneTemperature, imageDataUrl,
+                                origin: "打图评价·别念成绩", maxTokens: commentMaxTokens, thinking: false)
+                            .ConfigureAwait(false);
+
+                        if (reciteRetry != null && !string.IsNullOrWhiteSpace(reciteRetry.Text))
+                            reply = reciteRetry;
+
+                        reply.Text = SwaetRequest.Soften(reply.Text);
+                    }
+
                     // ★ 用户 2026-10-24（上下文）：她已经问过两遍「饭吃了没」、他也没接 ——
                     //   这一条评论就**别说了**。真人不会每两分钟催同一件事；
                     //   以前评论这条路没有"别念叨"的检查，所以她能在聊天和评论里连催四遍（真机日志实锤）。
@@ -571,7 +618,7 @@ namespace SwaetPet
 
                     if (reply == null || string.IsNullOrWhiteSpace(reply.Text))
                     {
-                        string fallback = Persona.FallbackLine(config.Favor, scene.Type);
+                        string fallback = Persona.FallbackLine(config.Favor, scene.Type, scene.Part);
 
                         // ⚠️ 只有真的说出来了才念语音（她不在画面上时 Say 会返回 false）
                         if (overlay.Say(fallback) && config.CommentVoice)
@@ -2780,17 +2827,59 @@ namespace SwaetPet
 
                 // ★ 2026-11-14 真机：她连续几分钟「在翻 / 快好了 / 就差最后两首」，
                 //   但这一轮既没联网、也没查本地资料 —— 没有后台任务，只是拿假进度拖人。
-                //   没有真实结果时，把“在翻”换成实话。
+                // ★ 2026-11-21（用户：「不要触发定式回答」「结合记忆和上一句」）：
+                //   以前这里直接换成写死的「我这边没法在后台一直弄这个」。
+                //   现在先让她带着上下文**自己重说一句**；只有接口失败才用罐头兜底。
                 if (accusedOfLying && reply != null && SwaetPromiseGate.IsDefensive(reply.Text))
                 {
-                    SwaetLog.Log("[诚实] 他被抓包后她还在嘴硬 → 改成先承认，再说能做什么");
-                    reply.Text = SwaetPromiseGate.Apology(asksLocalMapStyle);
+                    SwaetLog.Log("[诚实] 他被抓包后她还在嘴硬 → 让她自己先认，再说能做什么");
+
+                    try
+                    {
+                        var apologyAgain = await client.AskAsync(
+                                systemThis + "\n\n" + SwaetPromiseGate.ApologyHint(asksLocalMapStyle),
+                                history, user, token, chatTemperature, picture,
+                                origin: "聊天·认错重说", maxTokens: Math.Max(chatMaxTokens, 220), thinking: chatThinking)
+                            .ConfigureAwait(false);
+
+                        if (apologyAgain != null && !string.IsNullOrWhiteSpace(apologyAgain.Text))
+                            reply = apologyAgain;
+                        else
+                            reply.Text = SwaetPromiseGate.Apology(asksLocalMapStyle);
+                    }
+                    catch (Exception e)
+                    {
+                        SwaetLog.Warn(e, "[诚实] 认错重说失败（用兜底）");
+                        reply.Text = SwaetPromiseGate.Apology(asksLocalMapStyle);
+                    }
+
+                    reply.Text = SwaetRequest.Soften(reply.Text);
                 }
                 else if (!searched && !infoUsed && reply != null && !string.IsNullOrWhiteSpace(reply.Text)
                          && SwaetPromiseGate.Find(reply.Text) is { } stall)
                 {
-                    SwaetLog.Log($"[诚实] 她没真的在后台查，却说了「{stall}」→ 改成如实说能力边界");
-                    reply.Text = SwaetPromiseGate.Honest(asksLocalMapStyle);
+                    SwaetLog.Log($"[诚实] 她没真的在后台查，却说了「{stall}」→ 让她自己如实说能力边界");
+
+                    try
+                    {
+                        var honestAgain = await client.AskAsync(
+                                systemThis + "\n\n" + SwaetPromiseGate.HonestHint(asksLocalMapStyle),
+                                history, user, token, chatTemperature, picture,
+                                origin: "聊天·假进度重说", maxTokens: Math.Max(chatMaxTokens, 240), thinking: chatThinking)
+                            .ConfigureAwait(false);
+
+                        if (honestAgain != null && !string.IsNullOrWhiteSpace(honestAgain.Text))
+                            reply = honestAgain;
+                        else
+                            reply.Text = SwaetPromiseGate.Honest(asksLocalMapStyle);
+                    }
+                    catch (Exception e)
+                    {
+                        SwaetLog.Warn(e, "[诚实] 假进度重说失败（用兜底）");
+                        reply.Text = SwaetPromiseGate.Honest(asksLocalMapStyle);
+                    }
+
+                    reply.Text = SwaetRequest.Soften(reply.Text);
                 }
 
                 // 先用代码做掉一部分"答应过的事"：去掉括号动作 / 换掉骂人词。
@@ -2921,22 +3010,68 @@ namespace SwaetPet
 
                 // ★ 2026-11-20：他直接问「网址 / 链接」时，用刚才真实查到的网页回答，
                 //   别再让她说「我这边没存下来 / 没法在后台一直弄」。
+                // ★ 2026-11-21：先把链接交给她、让她用自己的话回；接口失败才直接贴。
                 if (reply != null && SwaetWeb.IsLinkRequest(text)
                     && !reply.Text.Contains("http", StringComparison.OrdinalIgnoreCase)
                     && SwaetWeb.BuildLinksNote(3) is { Length: > 0 } links)
                 {
-                    SwaetLog.Log("[搜索] 他要链接 → 直接用刚才查到的网页回答");
-                    reply.Text = "刚才查到的：\n" + links;
+                    SwaetLog.Log("[搜索] 他要链接 → 带着刚查到的网页让她重说");
+
+                    try
+                    {
+                        var linkAgain = await client.AskAsync(
+                                systemThis + "\n\n" + SwaetWeb.LinkRetryHint(links),
+                                history, user, token, chatTemperature, picture,
+                                origin: "聊天·链接重说", maxTokens: Math.Max(chatMaxTokens, 260), thinking: chatThinking)
+                            .ConfigureAwait(false);
+
+                        if (linkAgain != null && !string.IsNullOrWhiteSpace(linkAgain.Text))
+                            reply = linkAgain;
+                        else
+                            reply.Text = "刚才查到的：\n" + links;
+                    }
+                    catch (Exception e)
+                    {
+                        SwaetLog.Warn(e, "[搜索] 链接重说失败（直接贴链接）");
+                        reply.Text = "刚才查到的：\n" + links;
+                    }
+
+                    reply.Text = SwaetRequest.Soften(reply.Text);
                 }
 
                 // ★ 2026-11-07：她连续说「账号摸不着 / 只读得到屏幕」时，别让她继续错下去。
-                //   账号数据已经在【主人账号】里，这里用代码直接回一句；正常回答不碰。
+                // ★ 2026-11-21（用户：「不要触发定式回答」「任何时候都要结合记忆」）：
+                //   以前这里直接把代码拼的「你 pp 11,014。」甩出去，像查表，也不带她的语气和刚才的话。
+                //   现在先带着账号数据和记忆让她**自己重说一句**；只有接口失败才用代码兜底。
                 if (asksProfile && friendMatch == null && playerName == null && reply != null
                     && SwaetProfileAnswer.ShouldReplace(reply.Text, text, memory?.Profile)
                     && SwaetProfileAnswer.Build(memory?.Profile, text) is { Length: > 0 } directProfile)
                 {
-                    SwaetLog.Log($"[账号] 她在拒答 / 打岔 → 直接用本地画像回答：{directProfile}");
-                    reply.Text = directProfile;
+                    SwaetLog.Log("[账号] 她在拒答 / 打岔 → 带着画像让她重说（不再甩代码答案）");
+
+                    try
+                    {
+                        var profileAgain = await client.AskAsync(
+                                systemThis + "\n\n" + SwaetProfileAnswer.RetryHint(memory?.Profile, text),
+                                history, user, token, chatTemperature, picture,
+                                origin: "聊天·账号重说", maxTokens: chatMaxTokens, thinking: chatThinking)
+                            .ConfigureAwait(false);
+
+                        if (profileAgain != null && !string.IsNullOrWhiteSpace(profileAgain.Text))
+                        {
+                            reply = profileAgain;
+                            reply.Text = SwaetRequest.Soften(reply.Text);
+                        }
+                        else
+                        {
+                            reply.Text = directProfile;
+                        }
+                    }
+                    catch (Exception e)
+                    {
+                        SwaetLog.Warn(e, "[账号] 重说失败（用本地画像兜底）");
+                        reply.Text = directProfile;
+                    }
                 }
 
                 // ★ 最后再过一遍：数字闸门的"重说"可能又把括号动作 / 长篇带回来。

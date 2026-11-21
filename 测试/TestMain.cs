@@ -372,6 +372,12 @@ class TestMain
             Environment.Exit(await SwaetTest.DiaryDump.Run(args));
         }
 
+        // 真模型探针：打图评价 / 被摸（用真机记忆的只读副本）：SwaetTest.exe comment finish|pet [次数]
+        if (args.Length > 0 && args[0] == "comment")
+        {
+            Environment.Exit(await SwaetTest.CommentProbe.Run(args));
+        }
+
         // 用脚本和她真聊一轮：SwaetTest.exe sim [剧本.txt] [模型]
         if (args.Length > 0 && args[0] == "sim")
         {
@@ -753,8 +759,9 @@ class TestMain
               string.Join("／", SwaetLines.IdlePool(1000)));
         Check("升档台词：hate 没有、cling 有",
               SwaetLines.TierUp("hate") == null && SwaetLines.TierUp("cling") != null);
-        Check("系统提示里带上了这一档的语气样例",
-              Persona.BuildSystem(1000, "", "").Contains("你这一档平时说话的语气"));
+        Check("系统提示里不再塞这一档的现成台词（只给关系分寸，让她现想）",
+              !Persona.BuildSystem(1000, "", "").Contains("你这一档平时说话的语气")
+              && Persona.BuildSystem(1000, "", "").Contains("不许套现成台词"));
 
         // 指令解析（「安静10分钟」「可以说话了」，以及不能被误判的聊天句）
         var quietCmd = SwaetBrain.ParseCommand("安静10分钟", false);
@@ -1824,16 +1831,12 @@ class TestMain
         Check("问正事时的 system prompt：写死「不许提关系/感情/害羞/撒娇」",
               sysAnswer.Contains("不许**在回答里提关系、感情、害羞、撒娇") || sysAnswer.Contains("感情、害羞、撒娇"),
               sysAnswer.Split('\n')[3]);
-        Check("日常闲聊时的 system prompt：仍然给样例台词（分档语气靠它）",
-              sysCasual.Contains("你这一档平时说话的语气"));
-
-        string style1000 = SwaetLines.StyleSamples(1000, 3);
-        Check("亲近档的语气样例改成自然说法（不再喂「才不是 / 笨蛋」这种动漫腔）",
-              style1000.Contains("别走开太久") && !style1000.Contains("笨蛋") && !style1000.Contains("才、才不是"),
-              style1000);
-        string sysAnswerWithSamples = Persona.BuildSystem(560, "", "", answerMode: false);
-        Check("样例台词块写死了「一个字都不许出现在你的回答里」",
-              sysAnswerWithSamples.Contains("一个字都不许出现在你的回答里"));
+        Check("日常闲聊时的 system prompt：不再塞现成台词，改由【当前关系】给分寸",
+              !sysCasual.Contains("你这一档平时说话的语气")
+              && sysCasual.Contains("不许套现成台词")
+              && sysCasual.Contains("你这一档说话的分寸"));
+        Check("闲聊 prompt 里没有「主人：… / 她：…」的成对示例（否则会被整句照抄）",
+              !sysCasual.Contains("主人：") && !sysCasual.Contains("她："));
 
         string sysNow = Persona.BuildSystem(1000, "", "");
         int nowAt = sysNow.IndexOf("【现在】", StringComparison.Ordinal);
@@ -1847,16 +1850,21 @@ class TestMain
         Check("闲聊 system 有「像真人聊天」这一节（先接话 / 别每句拐回游戏 / 少写括号动作）",
               sysCasual.Contains("【像真人聊天") && sysCasual.Contains("不要每句都提游戏")
               && sysCasual.Contains("括号动作是调味"));
-        Check("人设：按用户对话模板写死「先反应、短句、站队、具体关心」",
+        Check("人设：按用户对话模板写死「先反应、短句、站队、具体关心」，但不给现成句子",
               sysCasual.Contains("【照这种对话的感觉说", StringComparison.Ordinal)
-              && sysCasual.Contains("这么能保", StringComparison.Ordinal)
-              && sysCasual.Contains("这人脑子有病", StringComparison.Ordinal)
-              && sysCasual.Contains("要我抱抱你吗", StringComparison.Ordinal)
-              && sysCasual.Contains("不总结、不升华", StringComparison.Ordinal),
+              && sysCasual.Contains("先给一个当下反应", StringComparison.Ordinal)
+              && sysCasual.Contains("先站他这边", StringComparison.Ordinal)
+              && sysCasual.Contains("不总结、不升华", StringComparison.Ordinal)
+              && !sysCasual.Contains("这么能保", StringComparison.Ordinal)
+              && !sysCasual.Contains("这人脑子有病", StringComparison.Ordinal)
+              && !sysCasual.Contains("要我抱抱你吗", StringComparison.Ordinal),
               "Persona 对话感觉卡");
-        Check("闲聊 system 教她听懂「草 / 6 / 乐 / 绷不住了」，不按字面解释",
-              sysCasual.Contains("绷不住了") && sysCasual.Contains("他在笑")
-              && sysCasual.Contains("别当数字") && sysCasual.Contains("别往打图、暂停、成绩上扯"));
+        Check("闲聊 system 教她按情绪接网络口语，但不给「关键词 → 固定回答」对照表",
+              sysCasual.Contains("听得懂他随口甩的网络话")
+              && sysCasual.Contains("别背固定接法")
+              && sysCasual.Contains("黑 / 黑我")
+              && !sysCasual.Contains("他「草」→你")
+              && !sysCasual.Contains("别当数字"));
         Check("闲聊 system 写死：他说「我女朋友」时先对这个人有反应（不许跳过）",
               sysCasual.Contains("我女朋友") && sysCasual.Contains("别跳过这个人"));
         Check("闲聊 system 写死：没有「正在打 / 这一局」的上下文时，不许假设他在打图",
@@ -1874,17 +1882,17 @@ class TestMain
         Check("闲聊 system 写死：说喜欢他别只说他打图的样子",
               sysCasual.Contains("别只说他打图的样子"));
 
-        // ---- 成对示例（Ali:Chat 写法，2026-10-24 补）----
-        Check("闲聊版有**成对示例**（他这么问 → 她这么接），不是只有单句台词",
-              sysCasual.Contains("你平时怎么接话") && sysCasual.Contains("主人：再陪我一会儿。")
-              && sysCasual.Contains("她："), sysCasual.Split('\n').Length + " 行");
-        Check("问正事版里**没有**闲聊示例（撒娇台词不许漏进难度回答）",
-              !sysAnswer.Contains("再陪我一会儿") && !sysAnswer.Contains("你平时怎么接话")
-              && sysAnswer.Contains("他问正事时你怎么接"));
-        Check("示例按关系分档：冷淡档赶人 / 亲近档嘴硬但不躲，两版不一样",
-              Persona.BuildSystem(20, "", "").Contains("拍开你的手")
-              && Persona.BuildSystem(1000, "", "").Contains("（没躲）")
-              && !Persona.BuildSystem(20, "", "").Contains("（没躲）"));
+        // ---- 2026-11-21：不再喂成对示例（用户：「不要识别到关键词就触发定式回答」）----
+        Check("闲聊版没有成对示例（只给分寸，让她按记忆现说）",
+              !sysCasual.Contains("你平时怎么接话") && !sysCasual.Contains("主人："),
+              sysCasual.Split('\n').Length + " 行");
+        Check("问正事版也没有游戏示例，只留「先答清楚」的规则",
+              !sysAnswer.Contains("再陪我一会儿") && !sysAnswer.Contains("他问正事时你怎么接")
+              && sysAnswer.Contains("先把他的问题答清楚"));
+        Check("两档语气仍由【当前关系】区分（冷/热描述不同，不靠示例）",
+              Persona.BuildSystem(20, "", "").Contains("关系非常差")
+              && Persona.BuildSystem(1000, "", "").Contains("彻底离不开主人")
+              && !Persona.BuildSystem(20, "", "").Contains("彻底离不开主人"));
 
         // ⚠️ 这条最重要：示例里**不许有阿拉伯数字 / 键型词 / 档位名 / 机制词** ——
         //    数字闸门、键型闸门、档位闸门的「允许集合」都是从 system 里取的，示例写进去就等于永久放行。
@@ -1907,11 +1915,11 @@ class TestMain
               string.Join(" | ", SwaetLines.GameplayExchanges().Select(e => e.Line)));
 
         string sysComment = Persona.BuildSystem(560, "", "", commentMode: true);
-        Check("打图评论版 system：给打图短句，不喂恋爱 / 撒娇示例",
-              sysComment.Contains("场面：刚断连", StringComparison.Ordinal)
-              && sysComment.Contains("这么能保", StringComparison.Ordinal)
-              && !sysComment.Contains("你平时怎么接话", StringComparison.Ordinal)
-              && !sysComment.Contains("再陪我一会儿", StringComparison.Ordinal),
+        Check("打图评论版 system：只给评论分寸，不喂固定短句",
+              sysComment.Contains("你在旁边看他打图", StringComparison.Ordinal)
+              && sysComment.Contains("不要报整份数据", StringComparison.Ordinal)
+              && !sysComment.Contains("场面：刚断连", StringComparison.Ordinal)
+              && !sysComment.Contains("你平时怎么接话", StringComparison.Ordinal),
               $"打图评论 system {sysComment.Length} 字");
 
         string[] banned = { "长条", "双押", "纵连", "散点", "米档", "面档", "rework", "规则", "权重", "阈值", "话题锁", "算法", "参数", "记忆块", "插件", "代码" };
@@ -1971,9 +1979,9 @@ class TestMain
               stFull.LogLine() + "｜" + stFull.Card);
 
         string sysFull = Persona.BuildSystem(560, "", "", state: stFull);
-        Check("整图难度不拿「一句带过」的示例教她漏项",
-              sysFull.Contains("他问整图难度时你怎么接", StringComparison.Ordinal)
-              && sysFull.Contains("该报的项按上下文报全", StringComparison.Ordinal)
+        Check("整图难度：写死该报的项报全，但不给会漏项的示例",
+              sysFull.Contains("该报的项按上下文报全", StringComparison.Ordinal)
+              && !sysFull.Contains("他问整图难度时你怎么接", StringComparison.Ordinal)
               && !sysFull.Contains("有点顶，主要在后半段", StringComparison.Ordinal),
               "Persona.BuildSystem(fullReport)");
 
@@ -2144,10 +2152,10 @@ class TestMain
               !banned.Any(bankText.Contains));
 
         string sysComfort = Persona.BuildSystem(560, "", "", state: stComfort);
-        Check("情境示例进 system：有场合卡，不再用固定好感度示例",
+        Check("场合卡进 system，但不再附成对示例",
               sysComfort.Contains("这一句的场合", StringComparison.Ordinal)
               && sysComfort.Contains("先接住", StringComparison.Ordinal)
-              && sysComfort.Contains("骂你什么了", StringComparison.Ordinal)
+              && !sysComfort.Contains("骂你什么了", StringComparison.Ordinal)
               && !sysComfort.Contains("再陪我一会儿", StringComparison.Ordinal),
               "Persona.BuildSystem(state)");
 
@@ -2829,8 +2837,9 @@ class TestMain
         Check("开局那一刻不许报「他这局：准度 100% / 连击 0」（真机图一的怪评论）",
               !atStart.Contains("准度 100.00%") && !atStart.Contains("连击 0"),
               atStart.Contains("他这局目前") ? "还带着「他这局目前」" : "ok（只给了难度基准）");
-        Check("真打起来了（有连击）就照常给「这局」判定",
-              midRun.Contains("他这局目前") && midRun.Contains("300 连") && midRun.Contains("acc"),
+        Check("真打起来了（有连击）就照常给「这局」判定，但不再重复抄 acc/连/miss",
+              midRun.Contains("他这局目前") && midRun.Contains("判断")
+              && !midRun.Contains("300 连") && !midRun.Contains("acc 97.50"),
               "len=" + midRun.Length);
 
         // ② 她的评价必须和眼前这一局对得上（真机图二：成绩单 98.01% / 2995 连 / miss 5，
@@ -2850,6 +2859,90 @@ class TestMain
         Check("对不上的重说提醒会报出真实成绩",
               SwaetCommentGate.BuildWarning(contradict, 98.01, 5, 2995).Contains("acc 98.01%")
               && SwaetCommentGate.BuildWarning(contradict, 98.01, 5, 2995).Contains("5 miss"));
+
+        // ★ 2026-11-21（用户第 1、2 条）：打图评价不许催收、不许把成绩单念一遍
+        Check("禁句：打图评价里「该收 / 能收 / 收歌」会被抓住",
+              SwaetToneGate.FindForbidden("这张你本来就该收，acc 再高一点就完美了") == "该收"
+              && SwaetToneGate.FindForbidden("这图你能收的") == "能收"
+              && SwaetToneGate.FindForbidden("等你收歌") == "收歌"
+              && SwaetToneGate.FindForbidden("这张图后半段挺磨人") == null);
+
+        Check("念成绩：一句里报两类以上数据会被抓住（真机 13:00 那句是 3 类）",
+              SwaetToneGate.CountMetrics("0 miss，还 FC，acc 再高一点就完美了") >= 3
+              && SwaetToneGate.CountMetrics("590 连还没断，acc 也没掉") >= 2
+              && SwaetToneGate.CountMetrics("后半段那串长条真磨人") == 0);
+
+        Check("重说提醒写死了「最多一个数」/「不许评价该不该收」",
+              SwaetToneGate.ReciteWarning().Contains("最多提一个数字")
+              && SwaetToneGate.ForbiddenWarning("该收").Contains("不许评价他该不该收"));
+
+        // ★ 2026-11-21：她自己的旧话（13:00 / 13:06 那两句）还在 History 里，
+        //   原样喂回去等于自己教自己继续说「该收 / 念成绩」。
+        Check("旧话清洗：带禁句 / 念成绩的她自己的话会被洗成中性说法",
+              !SwaetToneGate.Sanitize("0 miss，还 FC，这张你本来就该收，acc 再高一点就完美了").Contains("该收")
+              && !SwaetToneGate.Sanitize("断了一下，acc 还在 98.98，你这把本来能收的。").Contains("能收")
+              && SwaetToneGate.Sanitize("断了一下，acc 还在 98.98，你这把本来能收的。").Contains("打得挺好")
+              && SwaetToneGate.Sanitize("后半段那串长条真磨人") == "后半段那串长条真磨人");
+
+        long cleanNow = DateTimeOffset.Now.ToUnixTimeMilliseconds();
+        var badMem = new SwaetMemory();
+        badMem.History.Add(new ChatMessage("user", "打完了") { AtMs = cleanNow - 60_000 });
+        badMem.History.Add(new ChatMessage("assistant", "0 miss，还 FC，这张你本来就该收，acc 再高一点就完美了")
+        {
+            AtMs = cleanNow - 30_000,
+        });
+
+        string badSnapshot = string.Join("\n", badMem.SnapshotForRequest(10).Select(m => m.Content));
+
+        Check("她的旧回答进 messages 前会洗掉「该收 / 念成绩」",
+              !badSnapshot.Contains("该收") && badSnapshot.Contains("别照着学"),
+              badSnapshot);
+
+        Check("【当前话题】也会洗掉「该收」，不让她照着自己上一句学",
+              !badMem.CurrentTopicBlock().Contains("该收"),
+              badMem.CurrentTopicBlock());
+
+        string playerLevelSource = sourceDir.Length > 0 && File.Exists(Path.Combine(sourceDir, "PlayerLevel.cs"))
+            ? File.ReadAllText(Path.Combine(sourceDir, "PlayerLevel.cs"))
+            : "";
+
+        Check("PlayerLevel 不再教她说「这张你该收」（旧提示词把长期记忆的禁令顶掉了）",
+              playerLevelSource.Length > 0
+              && !playerLevelSource.Contains("这张你该收")
+              && playerLevelSource.Contains("不许说「你该收"));
+
+        Check("打图评价的 scene 提示写死「数字是给你判断的，别照着念」",
+              Persona.BuildScene(new SwaetScene
+              {
+                  Type = "finish", Song = "x", MaxCombo = 300, Acc = 97.5, Miss = 2,
+              }).Contains("别照着念"));
+
+        // ★ 2026-11-21（用户第 3、4 条）：不再关键词 → 定式；所有回答都要带记忆
+        Check("被摸身体改走 AI（带记忆和上一句），固定台词只留接口失败兜底",
+              pluginSource.Contains("Brain.Comment(new SwaetScene")
+              && pluginSource.Contains("pet_refuse")
+              && pluginSource.Contains("没有 Brain（极旧调用 / 初始化失败）才用组合台词兜底"));
+
+        Check("被摸的 scene prompt 要求先接住刚才在聊的事（不是只报身体感觉）",
+              Persona.BuildScene(new SwaetScene { Type = "pet", Part = "肩膀" })
+                    .Contains("先接住你们刚才在聊的那件事"));
+
+        Check("账号拒答时先让她带着画像重说，不再直接甩代码答案",
+              brainSource.Contains("SwaetProfileAnswer.RetryHint")
+              && !brainSource.Contains("[账号] 她在拒答 / 打岔 → 直接用本地画像回答"));
+
+        Check("假进度被抓时先让她自己重说（不再固定罐头）",
+              brainSource.Contains("SwaetPromiseGate.ApologyHint")
+              && brainSource.Contains("SwaetPromiseGate.HonestHint"));
+
+        Check("问正事版不再教她一句「我这边没有」打发人（先翻记忆再如实说）",
+              Persona.BuildSystem(560, "", "", answerMode: true).Contains("先翻一遍你记得的旧事")
+              && !Persona.BuildSystem(560, "", "", answerMode: true)
+                          .Contains("就说「我这边没有 / 记不清了」"));
+
+        Check("记忆块也不再教她一句「我这边没有」",
+              !SwaetMemory.GroundingBlock().Contains("「我这边没有这个」")
+              && SwaetMemory.GroundingBlock().Contains("先翻一遍"));
 
         // ③ 加 mod 要按加完 mod 的数据算（用户第 3 条）—— 口径照抄计数器
         Check("mod 口径：HR → 6.462 + 0.715×OD、EZ → -20.761 + 2.566×OD（照抄它 JS 那三行）",

@@ -61,6 +61,11 @@ namespace SwaetPet
             if (!message.IsUser && SwaetMemory.IsDataDump(message.Content))
                 return false;
 
+            // ★ 2026-11-21：她自己评论里的成绩（「0 miss，还 FC…」）也不算话题 ——
+            //   记进日记只会在「上周聊过什么」里塞一串数字，还教她继续念。
+            if (!message.IsUser && SwaetToneGate.CountMetrics(message.Content) >= 1)
+                return false;
+
             // 直播间弹幕不是他说的，不能混进「你们聊过的事」。
             if (message.Content.StartsWith("〔直播间观众〕", StringComparison.Ordinal))
                 return false;
@@ -216,7 +221,13 @@ namespace SwaetPet
 
             foreach (var (day, lines) in days)
             {
-                var picked = PickForDay(lines, perDay);
+                // ★ 2026-11-21：日记里也可能躺着她以前那句「本来就该收 / 念一串成绩」——
+                //   原样列出来等于自己教自己。列之前先洗成中性说法。
+                var picked = PickForDay(lines, perDay)
+                             .Select(l => SwaetToneGate.Sanitize(l).Trim())
+                             .Where(l => l.Length > 0)
+                             .ToList();
+
                 string joined = string.Join("；", picked);
 
                 if (joined.Length > 140)

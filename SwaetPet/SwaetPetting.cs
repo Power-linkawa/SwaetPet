@@ -70,6 +70,10 @@ namespace SwaetPet
         public static SwaetPetZone? Get(string? id)
             => zones.FirstOrDefault(z => z.Id == id);
 
+        /// <summary>按中文部位名找（记忆里的 <see cref="SwaetScene.Part"/> 存的是「肩膀」这种）。</summary>
+        public static SwaetPetZone? FindByName(string? name)
+            => zones.FirstOrDefault(z => z.Name == name);
+
         /// <summary>
         /// 归一化坐标 → 部位。没有命中返回 null。
         ///

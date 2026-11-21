@@ -70,7 +70,7 @@ namespace SwaetPet
                 }
 
                 if (!m.IsUser && herLines.Count < 2)
-                    herLines.Insert(0, shortLine(m.Content));
+                    herLines.Insert(0, shortLine(SwaetToneGate.Sanitize(m.Content)));
             }
 
             bool continueFromLast = IsShortAck(lastUserRaw);
@@ -267,7 +267,8 @@ namespace SwaetPet
                 if (m.IsScene || m.IsUser || string.IsNullOrWhiteSpace(m.Content))
                     continue;
 
-                string t = Regex.Replace(m.Content.Replace("\n", " "), @"^[（(][^）)]*[）)]\s*", "").Trim();
+                string t = Regex.Replace(SwaetToneGate.Sanitize(m.Content).Replace("\n", " "),
+                                         @"^[（(][^）)]*[）)]\s*", "").Trim();
 
                 if (t.Length == 0)
                     continue;
@@ -297,7 +298,8 @@ namespace SwaetPet
             {
                 var m = memory.History[i];
 
-                if (m.IsScene || m.IsUser || string.IsNullOrWhiteSpace(m.Content))
+                if (m.IsScene || m.IsUser || string.IsNullOrWhiteSpace(m.Content)
+                    || SwaetToneGate.NeedsSanitize(m.Content))
                     continue;
 
                 string t = m.Content.Replace("\n", " ").Trim();

@@ -43,6 +43,69 @@ namespace SwaetPet
             return null;
         }
 
+        /// <summary>
+        /// 打图评价里的**比喻 / 解说词 / 教练腔**（2026-11-21 用户第 3 条）：
+        /// 「前面连得挺顺的」「这段别急着跟节拍」「手开始散了」「白攒了」——
+        /// 用户原话：「是什么就说什么，AI 味太浓了」。
+        ///
+        /// 这一类不是"错"，是**不像人**：真人看朋友打图，说的是「刚才那两下你没接上」，
+        /// 不会说「前面连得挺顺的，这段别急着跟节拍」——那是对着回放写解说。
+        /// </summary>
+        private static readonly string[] cliches =
+        {
+            // 评价「顺不顺」的笼统说法（用户点名的第一句）
+            "连得挺顺", "接得挺顺", "前面挺顺", "挺顺的", "很顺",
+            // 教练腔 / 解说腔（用户点名的第二句）
+            "跟节拍", "踩着节拍", "对着节拍", "跟拍子", "别急着", "慢半拍",
+            // 比喻：手「散」、连击「攒」
+            "手开始散", "打散了", "散了架", "散了", "白攒", "攒了", "攒着",
+            // 手感类比喻（「手没热开」这种打法黑话，用户也不要）
+            "热开", "手感凉", "手感热", "手感冷", "手感没了",
+            // 其它常见 AI / 解说比喻
+            "过山车", "坐牢", "心电图", "喂饭", "像打仗",
+        };
+
+        /// <summary>比上面那串词更宽的句式（"像…一样"这种比喻句）。</summary>
+        private static readonly Regex[] clichePatterns =
+        {
+            new(@"像.{1,12}一样", RegexOptions.Compiled),
+            new(@"(跟|踩|对|追).{0,3}(节拍|拍子)", RegexOptions.Compiled),
+            new(@"(手|节奏|准度|连击).{0,3}散", RegexOptions.Compiled),
+        };
+
+        /// <summary>命中就返回那个说法；没有返回 null。</summary>
+        public static string? FindCliche(string? reply)
+        {
+            if (string.IsNullOrWhiteSpace(reply))
+                return null;
+
+            string t = reply!;
+
+            foreach (string w in cliches)
+            {
+                if (t.Contains(w, StringComparison.Ordinal))
+                    return w;
+            }
+
+            foreach (var re in clichePatterns)
+            {
+                var m = re.Match(t);
+
+                if (m.Success)
+                    return m.Value;
+            }
+
+            return null;
+        }
+
+        /// <summary>被比喻 / 解说词抓到后的重说提醒。</summary>
+        public static string ClicheWarning(string phrase)
+            => $"\n\n（⚠️ 你上一句用了「{phrase}」这种**比喻 / 解说词**，他不爱听这个 —— 他原话是"
+               + "「是什么就说什么，AI 味太浓了」。\n"
+               + "**重说一句**：只说你真的看见的那一下 —— 哪一段、哪个动作、哪里没接上（手慢了 / 按早了 / 那两下没接住）；"
+               + "**不许用比喻、不许当教练**（不要「别急着」「跟节拍」「散了」「攒了」这类词）。"
+               + "1 句、不超过 40 字。）";
+
         /// <summary>被禁说法抓到后的重说提醒（模型自己重写，不用罐头台词）。</summary>
         public static string ForbiddenWarning(string phrase)
             => $"\n\n（⚠️ 你上一句说了「{phrase}」。他明确说过：打图时**不许**说「你能收 / 该收 / 平时该收 / 收歌」"

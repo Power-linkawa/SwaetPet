@@ -33,7 +33,7 @@ dotnet build .\测试\SwaetTest.csproj -c Debug
 .\测试\bin\Debug\net10.0\SwaetTest.exe
 ```
 
-- 无参数跑完整逻辑测试；当前基线 **780 / 780**。
+- 无参数跑完整逻辑测试；当前基线 **812 / 812**。
 - 也支持 `prompt` / `sim` / `human` / `quality` / `chat` / `agent` / `live` / `think` / `map` 等调试入口（见 `测试/TestMain.cs`）。
 - `agent "问题"` 不启动游戏，直接跑她自己的工具循环（真实模型 + 真实搜索 + 网页）。
 - 改行为/预算/提示词时，必须补或改对应 `Check(...)`，并跑完整测试。
@@ -69,6 +69,9 @@ AGENTS.md                 本文件
 - 账号 pp/排名只来自本地登录账号的 `PlayerProfile`；不许说“只看得到屏幕/摸不着账号”。
 - 打图进度用 `GameplayClockContainer.CurrentTime`，**不要用 `player.Time`**（那是进程时间）。
 - 自动评论有每局预算；结算是例外，必须保留。
+- 打图评价只留**一个主要信息 + 一个态度**，长度上限：结算 50 字、其它 35 字、开局 40 字；判断类（开局 / 段落 / 准度回升 / 结算）开思考，事件类不开（见 `SwaetTokenBudget.Comment`）。
+- 打图评价里**不许出现比喻 / 解说词**（「连得挺顺 / 跟节拍 / 手散了 / 白攒了 / 没热开」），由 `SwaetToneGate.FindCliche` 兜底；要改词表先跑测试。
+- 十档好感度（`Persona.stages`）决定语气 / 亲密 / 拒绝；部位抚摸门槛在 `SwaetPetting.zones`、摸头在 `SwaetHeadPat.FavorRequired`，不要绕过它们。
 - 聊天按信息量分配 `max_tokens`；数据问题 900、账号 600（思考会吃正文，别压太低），普通闲聊 120~380。
 - 记忆分层：`History` 是最近原话；更早靠当前话题、重要旧话、长期记忆、滚动摘要、上下文账本。不要让“省 token”误删这些层。
 - 搜索默认关闭：只有外部事实 / 他明确要求才自动查；不要恢复「通用问题兜底」或按「为什么/最近」这类词硬判。

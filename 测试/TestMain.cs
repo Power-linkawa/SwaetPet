@@ -2020,9 +2020,9 @@ class TestMain
               Persona.BuildSystem(560, "", "").Contains("一轮只做一件事", StringComparison.Ordinal)
               && Persona.BuildSystem(560, "", "").Contains("长度跟他走", StringComparison.Ordinal));
 
-        Check("说人话：给了自然手感词，不再只列反面例子",
-              Persona.BuildSystem(560, "", "").Contains("手没热开", StringComparison.Ordinal)
-              && Persona.BuildSystem(560, "", "").Contains("忽快忽慢", StringComparison.Ordinal));
+        Check("说人话：说事实，不教比喻（2026-11-21 用户第 3 条）",
+              Persona.BuildSystem(560, "", "").Contains("手慢了就说手慢了", StringComparison.Ordinal)
+              && Persona.BuildSystem(560, "", "").Contains("别用「手散了 / 白攒了 / 跟节拍 / 挺顺的」", StringComparison.Ordinal));
 
         // ---- 2026-11-07：省 token，但不砍问正事的能力 ----
         Console.WriteLine();
@@ -2916,6 +2916,61 @@ class TestMain
               {
                   Type = "finish", Song = "x", MaxCombo = 300, Acc = 97.5, Miss = 2,
               }).Contains("别照着念"));
+
+        // ★ 2026-11-21（用户第 1~3、5 条）：思考更久但说得更少、说事实、人格别丢
+        Check("比喻 / 解说词闸门：用户点名的四句都会被抓住",
+              SwaetToneGate.FindCliche("前面连得挺顺的") == "连得挺顺"
+              && SwaetToneGate.FindCliche("这段别急着跟节拍") != null
+              && SwaetToneGate.FindCliche("手开始散了") != null
+              && SwaetToneGate.FindCliche("白攒了") != null,
+              SwaetToneGate.FindCliche("这段别急着跟节拍") ?? "没抓到");
+
+        Check("比喻闸门不误伤说事实的句子",
+              SwaetToneGate.FindCliche("后半段那串长条真磨人") == null
+              && SwaetToneGate.FindCliche("刚才那两下你没接上，手慢了") == null
+              && SwaetToneGate.FindCliche("这一段连着双押，他按早了") == null,
+              SwaetToneGate.FindCliche("刚才那两下你没接上，手慢了") ?? "干净");
+
+        Check("打图评论 system：写死「一个主要信息 + 你的态度」「是什么就说什么」",
+              sysComment.Contains("一个主要信息 + 你的态度")
+              && sysComment.Contains("是什么就说什么")
+              && sysComment.Contains("不许用比喻和解说词"),
+              sysComment.Length + " 字");
+
+        Check("打图评论长度收紧：结算 ≤50 字、其它 ≤35 字、开局 ≤40 字",
+              Persona.BuildScene(new SwaetScene { Type = "finish", Song = "x", MaxCombo = 300, Acc = 97.5 })
+                    .Contains("不超过 50 字")
+              && Persona.BuildScene(new SwaetScene { Type = "break", Song = "x", Combo = 100, ValueBefore = 200 })
+                    .Contains("不超过 35 字")
+              && Persona.BuildScene(new SwaetScene { Type = "start", Song = "x" })
+                    .Contains("不超过 40 字"));
+
+        Check("判断类评论开思考（结算 / 开局 / 段落 / 准度回升），事件类仍不开",
+              brainSource.Contains("bool judgementComment = scene.Type is \"start\" or \"finish\" or \"section\" or \"accrise\"")
+              && brainSource.Contains("bool commentThinking = judgementComment")
+              && brainSource.Contains("thinking: commentThinking"),
+              "源码级");
+
+        string sysCling = Persona.BuildSystem(1000, "", "");
+
+        Check("人格设定还在：十档关系 + 性格底线 + 她自己的脾气",
+              sysCling.Contains("离不开你")
+              && sysCling.Contains("【性格底线（不是客服）】")
+              && sysCling.Contains("【她这个人的脾气")
+              && sysCling.Contains("不服输")
+              && Persona.BuildSystem(0, "", "").Contains("讨厌")
+              && Persona.BuildSystem(0, "", "").Contains("不许关心他"));
+
+        Check("好感度仍在驱动抚摸：头 500 / 腰 700 / 脚 850，摸头 500",
+              SwaetPetting.Get("head")!.FavorRequired == 500
+              && SwaetPetting.Get("waist")!.FavorRequired == 700
+              && SwaetPetting.Get("foot")!.FavorRequired == 850
+              && SwaetHeadPat.FavorRequired == 500);
+
+        Check("好感度增益没丢：摸头 +15、摸身体按部位加，且夹在 0~1000",
+              pluginSource.Contains("Config.Favor + SwaetHeadPat.FavorGain")
+              && pluginSource.Contains("Config.Favor + zone.FavorGain")
+              && pluginSource.Contains("Math.Clamp(Config.Favor + zone.FavorGain, 0, 1000)"));
 
         // ★ 2026-11-21（用户第 3、4 条）：不再关键词 → 定式；所有回答都要带记忆
         Check("被摸身体改走 AI（带记忆和上一句），固定台词只留接口失败兜底",
@@ -4566,8 +4621,12 @@ class TestMain
               + $"长={SwaetTokenBudget.Chat(6, 110, false, false, false)} "
               + $"数据={SwaetTokenBudget.Chat(0, 18, true, false, false)} "
               + $"账号={SwaetTokenBudget.Chat(0, 18, false, true, false)}");
-        Check("评论配额：结算 180，断连 / miss 120",
-              SwaetTokenBudget.Comment("finish") == 180 && SwaetTokenBudget.Comment("break") == 120);
+        Check("评论配额：结算 600（要开思考），判断类 400，事件类 200",
+              SwaetTokenBudget.Comment("finish") == 600
+              && SwaetTokenBudget.Comment("section") == 400
+              && SwaetTokenBudget.Comment("start") == 400
+              && SwaetTokenBudget.Comment("break") == 200
+              && SwaetTokenBudget.Comment("miss") == 200);
         Check("聊天历史：日常 16 条，问数据 / 账号 24 条（不搞一刀切 12）",
               SwaetTokenBudget.History(false) == 16 && SwaetTokenBudget.History(true) == 24);
         Check("打图评论条数按谱面长度：2 分钟 2 条、6:36 六条、超长封顶 8 条",

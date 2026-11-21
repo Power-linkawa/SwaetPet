@@ -1,37 +1,39 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <OutputType>Library</OutputType>
-    <!-- 鈽?鍏抽敭锛歭azer 鍙姞杞芥枃浠跺悕浠?osu.Game.Rulesets. 寮€澶寸殑 DLL锛屽悕瀛椾笉瀵瑰氨瀹屽叏涓嶄細琚鍙?-->
+    <!-- ★ 关键：lazer 只加载文件名以 osu.Game.Rulesets. 开头的 DLL，名字不对就完全不会被加载 -->
     <AssemblyName>osu.Game.Rulesets.SwaetPet</AssemblyName>
-    <!-- 娉ㄦ剰锛歊ootNamespace 淇濇寔 SwaetPet锛岃繖鏍峰祵鍏ヨ祫婧愬悕浠嶆槸 SwaetPet.Assets.*.png -->
+    <!-- 注意：RootNamespace 保持 SwaetPet，这样嵌入资源名仍是 SwaetPet.Assets.*.png -->
     <RootNamespace>SwaetPet</RootNamespace>
     <PlatformTarget>AnyCPU</PlatformTarget>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
-    <!-- 鎻掍欢鍙槸琚?lazer 鍙嶅皠鍔犺浇锛屼笉闇€瑕佹妸渚濊禆澶嶅埗鍒拌緭鍑虹洰褰?-->
+    <!-- 插件只是被 lazer 反射加载，不需要把依赖复制到输出目录 -->
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
-    <Version>0.5.48</Version>
-    <AssemblyVersion>0.5.48.0</AssemblyVersion>
-    <FileVersion>0.5.48.0</FileVersion>
-    <!-- 涓嶆妸鏈満 git 鐨勬棫 commit 鎷艰繘 ProductVersion锛堥伩鍏嶅彂甯?DLL 鏄剧ず 0.1.0+205d528锛?-->
+    <Version>0.5.49</Version>
+    <AssemblyVersion>0.5.49.0</AssemblyVersion>
+    <FileVersion>0.5.49.0</FileVersion>
+    <!-- 不把本机 git 的旧 commit 拼进 ProductVersion（避免发布 DLL 显示 0.1.0+205d528） -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- 涓庝綘鐨?osu!lazer 鏈綋鐗堟湰淇濇寔涓€鑷寸殑瀹樻柟鍖?-->
+    <!-- 与你本地 osu!lazer 本体版本保持一致的官方包 -->
     <PackageReference Include="ppy.osu.Game" Version="2026.916.0" />
   </ItemGroup>
 
   <!--
-    鈽?鍙戝竷鍑哄幓缁欏埆浜虹敤鐨?DLL 閲?*涓嶈兘甯︽湰鏈鸿矾寰?*銆備袱澶勬潵婧愶細
-      1) Sentry 鐨勬瀯寤虹洰鏍囦細鍐欎竴鏉?[AssemblyMetadata("Sentry.ProjectDirectory", $(ProjectDir))]
-         鈥斺€?鎴戜滑鏍规湰娌＄敤 Sentry锛岀敤**鍚屽悕绌虹洰鏍?*鎶婂畠瑕嗙洊鎺夊嵆鍙紙MSBuild 鍙栨渶鍚庝竴娆″畾涔夛級銆?      2) PDB 鐨勮皟璇曠洰褰曢噷浼氳鐫€ obj 涓嬮偅涓?.pdb 鐨勭粷瀵硅矾寰?鈥斺€?Release 鍏虫帀璋冭瘯淇℃伅灏辨病杩欐潯
-         锛圖ebug 閰嶇疆淇濇寔鍘熸牱锛岃嚜宸辨帓鏌ユ椂浠嶇劧鏈夎鍙凤級銆?  -->
+    ★ 发布出去的 DLL 里**不能带本机路径**。两处来源：
+      1) Sentry 的构建目标会写一条 [AssemblyMetadata("Sentry.ProjectDirectory", $(ProjectDir))]
+         —— 我们根本没用 Sentry，用**同名空目标**把它覆盖掉即可（MSBuild 取最后一次定义）。
+      2) PDB 的调试目录里会记着 obj 下那个 .pdb 的绝对路径 —— Release 关掉调试信息就没这条
+         （Debug 配置保持原样，自己排查时仍然有行号）。
+  -->
   <Target Name="WriteSentryAttributes" />
 
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
@@ -40,7 +42,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- 绔嬬粯鐩存帴宓岃繘 DLL锛屽畨瑁呮椂鍙渶瑕佹嫹涓€涓枃浠?-->
+    <!-- 立绘直接嵌进 DLL，安装时只需要拷一个文件 -->
     <EmbeddedResource Include="Assets\**\*.png" />
   </ItemGroup>
 

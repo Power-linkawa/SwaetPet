@@ -454,14 +454,20 @@ namespace SwaetPet
             // 评论不需要 24 条完整历史；16 条足够接住这一局和最近聊天。
             var history = memory?.SnapshotForRequest(16) ?? new List<ChatMessage>();
 
-            // 评论本来就只要求 45~60 字：断连/miss 给 120 token，结算给 180；
-            // 评论也不需要思维链，直接关掉（省输出 token，速度也快）。
+            // ★ 2026-11-21（用户第 1 条：「打图时思考时间可稍微久一些，应景的情况下可以评价更全面」）：
+            //   判断类（开局 / 段落 / 准度回升 / 结算）值得多想两秒，也允许输出长一点；
+            //   事件类（断连 / miss / 掉准度 / 残血 / 日常）要快，仍然不开思考。
+            //   以前一刀切 thinking:false + 120 token，结算是"看完了立刻说"，只能念成绩。
+            bool judgementComment = scene.Type is "start" or "finish" or "section" or "accrise";
+
+            // 评论本来就只要求几十个字：判断类给思考留额度（结算 600，其余 400），事件类 200。
             int commentMaxTokens = SwaetTokenBudget.Comment(scene.Type);
+            bool commentThinking = judgementComment;
 
             Task.Run(async () =>
             {
                 var reply = await client.AskAsync(system, history, user, token, sceneTemperature, imageDataUrl,
-                                                  "打图评价", maxTokens: commentMaxTokens, thinking: false)
+                                                  "打图评价", maxTokens: commentMaxTokens, thinking: commentThinking)
                     .ConfigureAwait(false);
 
                 // ★ 他刚答应的要求（别凶他）被她这条评论违反了 → 提醒一次，让她重说。
@@ -481,7 +487,7 @@ namespace SwaetPet
                         var angleRetry = await client.AskAsync(system + "\n\n" + SwaetCommentGate.AngleWarning(boiler),
                                                                history, user, token, sceneTemperature, imageDataUrl,
                                                                origin: "打图评价·换角度",
-                                                               maxTokens: commentMaxTokens, thinking: false)
+                                                               maxTokens: commentMaxTokens, thinking: commentThinking)
                             .ConfigureAwait(false);
 
                         if (angleRetry != null && !string.IsNullOrWhiteSpace(angleRetry.Text))
@@ -508,7 +514,7 @@ namespace SwaetPet
                         var toneRetry = await client.AskAsync(
                                 system + "\n\n" + SwaetToneGate.ForbiddenWarning(bannedTone),
                                 history, user, token, sceneTemperature, imageDataUrl,
-                                origin: "打图评价·禁句重说", maxTokens: commentMaxTokens, thinking: false)
+                                origin: "打图评价·禁句重说", maxTokens: commentMaxTokens, thinking: commentThinking)
                             .ConfigureAwait(false);
 
                         if (toneRetry != null && !string.IsNullOrWhiteSpace(toneRetry.Text))
@@ -519,6 +525,32 @@ namespace SwaetPet
                         if (SwaetToneGate.FindForbidden(reply.Text) is { } stillBanned)
                         {
                             SwaetLog.Log($"[评论] 重说又用了「{stillBanned}」→ 这条不说了");
+                            post(() => Busy = false);
+                            return;
+                        }
+                    }
+
+                    // ★ 2026-11-21（用户第 3 条）：「前面连得挺顺的」「这段别急着跟节拍」
+                    //   「手开始散了」「白攒了」—— 比喻 / 解说词，听着不像真人，像回放解说。
+                    //   命中就让她**说事实**重说一次；重说还犯，这条评论不说。
+                    if (SwaetToneGate.FindCliche(reply.Text) is { } cliche)
+                    {
+                        SwaetLog.Log($"[评论] 用了比喻 / 解说词「{cliche}」→ 让她说事实、重说");
+
+                        var plainRetry = await client.AskAsync(
+                                system + "\n\n" + SwaetToneGate.ClicheWarning(cliche),
+                                history, user, token, sceneTemperature, imageDataUrl,
+                                origin: "打图评价·说事实", maxTokens: commentMaxTokens, thinking: commentThinking)
+                            .ConfigureAwait(false);
+
+                        if (plainRetry != null && !string.IsNullOrWhiteSpace(plainRetry.Text))
+                            reply = plainRetry;
+
+                        reply.Text = SwaetRequest.Soften(reply.Text);
+
+                        if (SwaetToneGate.FindCliche(reply.Text) is { } stillCliche)
+                        {
+                            SwaetLog.Log($"[评论] 重说又用了「{stillCliche}」→ 这条不说了");
                             post(() => Busy = false);
                             return;
                         }
@@ -535,7 +567,7 @@ namespace SwaetPet
                         var reciteRetry = await client.AskAsync(
                                 system + "\n\n" + SwaetToneGate.ReciteWarning(),
                                 history, user, token, sceneTemperature, imageDataUrl,
-                                origin: "打图评价·别念成绩", maxTokens: commentMaxTokens, thinking: false)
+                                origin: "打图评价·别念成绩", maxTokens: commentMaxTokens, thinking: commentThinking)
                             .ConfigureAwait(false);
 
                         if (reciteRetry != null && !string.IsNullOrWhiteSpace(reciteRetry.Text))
@@ -566,7 +598,7 @@ namespace SwaetPet
                         var again = await client.AskAsync(system + "\n\n" + SwaetRequest.ReminderBlock(violated),
                                                           history, user, token, sceneTemperature, imageDataUrl,
                                                           origin: "打图评价·人味重说",
-                                                          maxTokens: commentMaxTokens, thinking: false)
+                                                          maxTokens: commentMaxTokens, thinking: commentThinking)
                             .ConfigureAwait(false);
 
                         if (again != null && !string.IsNullOrWhiteSpace(again.Text))
@@ -593,7 +625,7 @@ namespace SwaetPet
                 // ★ scene 传进去是为了「她的评价和眼前这一局对不上」那条闸门（用户 2026-10-03 图二）。
                 reply = await enforceNumberGate(client, system, history, user, token, sceneTemperature, imageDataUrl, reply,
                                                 null, null, null, null, null, scene, origin: "打图评价",
-                                                maxTokens: commentMaxTokens, thinking: false)
+                                                maxTokens: commentMaxTokens, thinking: commentThinking)
                     .ConfigureAwait(false);
 
                 // 评论也可能把内部数据表照抄出来：宁可这条不说，也不念表。

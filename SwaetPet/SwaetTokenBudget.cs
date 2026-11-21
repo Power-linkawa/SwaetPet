@@ -45,9 +45,23 @@ namespace SwaetPet
             return Math.Clamp(Math.Max(byInfo, byLength), 100, 420);
         }
 
-        /// <summary>自动评论的 max_tokens（评论本来就要求 45~60 字）。</summary>
+        /// <summary>
+        /// 自动评论的 max_tokens。
+        ///
+        /// ★ 2026-11-21（用户第 1 条）：判断类（结算 / 开局 / 段落 / 准度回升）要开思考，
+        ///   思维链会吃额度 —— 结算给 600，其余判断类 400；事件类（断连 / miss / 残血）
+        ///   要快、不开思考，200 就够。
+        /// </summary>
         public static int Comment(string? sceneType)
-            => sceneType == "finish" ? 180 : 120;
+        {
+            if (sceneType == "finish")
+                return 600;
+
+            if (sceneType is "start" or "section" or "accrise")
+                return 400;
+
+            return 200;
+        }
 
         /// <summary>
         /// 这次带多少条历史原话：

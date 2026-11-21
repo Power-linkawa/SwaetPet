@@ -92,19 +92,33 @@ namespace SwaetTest
 
                 var history = memory.SnapshotForRequest(16);
 
+                int maxTokens = scene.Type == "finish" ? 600 : 400;
+                bool thinking = scene.Type is "finish" or "start" or "section" or "accrise";
+
                 var reply = await client.AskAsync(system, history, user, CancellationToken.None, 0.9,
-                                                  null, "评论探针", 220, false).ConfigureAwait(false);
+                                                  null, "评论探针", maxTokens, thinking).ConfigureAwait(false);
 
                 string text = reply?.Text ?? "";
                 int retries = 0;
 
-                // 模拟线上闸门：禁句 / 念两类数据 → 各重说一次（和 SwaetBrain.Comment 一致）。
+                // 模拟线上闸门：禁句 / 比喻解说 / 念两类数据 → 各重说一次（和 SwaetBrain.Comment 一致）。
                 if (SwaetToneGate.FindForbidden(text) is { } bannedFirst)
                 {
                     retries++;
                     var again = await client.AskAsync(system + "\n\n" + SwaetToneGate.ForbiddenWarning(bannedFirst),
                                                       history, user, CancellationToken.None, 0.9,
-                                                      null, "评论探针·禁句重说", 220, false).ConfigureAwait(false);
+                                                      null, "评论探针·禁句重说", maxTokens, thinking).ConfigureAwait(false);
+
+                    if (again != null && !string.IsNullOrWhiteSpace(again.Text))
+                        text = again.Text;
+                }
+
+                if (SwaetToneGate.FindCliche(text) is { } clicheFirst)
+                {
+                    retries++;
+                    var again = await client.AskAsync(system + "\n\n" + SwaetToneGate.ClicheWarning(clicheFirst),
+                                                      history, user, CancellationToken.None, 0.9,
+                                                      null, "评论探针·说事实", maxTokens, thinking).ConfigureAwait(false);
 
                     if (again != null && !string.IsNullOrWhiteSpace(again.Text))
                         text = again.Text;
@@ -115,7 +129,7 @@ namespace SwaetTest
                     retries++;
                     var again = await client.AskAsync(system + "\n\n" + SwaetToneGate.ReciteWarning(),
                                                       history, user, CancellationToken.None, 0.9,
-                                                      null, "评论探针·别念成绩", 220, false).ConfigureAwait(false);
+                                                      null, "评论探针·别念成绩", maxTokens, thinking).ConfigureAwait(false);
 
                     if (again != null && !string.IsNullOrWhiteSpace(again.Text))
                         text = again.Text;
@@ -123,11 +137,12 @@ namespace SwaetTest
 
                 var metrics = SwaetToneGate.Metrics(text);
                 string? banned = SwaetToneGate.FindForbidden(text);
+                string? cliche = SwaetToneGate.FindCliche(text);
 
                 Console.WriteLine($"---- #{i + 1} [{kind}] ----");
                 Console.WriteLine(text);
-                Console.WriteLine($"[检查] 数据类别={metrics.Count}（{string.Join("/", metrics)}）"
-                                  + $" · 禁句={(banned ?? "无")} · 重说={retries} 次");
+                Console.WriteLine($"[检查] 字数={text.Length} · 数据类别={metrics.Count}（{string.Join("/", metrics)}）"
+                                  + $" · 禁句={(banned ?? "无")} · 比喻/解说={(cliche ?? "无")} · 重说={retries} 次");
                 Console.WriteLine();
             }
 

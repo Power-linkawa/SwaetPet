@@ -4,6 +4,9 @@ using System.IO;
 using System.Reflection;
 using osu.Framework.Graphics.Rendering;
 using osu.Framework.Graphics.Textures;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.PixelFormats;
+using SixLabors.ImageSharp.Processing;
 
 namespace SwaetPet
 {
@@ -62,6 +65,61 @@ namespace SwaetPet
 
             cache[name] = tex;
             return tex;
+        }
+
+        private readonly Dictionary<string, SwaetHitMask?> masks = new();
+
+        /// <summary>
+        /// 这张立绘的**身体命中网格**（懒加载 + 缓存）。
+        ///
+        /// 用户 2026-11-21：立绘是 2048 的正方形，人物只占中间一条，
+        /// 整块矩形会把透明区也算成「碰到她」，挡住游戏里的按钮。
+        /// 这里把 PNG 的 alpha 用 BOX 缩到 96×96，只有人物像素的格子才算数。
+        /// </summary>
+        public SwaetHitMask? Mask(string name)
+        {
+            if (masks.TryGetValue(name, out var cached))
+                return cached;
+
+            SwaetHitMask? mask = null;
+
+            try
+            {
+                foreach (string candidate in candidates(name))
+                {
+                    using var stream = assembly.GetManifestResourceStream(candidate);
+
+                    if (stream == null)
+                        continue;
+
+                    using var image = Image.Load<Rgba32>(stream);
+                    using var small = image.Clone(ctx => ctx.Resize(SwaetHitMask.DefaultCols,
+                                                                    SwaetHitMask.DefaultRows,
+                                                                    KnownResamplers.Box));
+
+                    var cells = new bool[SwaetHitMask.DefaultCols * SwaetHitMask.DefaultRows];
+
+                    for (int y = 0; y < SwaetHitMask.DefaultRows; y++)
+                    {
+                        for (int x = 0; x < SwaetHitMask.DefaultCols; x++)
+                            cells[y * SwaetHitMask.DefaultCols + x] = small[x, y].A >= SwaetHitMask.DefaultThreshold;
+                    }
+
+                    mask = new SwaetHitMask(SwaetHitMask.DefaultCols, SwaetHitMask.DefaultRows, cells);
+                    SwaetLog.Log($"[命中] 立绘 {candidate} 身体格子 {mask.SolidCount}/{cells.Length}");
+                    break;
+                }
+            }
+            catch (Exception e)
+            {
+                SwaetLog.Error(e, $"计算立绘命中网格 {name} 失败");
+            }
+
+            if (mask == null)
+                SwaetLog.Warn($"命中网格算不出来：{name}（这块会退回整张图）");
+
+            masks[name] = mask;
+            return mask;
         }
 
         private IEnumerable<string> candidates(string name)

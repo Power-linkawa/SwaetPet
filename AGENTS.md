@@ -33,7 +33,7 @@ dotnet build .\测试\SwaetTest.csproj -c Debug
 .\测试\bin\Debug\net10.0\SwaetTest.exe
 ```
 
-- 无参数跑完整逻辑测试；当前基线 **812 / 812**。
+- 无参数跑完整逻辑测试；当前基线 **816 / 816**。
 - 也支持 `prompt` / `sim` / `human` / `quality` / `chat` / `agent` / `live` / `think` / `map` 等调试入口（见 `测试/TestMain.cs`）。
 - `agent "问题"` 不启动游戏，直接跑她自己的工具循环（真实模型 + 真实搜索 + 网页）。
 - 改行为/预算/提示词时，必须补或改对应 `Check(...)`，并跑完整测试。
@@ -69,6 +69,7 @@ AGENTS.md                 本文件
 - 账号 pp/排名只来自本地登录账号的 `PlayerProfile`；不许说“只看得到屏幕/摸不着账号”。
 - 打图进度用 `GameplayClockContainer.CurrentTime`，**不要用 `player.Time`**（那是进程时间）。
 - 自动评论有每局预算；结算是例外，必须保留。
+- 自由立绘的鼠标判定必须走 `SwaetHitMask`（`PetOverlay.Contains` / `HitPet`）：用 PNG alpha 缩成的 96×96 网格，**不许改回整张 2048 透明图的矩形**，否则会挡住游戏里的点击。
 - 打图评价只留**一个主要信息 + 一个态度**，长度上限：结算 50 字、其它 35 字、开局 40 字；判断类（开局 / 段落 / 准度回升 / 结算）开思考，事件类不开（见 `SwaetTokenBudget.Comment`）。
 - 打图评价里**不许出现比喻 / 解说词**（「连得挺顺 / 跟节拍 / 手散了 / 白攒了 / 没热开」），由 `SwaetToneGate.FindCliche` 兜底；要改词表先跑测试。
 - 十档好感度（`Persona.stages`）决定语气 / 亲密 / 拒绝；部位抚摸门槛在 `SwaetPetting.zones`、摸头在 `SwaetHeadPat.FavorRequired`，不要绕过它们。

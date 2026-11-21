@@ -2972,6 +2972,50 @@ class TestMain
               && pluginSource.Contains("Config.Favor + zone.FavorGain")
               && pluginSource.Contains("Math.Clamp(Config.Favor + zone.FavorGain, 0, 1000)"));
 
+        // ★ 2026-11-21（用户：自由立绘的透明框挡住游戏点击）：鼠标判定缩到身体
+        var alphaRect = new byte[10, 10];
+
+        for (int y = 2; y < 8; y++)
+        {
+            for (int x = 3; x < 7; x++)
+                alphaRect[x, y] = 255;
+        }
+
+        var hitMask = SwaetHitMask.FromAlpha(10, 10, 10, 10, (x, y) => alphaRect[x, y]);
+
+        Check("命中网格：只有人物像素的格子算碰到她（透明区不算）",
+              hitMask.Hit(0.05, 0.05) == false
+              && hitMask.Hit(0.50, 0.50)
+              && hitMask.Hit(0.35, 0.30)
+              && hitMask.Hit(0.65, 0.75)
+              && hitMask.Hit(0.95, 0.50) == false,
+              $"solid={hitMask.SolidCount}");
+
+        Check("命中网格：0~1 之外一律不算（不会让整块屏幕被吃住）",
+              hitMask.Hit(-0.1, 0.5) == false
+              && hitMask.Hit(1.1, 0.5) == false
+              && hitMask.Hit(0.5, double.NaN) == false);
+
+        string petSource = sourceDir.Length > 0 && File.Exists(Path.Combine(sourceDir, "PetOverlay.cs"))
+            ? File.ReadAllText(Path.Combine(sourceDir, "PetOverlay.cs"))
+            : "";
+        string texSource = sourceDir.Length > 0 && File.Exists(Path.Combine(sourceDir, "SwaetTextures.cs"))
+            ? File.ReadAllText(Path.Combine(sourceDir, "SwaetTextures.cs"))
+            : "";
+
+        Check("自由立绘的鼠标判定用身体网格（Contains + HitPet），不再用整张透明图",
+              petSource.Contains("public override bool Contains")
+              && petSource.Contains("private bool HitPet(")
+              && petSource.Contains("mask.Hit(u, v)")
+              && !petSource.Contains("onPet = PetShouldShow && petSprite.ReceivePositionalInputAt"),
+              petSource.Length > 0 ? "PetOverlay.cs" : "没找到源码");
+
+        Check("命中网格从 PNG 的 alpha 算（BOX 缩到 96×96，按贴图名缓存）",
+              texSource.Contains("SwaetHitMask")
+              && texSource.Contains("KnownResamplers.Box")
+              && texSource.Contains("masks.TryGetValue"));
+
+
         // ★ 2026-11-21（用户第 3、4 条）：不再关键词 → 定式；所有回答都要带记忆
         Check("被摸身体改走 AI（带记忆和上一句），固定台词只留接口失败兜底",
               pluginSource.Contains("Brain.Comment(new SwaetScene")

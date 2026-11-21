@@ -57,6 +57,15 @@ namespace SwaetPet
         private Sprite blinkFace = null!;
         private SpeechBubble bubble = null!;
 
+        /// <summary>
+        /// 当前立绘的「身体命中网格」：只有人物像素才算碰到她。
+        /// 用户 2026-11-21：透明框会挡住游戏里的按钮，所以鼠标判定要缩小到身体。
+        /// </summary>
+        private SwaetHitMask? hitMask;
+
+        /// <summary>这张命中网格对应的贴图名（换表情 / 换装时重算）。</summary>
+        private string hitMaskName = "";
+
         /// <summary>表情切换的连号：后一次切换会取消前一次还没落地的定时器。</summary>
         private int spriteTransitionSerial;
 
@@ -172,9 +181,80 @@ namespace SwaetPet
 
         /// <summary>
         /// 始终参与位置输入：单击立绘要能开对话框（和是否允许拖动无关）。
-        /// OnMouseDown 只有真的点在立绘/气泡上才返回 true，所以不会挡住游戏里的点击。
+        /// 真正的拦截由 <see cref="Contains"/> 做：只有落在她身上 / 气泡上才算这个图层吃鼠标。
         /// </summary>
         public override bool HandlePositionalInput => true;
+
+        /// <summary>
+        /// 只在她**身上**或气泡上「存在」——这是修「透明框挡住游戏点击」的关键。
+        ///
+        /// 整层是 <c>RelativeSizeAxes.Both</c>，默认 <c>Contains</c> 对整个屏幕都返回 true，
+        /// 于是立绘周围那一大片透明区也参与输入队列：游戏里的按钮 / 滑条 / 选歌点下去先碰到我们，
+        /// 要等 <c>OnMouseDown</c> 返回 false 才轮到下面 —— 实际体验就是「被透明框挡了一下」。
+        /// 现在直接用 alpha 网格判身体，透明区从一开始就不在输入队列里。
+        /// </summary>
+        public override bool Contains(Vector2 screenSpacePos)
+        {
+            if (!base.Contains(screenSpacePos))
+                return false;
+
+            // 气泡是另一块矩形，单独放行（淡出后矩形还在，用 alpha 挡掉）
+            if (bubble != null && bubble.Alpha > 0.01f && bubble.ReceivePositionalInputAt(screenSpacePos))
+                return true;
+
+            return HitPet(screenSpacePos);
+        }
+
+        /// <summary>
+        /// 屏幕坐标是不是落在**人物身体**上（不是整张 2048 透明图）。
+        ///
+        /// <c>ToLocalSpace</c> 会把翻转 / 旋转 / Q 弹缩放都算进去，所以这里只做 0~1 归一化 + 查网格。
+        /// 网格还没算出来（纹理刚换、解码失败）时返回 true —— 宁可整块可点，也不能让她点不到。
+        /// </summary>
+        private bool HitPet(Vector2 screenSpacePos)
+        {
+            try
+            {
+                if (!PetShouldShow || petSprite?.Texture == null || petSprite.Alpha <= 0.01f)
+                    return false;
+
+                Vector2 size = petSprite.DrawSize;
+
+                if (size.X <= 1 || size.Y <= 1)
+                    return true;
+
+                Vector2 local = petSprite.ToLocalSpace(screenSpacePos);
+                double u = local.X / size.X;
+                double v = local.Y / size.Y;
+
+                SwaetHitMask? mask = currentHitMask();
+                return mask == null || mask.Hit(u, v);
+            }
+            catch
+            {
+                return true;
+            }
+        }
+
+        /// <summary>当前表情 / 装扮对应的命中网格（按贴图名缓存，换表情才重算一次）。</summary>
+        private SwaetHitMask? currentHitMask()
+        {
+            if (textures == null)
+                return null;
+
+            string stateName = emotionTexture != null && emotionSpriteName != null
+                ? emotionSpriteName
+                : currentSpriteName;
+
+            string resolved = SwaetOutfits.ResolveTexture(currentOutfitId, stateName);
+
+            if (resolved == hitMaskName && hitMask != null)
+                return hitMask;
+
+            hitMaskName = resolved;
+            hitMask = textures.Mask(resolved);
+            return hitMask;
+        }
 
         /// <summary>语音播报（阿里云 CosyVoice），由设置里的开关控制。</summary>
         public SwaetTts? Tts { get; private set; }
@@ -280,7 +360,7 @@ namespace SwaetPet
                 //    否则她会偷偷放大，而且看不见的立绘不该再吃鼠标/响应悬停。
                 var mouse = GetContainingInputManager()?.CurrentState?.Mouse;
                 if (mouse != null && petSprite != null)
-                    updateHoverScale(PetShouldShow && petSprite.ReceivePositionalInputAt(mouse.Position), mouse.Position);
+                    updateHoverScale(HitPet(mouse.Position), mouse.Position);
             }
             catch (Exception e)
             {
@@ -1230,7 +1310,9 @@ namespace SwaetPet
             //    alpha > 0.01  —— 气泡淡出之后矩形还在，ReceivePositionalInputAt 照样返回 true，
             //                    于是在设置页里按住那块"空气"拖动会变成一个看不见的气泡拖动。
             bool onBubble = bubble.Alpha > 0.01f && bubble.ReceivePositionalInputAt(e.ScreenSpaceMousePosition);
-            bool onPet = PetShouldShow && petSprite.ReceivePositionalInputAt(e.ScreenSpaceMousePosition);
+
+            // ★ 2026-11-21：用身体网格判「点在她身上」，不再用整张透明图的矩形。
+            bool onPet = HitPet(e.ScreenSpaceMousePosition);
 
             // Q 弹：鼠标碰到她就变大（先判这个，再处理拖动）
             updateHoverScale(onPet, e.ScreenSpaceMousePosition);

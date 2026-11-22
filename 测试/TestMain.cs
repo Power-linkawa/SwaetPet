@@ -3068,6 +3068,30 @@ class TestMain
         Check("开口之后「想说话的劲」会落下去", SwaetMind.State.Appetite < 0.3,
               SwaetMind.State.Appetite.ToString("F2"));
 
+        // ★ 2026-11-22 真机日志：一局里 break / miss 连着来，每次事件都加劲，几秒就顶满 1.0，
+        //   然后每个事件都「想开口」。这里守住两条：加劲限频、同类事说完压一压。
+        SwaetMind.Reset();
+        SwaetMind.Roll = () => 0.0;
+        var finishA = new SwaetScene { Type = "finish", Song = "x", Acc = 98, MaxCombo = 300 };
+        SwaetMind.Observe(finishA);
+        double afterFirst = SwaetMind.State.Appetite;
+        SwaetMind.Observe(new SwaetScene { Type = "finish", Song = "x", Acc = 98, MaxCombo = 500 });
+
+        Check("连着两次结算不会把「想说话的劲」加两遍（8 秒最多加一次）",
+              SwaetMind.State.Appetite - afterFirst < 0.02,
+              $"{afterFirst:F2} → {SwaetMind.State.Appetite:F2}");
+
+        var missScene = new SwaetScene { Type = "miss", Miss = 3, Acc = 97 };
+        var breakForMind = new SwaetScene { Type = "break", ValueBefore = 200, Combo = 0, Acc = 97 };
+        double missBefore = SwaetMind.WantScore(missScene);
+        SwaetMind.NoteSpoke("miss");
+        double missAgain = SwaetMind.WantScore(missScene);
+        double breakNow = SwaetMind.WantScore(breakForMind);
+
+        Check("同一类事刚说过就压一压（刚说完 miss，再说 miss 的劲明显低于说断连）",
+              missAgain < missBefore * 0.6 && missAgain < breakNow * 0.6,
+              $"miss {missBefore:F2} → {missAgain:F2}，断连 {breakNow:F2}");
+
         string wakeBlock = SwaetMind.BuildWakeBlock();
         Check("system 里有「她此刻」：精力 / 手上 / 心里 / 念头，而且不报数字",
               wakeBlock.Contains("精力") && wakeBlock.Contains("手上") && wakeBlock.Contains("心里")

@@ -532,7 +532,7 @@ namespace SwaetPet
                 if (reply != null && SwaetMind.IsSilence(reply.Text))
                 {
                     SwaetLog.Log($"[念头] {scene.Type} 她选择不出声");
-                    SwaetMind.NoteSpoke();
+                    SwaetMind.NoteQuiet();
                     post(() => Busy = false);
                     return;
                 }
@@ -783,7 +783,7 @@ namespace SwaetPet
                     bool spoken = overlay.Say(reply.Text);
 
                     if (spoken)
-                        SwaetMind.NoteSpoke();
+                        SwaetMind.NoteSpoke(scene.Type);
 
                     if (spoken && config.CommentVoice)
                         overlay.Tts?.Speak(reply.Text);

@@ -54,6 +54,12 @@ namespace SwaetPet
 
         /// <summary>他跟她到哪一步了（好感度快照；-1 = 还不知道）。</summary>
         public int Favor { get; set; } = -1;
+
+        /// <summary>上一次开口说的是哪类事（用来防「同一种事连着说」）。</summary>
+        public string LastSpokeType { get; set; } = "";
+
+        /// <summary>上一次说这类事是什么时候。</summary>
+        public long LastSpokeTypeAtMs { get; set; }
     }
 
     /// <summary>
@@ -65,6 +71,7 @@ namespace SwaetPet
         private static MindSnapshot state = new();
         private static long lastTickMs = Environment.TickCount64;
         private static SwaetScene? lastObserved;
+        private static long lastBumpMs;
 
         /// <summary>测试里可替换成固定值，好断言概率行为。</summary>
         public static Func<double> Roll { get; set; } = () => rng.NextDouble();
@@ -106,6 +113,8 @@ namespace SwaetPet
         {
             state = new MindSnapshot();
             lastTickMs = Environment.TickCount64;
+            lastBumpMs = 0;
+            lastObserved = null;
         }
 
         public static MindSnapshot Snapshot() => new()
@@ -121,6 +130,8 @@ namespace SwaetPet
             SpokeDay = state.SpokeDay,
             PlayToken = state.PlayToken,
             Favor = state.Favor,
+            LastSpokeType = state.LastSpokeType,
+            LastSpokeTypeAtMs = state.LastSpokeTypeAtMs,
         };
 
         /// <summary>
@@ -225,10 +236,14 @@ namespace SwaetPet
 
             double salience = Salience(scene.Type);
 
+            // ★ 2026-11-22 真机日志：一局里 break / miss 会连着来，每次 Observe 都加「想说话的劲」，
+            //   几秒钟就顶到 1.0，于是后面每个事件都「想开口」。这里限成 8 秒最多加一次。
+            bool canBump = nowMs - lastBumpMs > 8_000;
+
             switch (scene.Type)
             {
                 case "finish":
-                    state.Appetite = Math.Clamp(state.Appetite + 0.35, 0, 1);
+                    if (canBump) state.Appetite = Math.Clamp(state.Appetite + 0.35, 0, 1);
                     state.Energy = Math.Clamp(state.Energy - 4, 0, 100);
                     state.Doing = scene.OnResults ? "看他结算" : "刚看完他打完一局";
                     Remember(FinishThought(scene));
@@ -240,25 +255,25 @@ namespace SwaetPet
                     break;
 
                 case "break":
-                    state.Appetite = Math.Clamp(state.Appetite + 0.12, 0, 1);
+                    if (canBump) state.Appetite = Math.Clamp(state.Appetite + 0.12, 0, 1);
                     Remember($"他这局断在 {scene.ValueBefore:F0} 连");
                     state.Doing = "看他打图";
                     break;
 
                 case "miss":
-                    state.Appetite = Math.Clamp(state.Appetite + 0.06, 0, 1);
+                    if (canBump) state.Appetite = Math.Clamp(state.Appetite + 0.06, 0, 1);
                     Remember($"这局 miss 到 {scene.Miss} 个了");
                     state.Doing = "看他打图";
                     break;
 
                 case "lowhp":
-                    state.Appetite = Math.Clamp(state.Appetite + 0.15, 0, 1);
+                    if (canBump) state.Appetite = Math.Clamp(state.Appetite + 0.15, 0, 1);
                     Remember("他快没血了");
                     state.Doing = "看他打图";
                     break;
 
                 case "combo":
-                    state.Appetite = Math.Clamp(state.Appetite + 0.05, 0, 1);
+                    if (canBump) state.Appetite = Math.Clamp(state.Appetite + 0.05, 0, 1);
                     state.Doing = "看他打图";
                     break;
 
@@ -275,7 +290,7 @@ namespace SwaetPet
 
                 case "select":
                     state.Doing = "陪他挑图";
-                    state.Appetite = Math.Clamp(state.Appetite + 0.04, 0, 1);
+                    if (canBump) state.Appetite = Math.Clamp(state.Appetite + 0.04, 0, 1);
                     break;
 
                 case "look":
@@ -285,7 +300,7 @@ namespace SwaetPet
                 case "pet":
                 case "headpat":
                     state.LastPetAtMs = nowMs;
-                    state.Appetite = Math.Clamp(state.Appetite + 0.10, 0, 1);
+                    if (canBump) state.Appetite = Math.Clamp(state.Appetite + 0.10, 0, 1);
                     state.Doing = "被他碰了一下";
                     break;
 
@@ -301,6 +316,9 @@ namespace SwaetPet
                         state.Doing = PickIdleDoing();
                     break;
             }
+
+            if (canBump)
+                lastBumpMs = nowMs;
 
             _ = salience;
         }
@@ -336,6 +354,31 @@ namespace SwaetPet
         }
 
         /// <summary>
+        /// 「想说话的劲」的数值（测试 / 日志用；<see cref="WantsToSpeak"/> 再叠刚说过 / 今天说太多的折扣）。
+        /// </summary>
+        public static double WantScore(SwaetScene scene)
+        {
+            long nowMs = NowMs();
+            var (pleasure, arousal, _) = Pad();
+
+            double want = state.Appetite * 0.55 + Salience(scene?.Type) * 0.9;
+
+            // ★ 心情参与决定：心里绷着 / 高兴的时候更想开口，蔫的时候更不想。
+            want += arousal * 0.16;
+            want += pleasure * 0.08;
+
+            // ★ 2026-11-22：同一类事刚说过（两分钟内），就别再说一遍 —— 真人不会每断一次都点评。
+            if (scene != null && state.LastSpokeType == scene.Type && state.LastSpokeTypeAtMs > 0
+                && (nowMs - state.LastSpokeTypeAtMs) < 120_000)
+                want *= 0.35;
+
+            // 精力低的时候懒得开口（困 / 累）
+            want -= (1 - state.Energy / 100.0) * 0.28;
+
+            return want;
+        }
+
+        /// <summary>
         /// **要不要开口**：她自己决定。
         ///
         /// 输入是「这件事对她的分量 + 她现在的精力 + 心情（唤醒 / 愉悦）+ 刚才是不是刚说过」，
@@ -361,16 +404,7 @@ namespace SwaetPet
             long nowMs = NowMs();
             double sinceSpoke = state.LastSpokeAtMs > 0 ? (nowMs - state.LastSpokeAtMs) / 1000.0 : 9999;
 
-            var (pleasure, arousal, _) = Pad();
-
-            double want = state.Appetite * 0.55 + Salience(scene.Type) * 0.9;
-
-            // ★ 心情参与决定：心里绷着 / 高兴的时候更想开口，蔫的时候更不想。
-            want += arousal * 0.16;
-            want += pleasure * 0.08;
-
-            // 精力低的时候懒得开口（困 / 累）
-            want -= (1 - state.Energy / 100.0) * 0.28;
+            double want = WantScore(scene);
 
             // 刚说完就再说，像复读机 —— 除非这件事真的很重（结算）
             if (sinceSpoke < 25 && Salience(scene.Type) < 0.8)
@@ -389,10 +423,17 @@ namespace SwaetPet
             return r < p;
         }
 
-        /// <summary>她真的开口了。</summary>
-        public static void NoteSpoke()
+        /// <summary>她真的开口了（<paramref name="type"/> = 这次说的是哪类事）。</summary>
+        public static void NoteSpoke(string? type = null)
         {
             state.LastSpokeAtMs = NowMs();
+
+            if (!string.IsNullOrEmpty(type))
+            {
+                state.LastSpokeType = type!;
+                state.LastSpokeTypeAtMs = state.LastSpokeAtMs;
+            }
+
             state.Appetite = Math.Clamp(state.Appetite * 0.25, 0, 1);
 
             int day = DateTime.Now.Year * 10000 + DateTime.Now.Month * 100 + DateTime.Now.Day;
@@ -405,6 +446,9 @@ namespace SwaetPet
 
             state.SpokeToday++;
         }
+
+        /// <summary>她这次选择不出声（不是失败）：想说话的劲落一点，但不记成「说过这类事」。</summary>
+        public static void NoteQuiet() => state.Appetite = Math.Clamp(state.Appetite * 0.7, 0, 1);
 
         /// <summary>他跟她真聊了一句（聊天不算她主动开口，但会让「想说」的劲下去一点）。</summary>
         public static void NoteChat()

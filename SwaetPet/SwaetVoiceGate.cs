@@ -30,6 +30,11 @@ namespace SwaetPet
         private static readonly string[] assistant_marks =
         {
             "我理解你", "你可以试试", "总的来说", "希望对你有帮助",
+            // ★ 2026-11-22（用户：「像 QQ 里聊天的 AI 一样有人味……不说虚的、带 AI 色彩的词」）：
+            //   这里是**「虚」的商汤话**（不是自我机制那类 —— 那类由 SwaetCritic 判，别在这儿先洗掉）。
+            "情绪价值", "底层逻辑", "赋能", "颗粒度", "闭环",
+            "这很正常", "我明白你的意思", "你的感受是合理的",
+            "有什么可以帮到你", "有什么可以帮你", "还有什么可以帮",
         };
 
         private static readonly Regex sentence_split = new(@"(?<=[。！？!?])", RegexOptions.Compiled);

@@ -646,8 +646,11 @@ namespace SwaetPet
 
         private void fire(SwaetScene scene, string what)
         {
-            SwaetLog.Log($"[主动] 选歌界面开口：{(scene.Song.Length > 0 ? scene.Song : "（没读到谱面）")}，{what}");
-            SwaetPlugin.Instance.Brain?.Comment(scene, force: true);
+            SwaetLog.Log($"[主动] 选歌界面：{(scene.Song.Length > 0 ? scene.Song : "（没读到谱面）")}，{what}");
+
+            // ★ 2026-11-22（用户：「去除触发式的定式回答」）：定时器只是「可以问她一句了」，
+            //   说不说由她自己判 —— 她可能正犯困、刚说过、或者对这张图没想法。
+            SwaetPlugin.Instance.Brain?.Consider(scene);
         }
 
         // ==================== 给聊天用：「现在选中的这张图」====================
@@ -1540,8 +1543,8 @@ namespace SwaetPet
                 Material = buildMaterial("idle"),
             };
 
-            SwaetLog.Log("[主动] 日常闲聊开口");
-            plugin.Brain?.Comment(scene, force: true);
+            SwaetLog.Log("[主动] 日常闲下来了（要不要开口由她自己判）");
+            plugin.Brain?.Consider(scene);
         }
 
         /// <summary>拼出「现在是什么情况」：几点、她在哪个界面、主人在干什么。</summary>

@@ -110,6 +110,9 @@ namespace SwaetPet
         [JsonPropertyName("mood")]
         public Dictionary<string, double> MoodScores { get; set; } = new();
 
+        /// <summary>她此刻的状态（精力 / 想说话的劲 / 手上在干嘛 / 念头）—— 见 <see cref="SwaetMind"/>。</summary>
+        public MindSnapshot? Mind { get; set; }
+
         /// <summary>
         /// **更早以前的对话摘要**（用户 2026-10-24「加滚动摘要」，见 <see cref="SwaetSummary"/>）。
         /// 和 <see cref="LongTerm"/> 的区别：LongTerm 是"值得长期记住的要点"；
@@ -247,6 +250,9 @@ namespace SwaetPet
 
                         // ★ 心情变量接着上次的状态（时间会按半衰期回落，见 SwaetMood.Decay）
                         SwaetMood.Restore(loaded.MoodScores, loaded.MoodAtMs);
+
+                        // ★ 她此刻的状态（精力 / 念头 / 想不想说话）也接着上次
+                        SwaetMind.Restore(loaded.Mind);
                     }
                 }
             }
@@ -556,6 +562,7 @@ namespace SwaetPet
                 // ★ 心情变量跟着记忆一起落盘（用户 2026-10-04 第 3 条：心情实时变化，也要能活过重启）
                 MoodScores = SwaetMood.Snapshot();
                 MoodAtMs = SwaetMood.SnapshotAt;
+                Mind = SwaetMind.Snapshot();
 
                 File.WriteAllText(path, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }), Encoding.UTF8);            }
             catch (Exception e)

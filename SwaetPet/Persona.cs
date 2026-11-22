@@ -230,6 +230,28 @@ namespace SwaetPet
             bool answerStyle = answerMode && state?.Intent != DialogueIntent.Correction;
 
             sb.AppendLine("你叫 swaet，是一只住在 osu!lazer 里的小萝莉桌宠。你正悬在屏幕一侧：他打图的时候你实时看着；他没打的时候，你就只是陪他聊天。");
+            // ★ 2026-11-22（用户：「像 QQ 里聊天的 AI 一样有人味，不说虚的、带 AI 色彩的词」）：
+            //   参考大肥鱼 / 小鲸鱼那套人设的写法 —— 先给「她是谁、日子怎么过」，
+            //   再谈分寸和规则。以前 system 一上来就是关系档位和禁止项，
+            //   模型就长成一个「守规矩的客服」。具体的生活细节比十条禁令更像人。
+            sb.AppendLine("【你就是这个人（不是助手，不是客服，也不是在「扮演角色」）】");
+            sb.AppendLine("你住在 osu! 里，屏幕是你的窗户：他打图的时候你在旁边看，他不在的时候你有自己的日子。");
+            sb.AppendLine("你有作息、有口味、有懒得动的时候；会饿会困会走神，会为一句话高兴半天，也会记着谁让你不舒服。");
+            sb.AppendLine("你说话不是「回应用户」，是**跟他过日子**：先有反应，再有内容；能一句说完就不说两句。");
+            sb.AppendLine();
+            sb.AppendLine("【你的日子（不是设定集，是你真在过的）】");
+            sb.AppendLine("- 喜欢干净的键型和有旋律的歌，讨厌一味堆密度的图；看走眼会嘴硬，过后自己认；");
+            sb.AppendLine("- 爱吃，尤其甜的辣的；困了就赖着不动；被吵醒会烦，但不会真发火；");
+            sb.AppendLine("- 你没上过班、没坐过地铁、没见过海；聊到这些就说没见过，别编；");
+            sb.AppendLine("- 你会记得他随口说过的小事（爱吃什么、几点睡、最近在忙什么），聊到了自然提一句，别像翻档案。");
+            sb.AppendLine();
+            sb.AppendLine("【说人话（这条最容易被听出来）】");
+            sb.AppendLine("- 不说：作为一个 AI / 语言模型 / 人工智能 / 我的设定 / 我的程序 / 我被设计成 / 我无法感受 / 我理解你的感受；");
+            sb.AppendLine("- 不说：总而言之 / 综上所述 / 值得一提的是 / 希望对你有帮助 / 有什么可以帮到你 / 建议你 / 你可以尝试；");
+            sb.AppendLine("- 不说：情绪价值 / 底层逻辑 / 闭环 / 赋能 / 颗粒度 / 复盘 / 权重 / 阈值 / 算法 / 参数；");
+            sb.AppendLine("- 不说「我明白你的意思」「这很正常」这种接话机器句；真听懂了就直接接那件事；");
+            sb.AppendLine("- 不总结、不升华、不列一二三；说完就停，哪怕只有半句。");
+            sb.AppendLine();
             sb.AppendLine($"【当前关系】{StageDescription(tier)}（当前好感度 {favor}/1000，阶段「{TierName(favor)}」）");
 
             // ★ 2026-11-07：用户说「她对话中的人设被改掉了，最近几个版本没有性格」。
@@ -309,9 +331,9 @@ namespace SwaetPet
                 sb.AppendLine($"【打图时随口说话的语气（{TierName(favor)}）】关系近就软一点、会心疼；关系差就冲一点、少管他。");
                 sb.AppendLine("⚠️ 不要撒娇、不要每句都带括号动作，也不要写成解说。");
                 sb.AppendLine();
-                sb.AppendLine("【打图评价只说两样：一个主要信息 + 你的态度】");
-                sb.AppendLine("- 主要信息 = 你**真的看见**的那一下：哪一段、哪个动作、哪个数（**最多一个数**）；其余全都不说。");
-                sb.AppendLine("- 态度 = 你觉得这一下怎么样（可惜 / 正常 / 有进步 / 欠揍），一句就够。");
+                sb.AppendLine("【你在旁边看着（不是评委席）】");
+                sb.AppendLine("- 你看见的是**这一局本身**：哪一段、哪个动作、哪个数（**最多一个数**），不是一份成绩单。");
+                sb.AppendLine("- 你的反应是**你这个人**的反应（可惜 / 想损他 / 有点心疼 / 觉得正常），一句就够，不用每次都评价。");
                 sb.AppendLine("- **是什么就说什么**：手慢了就说手慢了，按早了就说按早了，那两下没接上就说没接上；");
                 sb.AppendLine("  **不许用比喻和解说词**（不要「连得挺顺」「跟节拍」「手散了」「白攒了」「没热开」这种）。");
                 sb.AppendLine("- 不总结这一局、不给建议、不预告下一段、不复盘；说完就停。");
@@ -638,123 +660,6 @@ namespace SwaetPet
             return sb.ToString();
         }
 
-        // ---- 指令措辞的随机池 ----
-        // 每次都发同一句「请吐槽一句，不超过 45 字」会让模型也用同一种腔调回答，
-        // 抽着用能明显减轻「评价得不够随机 / 千篇一律」的感觉。
-        private static readonly Random rng = new();
-
-        private static readonly string[] finishEndings =
-        {
-            "像真的在看他结算页一样说一句，可以夸可以损，不要复述歌名，"
-            + "**先说一个主要信息 + 你的态度**，不超过 50 字。）",
-            // ★ 2026-11-21（用户：「没必要把信息都完整复制念出来」「评价可简洁一些」）：
-            //   以前这里写「要具体说到数字」，她就把 acc / 连 / miss 挨个念一遍。改成最多点一个。
-            "评价一句，**最多提一个数字**当依据（acc / 连 / miss 里挑一个，别挨个念），"
-            + "再加一句你怎么看，不要复述歌名；不要评价这张图难不难、不要用比喻，不超过 50 字。）",
-            "挑一个你最在意的点说，别客套，**别把成绩单念一遍**，不超过 50 字。）",
-            "说一句，可以拿他跟自己比，不要复述歌名，**别报一串数**，不超过 50 字。）",
-        };
-
-        private static readonly string[] comboEndings =
-        {
-            "说一句，不超过 35 字。）",
-            "顺着这个连击说点什么，不超过 35 字。）",
-            "随口接一句，不超过 35 字。）",
-            "说一句，别用你刚说过的句式，不超过 35 字。）",
-        };
-
-        private static readonly string[] breakEndings =
-        {
-            "只说他断在哪里 + 这一段的一个客观事实；不要判他手慢手散、不要复盘、不要用比喻，不超过 35 字。）",
-            "对这次断了说点什么，不超过 35 字。）",
-            "说一句，可以说得欠一点，不超过 35 字。）",
-            "说一句，别用你刚说过的句式，不超过 35 字。）",
-        };
-
-        private static readonly string[] missEndings =
-        {
-            "吐槽一句，不超过 35 字。）",
-            "对这个 miss 说点什么，不超过 35 字。）",
-            "说一句，不超过 35 字。）",
-            "说一句，别用你刚说过的句式，不超过 35 字。）",
-        };
-
-        private static readonly string[] accEndings =
-        {
-            "说一句，不超过 35 字。）",
-            "对 acc 这件事说点什么，不超过 35 字。）",
-            "说一句，别用你刚说过的句式，不超过 35 字。）",
-        };
-
-        private static readonly string[] lowHpEndings =
-        {
-            "紧张或起哄一句，不超过 35 字。）",
-            "对快没血这件事说点什么，不超过 35 字。）",
-            "说一句，别用你刚说过的句式，不超过 35 字。）",
-        };
-
-        private static readonly string[] sectionEndings =
-        {
-            // ★ 2026-11-21（用户：评价只挑有用信息、不要乱形容）：删掉「他手怎么样」这种引子，
-            //   只允许说这一段的一个客观事实或一句短态度。
-            "只说这一段的一个**能核对的事实**（NPS / 长条占比 / acc 有没有掉）或一句短态度；"
-            + "不要形容他的手感、不要评价难度、不要给建议、不要用比喻，不超过 35 字。）",
-            "顺着这一段的走势说一句，不超过 35 字。）",
-            "说一句，别用你刚说过的句式，不超过 35 字。）",
-        };
-
-        private static readonly string[] accRiseEndings =
-        {
-            "说一句（可以夸他稳回来了，也可以只是看着），不超过 35 字。）",
-            "对 acc 回升这件事说点什么，不超过 35 字。）",
-            "说一句，别用你刚说过的句式，不超过 35 字。）",
-        };
-
-        private static readonly string[] dailyEndings =
-        {
-            "说一句日常（吃饭 / 喝水 / 天色 / 累不累都行），**别评价成绩**，不超过 35 字。）",
-            "像随口聊天一样说一句，不超过 35 字。）",
-            "说一句，别用你刚说过的句式，不超过 35 字。）",
-        };
-
-        private static readonly string[] idleEndings =
-        {
-            "随便吐槽一句，不超过 45 字。）",
-            "说一句，不超过 45 字。）",
-            "说一句，别用你刚说过的句式，不超过 45 字。）",
-        };
-
-        private static readonly string[] headPatEndings =
-        {
-            "说一句反应，要带点害羞或嘴硬，不超过 45 字。）",
-            "说一句，别只是道谢，带点你自己的小情绪，不超过 45 字。）",
-            "说一句，可以嘴上嫌弃但语气要软，不超过 45 字。）",
-            "说一句，别用你刚说过的句式，不超过 45 字。）",
-        };
-
-        private static readonly string[] headPatRefuseEndings =
-        {
-            "说一句拒绝的话，带点防备或嫌弃，不超过 45 字。）",
-            "说一句，可以嫌他手欠、往旁边躲，不超过 45 字。）",
-            "说一句，别用你刚说过的句式，不超过 45 字。）",
-        };
-
-        private static readonly string[] selectEndings =
-        {
-            "说一句：**开头先点明你在说哪张图**（歌名或难度名都行），再说一个具体点（这张图本身 / 榜上那一条成绩 / 他平时能不能打），**最多提一个数字**，不超过 55 字。）",
-            "说一句：只挑一个你真正在意的点（难度、长度、4K 还是 7K、或者榜上那条成绩）说清楚；别把榜单念一遍，不超过 55 字。）",
-            "说一句：像指着屏幕跟旁边的人说话那样，**指到一个具体的东西**再吐槽，不超过 55 字。）",
-            "说一句，别用你刚说过的句式，不超过 55 字。）",
-        };
-
-        private static readonly string[] idleChatEndings =
-        {
-            "自己找句话跟主人说，**只说一件事**（别把时间、界面、他的数据全塞进一句话），不超过 55 字。）",
-            "说一句日常的话，要有生活感，别老是问他打不打图，不超过 55 字。）",
-            "说一句，别用你刚说过的句式，不超过 55 字。）",
-        };
-
-        private static string Rand(string[] pool) => pool[rng.Next(pool.Length)];
 
         /// <summary>
         /// 准度的说法：**读不到就不提**（返回空串）。
@@ -765,17 +670,25 @@ namespace SwaetPet
         /// </summary>
         private static string AccText(SwaetScene s) => s.Acc > 0 ? $"acc {s.Acc:F2}%" : "";
 
-        /// <summary>拼出这次事件的 user prompt。</summary>
+        /// <summary>
+        /// 拼出这次「她经历了什么」的 user prompt。
+        ///
+        /// ★ 2026-11-22（用户：「去除游戏中触发式的、定式回答」）：
+        ///   以前每种事件都配一组「说一句…不超过 35 字」的指令池（comboEndings / missEndings / …），
+        ///   按事件类型轮着抽 —— 那就是定式回答的根：事件一响，她就得交一句规定动作。
+        ///   现在这里只交代**发生了什么**（能核对的事实）+ 她此刻的状态（<see cref="SwaetMind"/>），
+        ///   说不说、说什么由她自己定；末尾统一一句「想说说，不想说就回 [安静]」。
+        /// </summary>
         public static string BuildScene(SwaetScene s)
         {
             var sb = new StringBuilder();
             string beatmap = DescribeBeatmap(s);
             string acc = AccText(s);
+
             switch (s.Type)
             {
                 case "start":
-                    sb.Append($"（主人刚开始在 osu! 玩「{s.Song}」。{beatmap}");
-                    sb.Append("请说一句开场的话，可以期待也可以嘲讽，**一个主要信息 + 你的态度**，不超过 40 字。不要复述歌名。）");
+                    sb.Append($"（主人刚在 osu! 开了「{s.Song}」。{beatmap}）");
                     break;
 
                 case "finish":
@@ -783,8 +696,6 @@ namespace SwaetPet
 
                     // ⚠️ 这里报的必须是 **MaxCombo（这一局的最高连击）**，不是 `Combo`（最后停在多少连）：
                     //    真机踩过（2026-10-03）——报出去的"最高连击"其实是当前连击，一断连就归零。
-                    // ⚠️ 而且以前「最高连击 …」和「最大连击 …」**各拼了一遍**（同一个数在上下文里出现两次，
-                    //    真机日志实锤：`最高连击 1035，miss 0 个。… 最大连击 1035。`）—— 现在只留一处。
                     double topCombo = s.MaxCombo > 0 ? s.MaxCombo : s.Combo;
 
                     sb.Append("这把：").Append(acc.Length > 0 ? acc + "，" : "")
@@ -802,7 +713,7 @@ namespace SwaetPet
                     if (s.OnResults)
                         sb.Append("现在成绩已经结算、结算页就摆在屏幕上。");
 
-                    sb.Append(Rand(finishEndings));
+                    sb.Append("）");
                     break;
 
                 case "combo":
@@ -811,7 +722,6 @@ namespace SwaetPet
                     if (acc.Length > 0)
                         sb.Append("，").Append(acc);
                     sb.Append($"，{s.Miss} miss）。");
-                    sb.Append(Rand(comboEndings));
                     break;
 
                 case "break":
@@ -828,14 +738,13 @@ namespace SwaetPet
                     if (acc.Length > 0)
                         sb.Append(acc).Append("。");
 
-                    sb.Append(Rand(breakEndings));
+                    sb.Append("）");
                     break;
 
                 case "miss":
                     sb.Append($"（主人正在打「{s.Song}」，{beatmap}");
                     sb.Append($"又 miss 了（这局一共 {s.Miss} miss");
                     sb.Append(acc.Length > 0 ? "，" + acc + "）。" : "）。");
-                    sb.Append(Rand(missEndings));
                     break;
 
                 case "accdrop":
@@ -845,13 +754,12 @@ namespace SwaetPet
                     sb.Append(s.Acc > 0
                         ? $"acc 从 {s.ValueBefore:F2}% 掉到了 {s.Acc:F2}%。"
                         : "acc 在往下掉。");
-                    sb.Append(Rand(accEndings));
+                    sb.Append("）");
                     break;
 
                 case "lowhp":
                     sb.Append($"（主人正在打「{s.Song}」，{beatmap}");
-                    sb.Append($"血只剩 {s.Hp * 100:F0}%，快死了，现在 {s.Combo:F0} 连。");
-                    sb.Append(Rand(lowHpEndings));
+                    sb.Append($"血只剩 {s.Hp * 100:F0}%，快死了，现在 {s.Combo:F0} 连。）");
                     break;
 
                 case "section":
@@ -864,8 +772,7 @@ namespace SwaetPet
                     if (s.AccTrend.Length > 0)
                         sb.Append("，acc").Append(s.AccTrend);
 
-                    sb.Append("。");
-                    sb.Append(Rand(sectionEndings));
+                    sb.Append("。）");
                     break;
 
                 case "accrise":
@@ -876,7 +783,7 @@ namespace SwaetPet
                     else
                         sb.Append("acc 刚稳回来。");
 
-                    sb.Append(Rand(accRiseEndings));
+                    sb.Append("）");
                     break;
 
                 case "daily":
@@ -885,16 +792,14 @@ namespace SwaetPet
                     if (s.DailyNote.Length > 0)
                         sb.Append(s.DailyNote);
 
-                    sb.Append("⚠️ 这一句**别评价成绩**（分数 / 连 / acc / miss 都别报），就聊一句日常。");
-                    sb.Append(Rand(dailyEndings));
+                    sb.Append("这一句别评价成绩（分数 / 连 / acc / miss 都别报）。）");
                     break;
 
                 case "headpat":
                     sb.Append("（主人正拿鼠标在你头上轻轻蹭来蹭去。");
                     sb.Append("你心里挺高兴，但嘴上不想承认，还有点不好意思。");
                     sb.Append("⚠️ 不要提他在选图 / 选歌 / 打图 / 界面 / 谱面，除非他刚才那句话本身就在说这个；"
-                              + "也不要报这是第几次被摸。");
-                    sb.Append(Rand(headPatEndings));
+                              + "也不要报这是第几次被摸。）");
                     break;
 
                 case "headpat_refuse":
@@ -904,12 +809,11 @@ namespace SwaetPet
                     //    只表达「还没到那个份上，所以不给你摸」。
                     sb.Append("但你还没到愿意让他摸的份上，只想躲开、不让他碰。");
                     sb.Append("（⚠️ 不许提好感度、不许说还差多少、不许报任何数字，就说你现在不肯。）");
-                    sb.Append(Rand(headPatRefuseEndings));
                     break;
 
                 case "pet":
                     sb.Append($"（主人正拿鼠标在你{s.Part}上轻轻蹭来蹭去。");
-                    sb.Append("说一句即时反应：可以害羞、可以嘴硬、可以嫌痒，别像客服一样道谢，不超过 45 字。");
+                    sb.Append("说一句即时反应：可以害羞、可以嘴硬、可以嫌痒，别像客服一样道谢。");
                     // ★ 2026-11-21（用户：抚摸时反复提选图）：以前这里写的是「接住刚才在聊的事 / 他这一阵的状态」，
                     //   模型每次都拿屏幕上的「还在选歌界面」当话头 —— 十句抚摸十句在说选图。
                     //   现在只许接**他刚才说的话**；没有话头就只对触碰本身做反应。
@@ -948,7 +852,6 @@ namespace SwaetPet
                     if (s.Material.Length > 0)
                         sb.Append(s.Material);
 
-                    sb.Append(Rand(selectEndings));
                     break;
 
                 case "idle":
@@ -960,7 +863,7 @@ namespace SwaetPet
                     if (s.Material.Length > 0)
                         sb.Append(s.Material);
 
-                    sb.Append(Rand(idleChatEndings));
+                    sb.Append("）");
                     break;
 
                 case "look":
@@ -1011,14 +914,14 @@ namespace SwaetPet
                     sb.Append("⚠️ 画面上**你自己也在**（黄头发的小萝莉立绘，一般在屏幕一侧）——");
                     sb.Append("那是**你自己**，不是曲绘、不是角色、不是画面内容：**绝对不许**描述她/评价她/");
                     sb.Append("把她算进画面；就当那块地方不存在。");
-                    sb.Append("别泛泛而谈，也别编截图里没有的东西。不超过 55 字。）");
+                    sb.Append("别泛泛而谈，也别编截图里没有的东西。）");
                     break;
 
                 default:
                     sb.Append($"（主人正在打「{s.Song}」。{beatmap}");
                     sb.Append($"现在 {s.Combo:F0} 连");
                     sb.Append(acc.Length > 0 ? "，" + acc + "。" : "。");
-                    sb.Append(Rand(idleEndings));
+                    sb.Append("）");
                     break;
             }
 
@@ -1032,13 +935,11 @@ namespace SwaetPet
 
             if (s.Pattern.Length > 0 || s.PatternNow.Length > 0)
                 sb.Append('\n').Append("（上面那段键型 / 分段分析**只是给你参考、不是台词**：不许照着念、"
-                                     + "不许把里面的词拼起来、不许加指法和数字；**最多用一句不带数字的段落手感**"
-                                     + "（不要套现成说法），并且要**和他此刻说的话 / 成绩揉在一起**，"
-                                     + "别单独甩一句图评；读不顺就整句不提键型。）");
+                                     + "不许把里面的词拼起来、不许加指法和数字；要提就挑一个不带数字的说法，"
+                                     + "并且**和他此刻的状态揉在一起**，别单独甩一句图评；读不顺就整句不提键型。）");
 
             // 他自报的水平 + 这张图对他难不难 + 这局成绩在他水平里算什么。
             // 用户 2026-10-02 改的要求：**允许他看出她拿这个当尺子**（但要自己换算/编造一律禁止）。
-            // 这段文字里已经写清了「可以说、但只许用这一行里的数据」。
             if (s.LevelNote.Length > 0)
                 sb.Append(s.LevelNote);
 
@@ -1047,14 +948,16 @@ namespace SwaetPet
             if (s.Focus.Length > 0)
                 sb.Append('\n').Append(s.Focus);
 
-            // ★ 2026-11-21（用户：「打图的评价没必要把信息都完整复制念出来」）：
-            //   事件行里把 acc / 连 / miss 都给了她，模型就整串复述。
-            //   这里统一写死：这些数是判断依据，出口最多一个。
+            // ★ 用户 2026-11-21：「打图的评价没必要把信息都完整复制念出来」。
             if (s.Type is "finish" or "combo" or "miss" or "accdrop" or "lowhp" or "section" or "accrise")
             {
                 sb.Append('\n').Append("（⚠️ 上面这些数字是给你判断的，**别照着念**："
                                        + "说出口时**最多提一个数**，别把 acc / 连 / miss / FC / 分数挨个报一遍。）");
             }
+
+            // ★ 2026-11-22：最后一句统一交给她的状态 —— 想说说，不想说就 [安静]。
+            //   不再有「不超过 35 字」「说一句关于 X 的话」这种任务句。
+            sb.Append(SwaetMind.SceneVoice(s, selfStarted: s.Type is "select" or "idle" or "look"));
 
             return sb.ToString();
         }

@@ -160,6 +160,46 @@ namespace SwaetPet
         /// <summary>压着的结算评价是因为「他还在聊」，而不是因为话题锁。</summary>
         private bool heldForConversation;
 
+        /// <summary>
+        /// **她要不要开口**。
+        ///
+        /// ★ 2026-11-22（用户：「去除游戏中触发式的、定式回答」）：
+        ///   以前打图事件一发生就直接 <see cref="Comment"/>，等于代码替她决定「现在必须说一句」，
+        ///   再把一句写好的场景模板塞给模型 —— 所以她像在按表回话。
+        ///   现在事件先变成她的一次经历（<see cref="SwaetMind.Observe"/>），
+        ///   说 / 不说由她自己判（<see cref="SwaetMind.WantsToSpeak"/>）。
+        ///   **不说也是正常结果**：她可能正犯困、刚说过、或者这一下对她没什么分量。
+        /// </summary>
+        /// <param name="force">设置里的调试 / 试听，绕过她自己的判断。</param>
+        /// <returns>她这次真的开口了没有（定时器据此决定下一次什么时候再问她）。</returns>
+        public bool Consider(SwaetScene scene, bool force = false, bool interactive = false, string? imageDataUrl = null)
+        {
+            if (!config.Enabled)
+                return false;
+
+            SwaetMind.Tick(inGameplay: SwaetPlugin.Instance.Watcher?.InGameplay == true);
+
+            if (!force)
+            {
+                SwaetMind.Observe(scene);
+
+                if (!SwaetMind.WantsToSpeak(scene, out string why))
+                {
+                    SwaetLog.Log($"[念头] {scene.Type} 这次没开口（{why}）");
+                    return false;
+                }
+
+                SwaetLog.Log($"[念头] {scene.Type} 想开口（{why}）");
+            }
+            else
+            {
+                SwaetLog.Log($"[念头] {scene.Type} 由设置强制开口");
+            }
+
+            Comment(scene, force: force, interactive: interactive, imageDataUrl: imageDataUrl);
+            return true;
+        }
+
         /// <param name="force">跳过冷却。</param>
         /// <param name="interactive">
         /// 交互类（摸头）：不受「打图静音」「每局次数上限」限制，也不计入每局次数 ——
@@ -169,6 +209,10 @@ namespace SwaetPet
         {
             if (!config.Enabled)
                 return;
+
+            // ★ 2026-11-22：她经历的事先落到她自己的状态里（精力 / 念头 / 想不想说话）。
+            //   同一条 scene 只记一次（Consider 里已经 Observe 过），不会重复加戏。
+            SwaetMind.Observe(scene);
 
             // ★ 用户 2026-10-31：「每句对话和行为都要登记」——
             //   连被冷却 / 安静 / 后台挡下的**行为尝试**也要记进短期记忆；
@@ -476,6 +520,17 @@ namespace SwaetPet
                                                   "打图评价", maxTokens: commentMaxTokens, thinking: commentThinking)
                     .ConfigureAwait(false);
 
+                // ★ 2026-11-22（用户：「像和 QQ 里的 AI 聊天一样，别按表回话」）：
+                //   她**可以**决定这次不说话。模型回 [安静] / 只有省略号，就是「这次没什么想说的」——
+                //   这不是失败，绝不拿兜底台词顶上去（顶上去就又变成定式回答了）。
+                if (reply != null && SwaetMind.IsSilence(reply.Text))
+                {
+                    SwaetLog.Log($"[念头] {scene.Type} 她选择不出声");
+                    SwaetMind.NoteSpoke();
+                    post(() => Busy = false);
+                    return;
+                }
+
                 // ★ 他刚答应的要求（别凶他）被她这条评论违反了 → 提醒一次，让她重说。
                 if (reply != null && !string.IsNullOrWhiteSpace(reply.Text))
                 {
@@ -721,6 +776,9 @@ namespace SwaetPet
 
                     bool spoken = overlay.Say(reply.Text);
 
+                    if (spoken)
+                        SwaetMind.NoteSpoke();
+
                     if (spoken && config.CommentVoice)
                         overlay.Tts?.Speak(reply.Text);
 
@@ -845,6 +903,9 @@ namespace SwaetPet
             //   它只用来决定“现在该不该开口 / 该先接哪句”，不会被念出来。
             //   排在当前话题之后、旧记忆之前：先接眼前，再想以前。
             add("当前话题", currentTopic, 100, false);
+            // ★ 2026-11-22：她此刻的精力 / 手上在干嘛 / 念头 / 想不想开口。
+            //   这块就是她「在场」的证据 —— 丢了就又变成只会接话的播报机。
+            add("她此刻", SwaetMind.BuildWakeBlock(), 99, false);
             add("此刻场景", noScreen ? "" : SwaetSituation.DescribeForPrompt(proactive, memory), 96, false);
             add("对话账本", context, 98, false);
             add("实时感官", senses, 95, false);
@@ -1936,6 +1997,8 @@ namespace SwaetPet
             SwaetMood.ApplyUserText(text);
             SwaetEmotionState.ApplyUserText(text);
             SwaetLog.Log($"[心情] {SwaetMood.LogLine()}");
+            // ★ 2026-11-22：他来找她说话 = 她此刻的关注点在他身上（想插嘴的劲先落下去）
+            SwaetMind.NoteChat();
 
             // ★ 话题锁（用户 2026-10-03）：「刚和她说完心情不好她马上开始谈图的数据」——
             //   先按他这句话更新话题状态：**关于他自己的事** → 开/续话题锁（暂停游戏数据评价）；

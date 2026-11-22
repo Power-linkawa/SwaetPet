@@ -735,7 +735,7 @@ namespace SwaetPet
                 }
 
                 // 稍等一下再评，让结算界面先动画完，不然气泡会被成绩面板压住
-                Scheduler.AddDelayed(() => SwaetPlugin.Instance.Brain?.Comment(scene, force: true), 900);
+                Scheduler.AddDelayed(() => SwaetPlugin.Instance.Brain?.Consider(scene), 900);
             }
         }
 
@@ -938,8 +938,9 @@ namespace SwaetPet
             pendingFinish = null;
             pendingFinishDeadline = 0;
 
+            // ★ 2026-11-22：结算不再「必须说」——交给她自己判（结算分量最重，通常都会开口）
             if (config.CommentOnFinish)
-                SwaetPlugin.Instance.Brain?.Comment(scene, force: true);
+                SwaetPlugin.Instance.Brain?.Consider(scene);
         }
 
         /// <summary>
@@ -1293,30 +1294,31 @@ namespace SwaetPet
             var sens = sensitivityNow();
 
             // ⚠️ 用户要求：断连 / 掉准度这类「数落」**只在本来打得不错的时候**才说 ——
-            //    连击很高或准度很高（说明他本来状态好，这一下才值得提），
-            //    再加一点随机性：不是每次都要开口，免得听起来像机器报点。
+            //    连击很高或准度很高（说明他本来状态好，这一下才值得提）。
+            // ★ 2026-11-22（用户：「去除触发式的定式回答」）：这里不再掷骰子决定说不说 ——
+            //   只把「发生了什么」告诉她，说 / 不说由她自己判（SwaetMind）。
             bool runWasGood = lastCombo >= sens.MinCombo || lastAcc >= sens.MinAccBefore;
 
             if (config.CommentOnComboBreak && lastCombo - combo > sens.MinBreak && lastCombo > sens.MinCombo
-                && runWasGood && chance(0.85))
-                brain?.Comment(buildScene("break", combo: combo, acc: acc, miss: miss, valueBefore: lastCombo));
+                && runWasGood)
+                brain?.Consider(buildScene("break", combo: combo, acc: acc, miss: miss, valueBefore: lastCombo));
 
             if (config.CommentOnAccDrop && lastAcc - acc > sens.MinAccDrop && lastAcc < sens.MinAccBefore
-                && runWasGood && chance(0.7))
-                brain?.Comment(buildScene("accdrop", combo: combo, acc: acc, miss: miss, valueBefore: lastAcc));
+                && runWasGood)
+                brain?.Consider(buildScene("accdrop", combo: combo, acc: acc, miss: miss, valueBefore: lastAcc));
 
             // ★ 用户 2026-10-03：「尽量在**数据出现较大变化、不符合预期**时才评论（包括 miss、准度等）」——
             //   所以 miss 不再"一 miss 就播报"：只有**本来打得好**（连击或准度在线，门槛同上、按图和水平定）时
             //   那一下才值得说；一路乱掉的局里，miss 只是意料之中，不必每一下都念。
             if (config.CommentOnMiss && miss > lastMiss && runWasGood)
-                brain?.Comment(buildScene("miss", combo: combo, acc: acc, miss: miss));
+                brain?.Consider(buildScene("miss", combo: combo, acc: acc, miss: miss));
 
             if (config.CommentOnLowHp)
             {
                 if (hp < 0.2 && !hpLowWarned)
                 {
                     hpLowWarned = true;
-                    brain?.Comment(buildScene("lowhp", combo: combo, acc: acc, miss: miss, hp: hp));
+                    brain?.Consider(buildScene("lowhp", combo: combo, acc: acc, miss: miss, hp: hp));
                 }
                 else if (hp > 0.4)
                 {
@@ -1346,7 +1348,7 @@ namespace SwaetPet
                 {
                     lastSection = section;
                     lastSectionComment = nowTick;
-                    brain?.Comment(buildScene("section", combo: combo, acc: acc, miss: miss));
+                    brain?.Consider(buildScene("section", combo: combo, acc: acc, miss: miss));
                 }
             }
 
@@ -1354,7 +1356,7 @@ namespace SwaetPet
                 && nowTick - lastAccRiseComment > 60_000 && chance(0.5))
             {
                 lastAccRiseComment = nowTick;
-                brain?.Comment(buildScene("accrise", combo: combo, acc: acc, miss: miss, valueBefore: lastAcc));
+                brain?.Consider(buildScene("accrise", combo: combo, acc: acc, miss: miss, valueBefore: lastAcc));
             }
 
             // 打图途中也可以聊一句日常（概率很低、至少隔两分半；不抢成绩评）。
@@ -1368,7 +1370,7 @@ namespace SwaetPet
                 if (chance(0.35))
                 {
                     lastDailyComment = nowTick;
-                    brain?.Comment(buildScene("daily", combo: combo, acc: acc, miss: miss));
+                    brain?.Consider(buildScene("daily", combo: combo, acc: acc, miss: miss));
                 }
             }
 

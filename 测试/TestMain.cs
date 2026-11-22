@@ -2988,19 +2988,22 @@ class TestMain
               SwaetCommentGate.FindBoilerplate("选了这么久，是不是在犹豫要不要打") != null
               && SwaetCommentGate.FindBoilerplate("还没选好图呢") != null);
 
-        Check("打图评论 system：写死「一个主要信息 + 你的态度」「是什么就说什么」",
-              sysComment.Contains("一个主要信息 + 你的态度")
+        // ★ 2026-11-22（用户：「去除触发式的、定式回答」）：评论不再写死「评价两样 / 不超过 N 字」，
+        //   改成「你在旁边看着」+ 她自己的判断；这里改成守住新口径。
+        Check("打图评论 system：说的是「你在旁边看着」，不再规定评价模板",
+              sysComment.Contains("你在旁边看着")
               && sysComment.Contains("是什么就说什么")
-              && sysComment.Contains("不许用比喻和解说词"),
+              && sysComment.Contains("不许用比喻和解说词")
+              && !sysComment.Contains("一个主要信息 + 你的态度"),
               sysComment.Length + " 字");
 
-        Check("打图评论长度收紧：结算 ≤50 字、其它 ≤35 字、开局 ≤40 字",
-              Persona.BuildScene(new SwaetScene { Type = "finish", Song = "x", MaxCombo = 300, Acc = 97.5 })
-                    .Contains("不超过 50 字")
+        Check("场景提示不再规定字数：由她自己决定说多少，没话就 [安静]",
+              !Persona.BuildScene(new SwaetScene { Type = "finish", Song = "x", MaxCombo = 300, Acc = 97.5 })
+                     .Contains("不超过")
+              && !Persona.BuildScene(new SwaetScene { Type = "break", Song = "x", Combo = 100, ValueBefore = 200 })
+                     .Contains("不超过")
               && Persona.BuildScene(new SwaetScene { Type = "break", Song = "x", Combo = 100, ValueBefore = 200 })
-                    .Contains("不超过 35 字")
-              && Persona.BuildScene(new SwaetScene { Type = "start", Song = "x" })
-                    .Contains("不超过 40 字"));
+                     .Contains("[安静]"));
 
         Check("判断类评论开思考（结算 / 开局 / 段落 / 准度回升），事件类仍不开",
               brainSource.Contains("bool judgementComment = scene.Type is \"start\" or \"finish\" or \"section\" or \"accrise\"")
@@ -3009,6 +3012,78 @@ class TestMain
               "源码级");
 
         string sysCling = Persona.BuildSystem(1000, "", "");
+
+        // ==================== 她自己的状态（0.6.0 人格内核）====================
+        // ★ 2026-11-22（用户：「去除游戏中触发式的、定式回答」）：
+        //   打图事件不再直接等于一句话 —— 先变成她的经历，再说 / 不说她自己判。
+        Console.WriteLine();
+        Console.WriteLine("[她此刻] 人格内核：精力 / 念头 / 要不要开口");
+
+        SwaetMind.Reset();
+        SwaetMind.Roll = () => 0.0;
+
+        Check("她有自己的精力曲线：凌晨最困、上午最精神、下午会犯困",
+              SwaetMind.EnergyTarget(3) < SwaetMind.EnergyTarget(10)
+              && SwaetMind.EnergyTarget(14) < SwaetMind.EnergyTarget(16)
+              && SwaetMind.EnergyTarget(23) < SwaetMind.EnergyTarget(20),
+              $"{SwaetMind.EnergyTarget(3):F0}/{SwaetMind.EnergyTarget(10):F0}/{SwaetMind.EnergyTarget(14):F0}");
+
+        Check("结算比一个普通连击更值得她开口，被摸头永远算「他来找我」",
+              SwaetMind.Salience("finish") > SwaetMind.Salience("combo")
+              && SwaetMind.Salience("break") > SwaetMind.Salience("miss")
+              && SwaetMind.Salience("pet") >= 1.0);
+
+        var finishProbe = new SwaetScene
+        {
+            Type = "finish", Song = "x", Acc = 98.2, MaxCombo = 500, Miss = 0, FullCombo = true,
+        };
+        SwaetMind.Observe(finishProbe);
+
+        Check("经历会留下念头（她记得刚才这局全连了）",
+              SwaetMind.State.Thoughts.Any(t => t.Contains("全连")),
+              string.Join(" / ", SwaetMind.State.Thoughts));
+
+        Check("被摸头不受她懒不懒的影响（他主动找她，不算主动开口）",
+              SwaetMind.WantsToSpeak(new SwaetScene { Type = "pet", Part = "头" }, out _));
+
+        SwaetMind.Roll = () => 0.999;
+        Check("掷到高位时她可以选择不开口（不是每条事件都必须交一句）",
+              !SwaetMind.WantsToSpeak(new SwaetScene { Type = "combo", Milestone = 100, Combo = 100 }, out string whyNot),
+              whyNot);
+
+        Check("她可以自己决定这次不出声：模型回 [安静] 不算失败",
+              SwaetMind.IsSilence("[安静]")
+              && SwaetMind.IsSilence("（没说话）")
+              && SwaetMind.IsSilence("…")
+              && !SwaetMind.IsSilence("嗯，知道了"));
+
+        SwaetMind.Roll = () => 0.0;
+        SwaetMind.NoteSpoke();
+        Check("开口之后「想说话的劲」会落下去", SwaetMind.State.Appetite < 0.3,
+              SwaetMind.State.Appetite.ToString("F2"));
+
+        string wakeBlock = SwaetMind.BuildWakeBlock();
+        Check("system 里有「她此刻」：精力 / 手上 / 心里 / 念头，而且不报数字",
+              wakeBlock.Contains("精力") && wakeBlock.Contains("手上") && wakeBlock.Contains("心里")
+              && wakeBlock.Contains("脑子里")
+              && !System.Text.RegularExpressions.Regex.IsMatch(wakeBlock, @"\d"),
+              wakeBlock.Replace("\n", " ").Substring(0, Math.Min(70, wakeBlock.Length)));
+
+        var mindSnap = SwaetMind.Snapshot();
+        SwaetMind.Reset();
+        SwaetMind.Restore(mindSnap);
+        Check("她的状态能活过重启（精力 / 念头 / 上次开口时间）",
+              Math.Abs(SwaetMind.State.Energy - mindSnap.Energy) < 1e-6
+              && SwaetMind.State.Thoughts.Count == mindSnap.Thoughts.Count
+              && SwaetMind.State.LastSpokeAtMs == mindSnap.LastSpokeAtMs);
+
+        SwaetMind.UseDefaultRoll();
+
+        Check("说她像 AI / 说商汤话的句子会被出口清掉（情绪价值 / 底层逻辑 / 我理解你）",
+              SwaetVoiceGate.Find("这个情绪价值很高") != null
+              && SwaetVoiceGate.Find("底层逻辑是这样的") != null
+              && SwaetVoiceGate.Find("嗯，知道了") == null
+              && SwaetCritic.Review("作为 AI 我没有身体").Issue.Contains("自我机制"));
 
         Check("人格设定还在：十档关系 + 性格底线 + 她自己的脾气",
               sysCling.Contains("离不开你")
@@ -3859,7 +3934,7 @@ class TestMain
             Type = "daily", Song = "A - B", DailyNote = "（现在是下午，他还没吃饭）",
         });
         Check("打图途中日常：明确写「别评价成绩」",
-              dailyUser.Contains("日常") && dailyUser.Contains("别评价成绩"), dailyUser);
+              dailyUser.Contains("没出什么大事") && dailyUser.Contains("别评价成绩"), dailyUser);
 
         // ★ 用户 2026-10-24 第 4 条：哨兵判断（纯函数）
         SwaetSentinel.Reset();

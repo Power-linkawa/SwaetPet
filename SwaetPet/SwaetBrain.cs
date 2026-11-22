@@ -38,7 +38,13 @@ namespace SwaetPet
         }
 
         /// <summary>配置改了就重建客户端（比如刚填了 API Key）。</summary>
-        public void Reload() => client = new DeepSeekClient(config);
+        public void Reload()
+        {
+            client = new DeepSeekClient(config);
+
+            // ★ 2026-11-22：关系一起带进她的状态（启动 / 改设置都会走这里）
+            SwaetMind.SetFavor(config.Favor);
+        }
 
         private bool busy;
 
@@ -905,7 +911,7 @@ namespace SwaetPet
             add("当前话题", currentTopic, 100, false);
             // ★ 2026-11-22：她此刻的精力 / 手上在干嘛 / 念头 / 想不想开口。
             //   这块就是她「在场」的证据 —— 丢了就又变成只会接话的播报机。
-            add("她此刻", SwaetMind.BuildWakeBlock(), 99, false);
+            add("她此刻", SwaetMind.BuildWakeBlock(SwaetPlugin.Instance?.Config?.Favor ?? -1), 99, false);
             add("此刻场景", noScreen ? "" : SwaetSituation.DescribeForPrompt(proactive, memory), 96, false);
             add("对话账本", context, 98, false);
             add("实时感官", senses, 95, false);
@@ -1042,6 +1048,9 @@ namespace SwaetPet
             int before = config.Favor;
             config.Favor = Math.Clamp(config.Favor + applied, 0, 1000);
             SwaetLog.Log($"好感度 {config.Favor}（{applied:+#;-#;0}）");
+
+            // ★ 2026-11-22：她自己的状态里也记着「关系到哪一步了」
+            SwaetMind.SetFavor(config.Favor);
 
             // ★ 升档了就说一句（oc.py 的 add_favor 就是这么做的）：
             //   「按好感度说不同的话」里最直观的一环 —— 关系变了要让她自己说出来，

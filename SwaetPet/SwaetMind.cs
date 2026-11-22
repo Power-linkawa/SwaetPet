@@ -51,6 +51,9 @@ namespace SwaetPet
 
         /// <summary>刚才这次观察是属于哪一局的（换图就清念头）。</summary>
         public long PlayToken { get; set; }
+
+        /// <summary>他跟她到哪一步了（好感度快照；-1 = 还不知道）。</summary>
+        public int Favor { get; set; } = -1;
     }
 
     /// <summary>
@@ -117,7 +120,13 @@ namespace SwaetPet
             SpokeToday = state.SpokeToday,
             SpokeDay = state.SpokeDay,
             PlayToken = state.PlayToken,
+            Favor = state.Favor,
         };
+
+        /// <summary>
+        /// 好感度变化时同步进来（她的「关系」是她自己的状态，不该每次去问插件单例）。
+        /// </summary>
+        public static void SetFavor(int favor) => state.Favor = Math.Clamp(favor, 0, 1000);
 
         public static void Restore(MindSnapshot? saved)
         {
@@ -409,7 +418,7 @@ namespace SwaetPet
         ///
         /// ⚠️ 一律用**话**，不用数字：数字进 system 会漏进她的回答（也过不了数字闸门）。
         /// </summary>
-        public static string BuildWakeBlock()
+        public static string BuildWakeBlock(int favor = -1)
         {
             Tick();
 
@@ -419,7 +428,7 @@ namespace SwaetPet
             sb.AppendLine($"- 状态：{StreamWord()}。");
             sb.AppendLine($"- 手上：{DoingWord()}。");
             sb.Append("- 心里：").Append(MoodWords()).AppendLine("。");
-            sb.AppendLine($"- 你跟他：{RelationWord()}。");
+            sb.AppendLine($"- 你跟他：{RelationWord(favor >= 0 ? favor : state.Favor)}。");
 
             if (state.Thoughts.Count > 0)
                 sb.AppendLine($"- 脑子里刚闪过：{string.Join("；", state.Thoughts)}。");
@@ -505,18 +514,10 @@ namespace SwaetPet
         }
 
         /// <summary>关系（好感 → 一句话）。这不是报数字，是「你现在怎么看他」。</summary>
-        private static string RelationWord()
+        private static string RelationWord(int favor)
         {
-            int favor;
-
-            try
-            {
-                favor = SwaetPlugin.Instance?.Config?.Favor ?? 0;
-            }
-            catch
-            {
+            if (favor < 0)
                 favor = 0;
-            }
 
             return favor switch
             {

@@ -58,6 +58,8 @@ namespace SwaetTest
             //   当前这句话取记忆里他最后一句（和真机"他刚说完"最接近），
             //   上下文账本要知道"他这一句"才能判断是不是他又自己提起了某件事。
             string currentSample = memory.History.LastOrDefault(m => m.IsUser && !m.IsScene)?.Content ?? "";
+            // ★ 2026-11-22：让她状态里的「你跟他」对得上真实好感度（导出的是她真收到的那段）
+            SwaetMind.SetFavor(config.Favor);
             string memBlock = SwaetBrain.BuildMemoryBlock(memory, currentSample);
             string casual = Persona.BuildSystem(config.Favor, config.ExtraPersona, memBlock, answerMode: false);
             string answering = Persona.BuildSystem(config.Favor, config.ExtraPersona, memBlock, answerMode: true);

@@ -3095,8 +3095,13 @@ class TestMain
               + $"angry(P={padAngry.Pleasure:F2},A={padAngry.Arousal:F2})");
 
         Check("system 里确实拼进了「她此刻」（不只是写在类里）",
-              brainSource.Contains("add(\"她此刻\", SwaetMind.BuildWakeBlock()")
+              brainSource.Contains("add(\"她此刻\", SwaetMind.BuildWakeBlock(")
               && SwaetMind.BuildWakeBlock().Contains("你跟他"));
+
+        SwaetMind.SetFavor(1000);
+        Check("关系会跟着好感度变（1000 = 离不开，0 = 懒得理）",
+              SwaetMind.BuildWakeBlock().Contains("离不开")
+              && SwaetMind.BuildWakeBlock(0).Contains("懒得理"));
 
         SwaetMind.UseDefaultRoll();
 

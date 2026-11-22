@@ -93,6 +93,9 @@ namespace SwaetPet
         private static bool running;
         private static DateTime lastReviewWall = DateTime.MinValue;
 
+        /// <summary>成长档会被后台线程改、更新线程读/存盘 —— 一把锁防止「边加边读」抛异常。</summary>
+        private static readonly object gate = new();
+
         public static GrowthState State => state;
 
         /// <summary>成长档可用了没有（<see cref="Initialize"/> 之后才是 true）。</summary>
@@ -245,6 +248,16 @@ namespace SwaetPet
 
             // ★ 2026-11-22：osu! 不在前台时也不梳理、不说话（大肥鱼那边同理：后台不烧 token）
             if (SwaetPresence.AutoPaused)
+                return;
+
+            // 他正在跟她说话 / 她正在回 → 别插进来梳理，也别抢气泡
+            if (plugin.Brain?.Busy == true)
+                return;
+
+            // 刚聊完 20 秒内也先不开口（让这一轮话说完）
+            long lastChat = SwaetMind.State.LastChatAtMs;
+
+            if (lastChat > 0 && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - lastChat < 20_000)
                 return;
 
             if (DeliverTell(plugin, config))
@@ -540,6 +553,8 @@ namespace SwaetPet
         /// <summary>她自己的成长档 → system 里的一段。</summary>
         public static string BuildPromptBlock()
         {
+            lock (gate)
+            {
             if (!Ready)
                 return "";
 
@@ -566,6 +581,7 @@ namespace SwaetPet
 
             sb.AppendLine("（这些是你自己写下的，可以继续变；跟今天的事对不上，就以你此刻的感觉为准，别硬演。）");
             return sb.ToString();
+            }
         }
 
         /// <summary>权重 → 话（不报数字）。</summary>
@@ -647,6 +663,8 @@ namespace SwaetPet
         /// <summary>把一次回顾写进成长档（**改之前先拍快照**）。</summary>
         public static void Apply(GrowthReview review, DateTime now)
         {
+            lock (gate)
+            {
             // ① 快照（回滚用）
             state.History.Add(new GrowthSnapshot
             {
@@ -724,11 +742,14 @@ namespace SwaetPet
             state.LastSummary = bits.Count == 0 ? "这次没什么变化" : string.Join(" · ", bits);
 
             lastReviewWall = now;
+            }
         }
 
         /// <summary>回滚上一次成长（快照有就退一步）。</summary>
         public static bool Rollback()
         {
+            lock (gate)
+            {
             if (state.History.Count == 0)
                 return false;
 
@@ -750,6 +771,7 @@ namespace SwaetPet
 
             Save();
             return true;
+            }
         }
 
         /// <summary>设置页那一行状态。</summary>
@@ -777,7 +799,10 @@ namespace SwaetPet
 
             try
             {
-                File.WriteAllText(filePath, JsonSerializer.Serialize(state, new JsonSerializerOptions { WriteIndented = true }), Encoding.UTF8);
+                lock (gate)
+                {
+                    File.WriteAllText(filePath, JsonSerializer.Serialize(state, new JsonSerializerOptions { WriteIndented = true }), Encoding.UTF8);
+                }
             }
             catch (Exception e)
             {

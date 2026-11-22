@@ -297,9 +297,39 @@ namespace SwaetPet
         }
 
         /// <summary>
+        /// **心情三轴（PAD）**：愉悦 / 唤醒 / 掌控，各 -1~1。
+        ///
+        /// ★ 2026-11-22：参考 feiyu-brain 的情绪模型 —— 8 维心情分是「事件怎么打在她身上」，
+        ///   这里把它压成三根连续的轴：愉悦（开心还是烦）、唤醒（绷着还是懒散）、掌控（有底气还是发虚）。
+        ///   三根轴决定她此刻的语气和想不想说话；**只用于判断，不报数字**。
+        /// </summary>
+        public static (double Pleasure, double Arousal, double Dominance) Pad()
+        {
+            double happy = SwaetMood.ScoreOf("happy");
+            double shy = SwaetMood.ScoreOf("shy");
+            double worried = SwaetMood.ScoreOf("worried");
+            double annoyed = SwaetMood.ScoreOf("annoyed");
+            double down = SwaetMood.ScoreOf("down");
+            double tired = SwaetMood.ScoreOf("tired");
+            double eager = SwaetMood.ScoreOf("eager");
+            double calm = SwaetMood.ScoreOf("calm");
+
+            double pleasure = happy * 1.0 + shy * 0.3 + eager * 0.5
+                              - annoyed * 0.9 - down * 1.0 - worried * 0.4 - tired * 0.3;
+
+            double arousal = happy * 0.5 + annoyed * 0.9 + worried * 0.6 + eager * 0.7 + shy * 0.4
+                             - tired * 0.8 - calm * 0.4;
+
+            double dominance = happy * 0.4 + annoyed * 0.6 + eager * 0.5
+                               - down * 0.8 - worried * 0.5 - shy * 0.3;
+
+            return (Math.Clamp(pleasure, -1, 1), Math.Clamp(arousal, -1, 1), Math.Clamp(dominance, -1, 1));
+        }
+
+        /// <summary>
         /// **要不要开口**：她自己决定。
         ///
-        /// 输入是「这件事对她的分量 + 她现在的精力 + 想说话的劲 + 刚才是不是刚说过」，
+        /// 输入是「这件事对她的分量 + 她现在的精力 + 心情（唤醒 / 愉悦）+ 刚才是不是刚说过」，
         /// 输出是「说 / 不说」。被摸这种他主动找上来的事，永远算想说。
         /// </summary>
         public static bool WantsToSpeak(SwaetScene scene, out string why)
@@ -322,7 +352,13 @@ namespace SwaetPet
             long nowMs = NowMs();
             double sinceSpoke = state.LastSpokeAtMs > 0 ? (nowMs - state.LastSpokeAtMs) / 1000.0 : 9999;
 
+            var (pleasure, arousal, _) = Pad();
+
             double want = state.Appetite * 0.55 + Salience(scene.Type) * 0.9;
+
+            // ★ 心情参与决定：心里绷着 / 高兴的时候更想开口，蔫的时候更不想。
+            want += arousal * 0.16;
+            want += pleasure * 0.08;
 
             // 精力低的时候懒得开口（困 / 累）
             want -= (1 - state.Energy / 100.0) * 0.28;
@@ -383,6 +419,7 @@ namespace SwaetPet
             sb.AppendLine($"- 状态：{StreamWord()}。");
             sb.AppendLine($"- 手上：{DoingWord()}。");
             sb.Append("- 心里：").Append(MoodWords()).AppendLine("。");
+            sb.AppendLine($"- 你跟他：{RelationWord()}。");
 
             if (state.Thoughts.Count > 0)
                 sb.AppendLine($"- 脑子里刚闪过：{string.Join("；", state.Thoughts)}。");
@@ -465,6 +502,31 @@ namespace SwaetPet
                 return state.Doing;
 
             return PickIdleDoing();
+        }
+
+        /// <summary>关系（好感 → 一句话）。这不是报数字，是「你现在怎么看他」。</summary>
+        private static string RelationWord()
+        {
+            int favor;
+
+            try
+            {
+                favor = SwaetPlugin.Instance?.Config?.Favor ?? 0;
+            }
+            catch
+            {
+                favor = 0;
+            }
+
+            return favor switch
+            {
+                >= 900 => "已经有点离不开他了，但嘴上还得撑着",
+                >= 700 => "很熟了，他在旁边你就踏实",
+                >= 500 => "算是熟了，会惦记他",
+                >= 300 => "有点熟，你还端着",
+                >= 100 => "还不太熟，你有点防着他",
+                _ => "还没怎么熟，你懒得理他",
+            };
         }
 
         /// <summary>意识流：她此刻在不在状态（feiyu-brain 里那条「休眠 / 发呆 / 正常 / 走神」的轴）。</summary>

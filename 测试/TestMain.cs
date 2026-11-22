@@ -3077,6 +3077,27 @@ class TestMain
               && SwaetMind.State.Thoughts.Count == mindSnap.Thoughts.Count
               && SwaetMind.State.LastSpokeAtMs == mindSnap.LastSpokeAtMs);
 
+        // PAD（愉悦 / 唤醒 / 掌控）：8 维心情分压成三根连续的轴
+        SwaetMood.Reset();
+        SwaetMood.Bump("happy", 1.0);
+        var padHappy = SwaetMind.Pad();
+
+        SwaetMood.Reset();
+        SwaetMood.Bump("annoyed", 1.0);
+        var padAngry = SwaetMind.Pad();
+        SwaetMood.Reset();
+
+        Check("心情压成三轴（PAD）：高兴 → 愉悦高；生气 → 唤醒高、愉悦低",
+              padHappy.Pleasure > padAngry.Pleasure
+              && padAngry.Arousal > padHappy.Arousal
+              && padHappy.Pleasure <= 1.0 && padAngry.Pleasure >= -1.0,
+              $"happy(P={padHappy.Pleasure:F2},A={padHappy.Arousal:F2}) "
+              + $"angry(P={padAngry.Pleasure:F2},A={padAngry.Arousal:F2})");
+
+        Check("system 里确实拼进了「她此刻」（不只是写在类里）",
+              brainSource.Contains("add(\"她此刻\", SwaetMind.BuildWakeBlock()")
+              && SwaetMind.BuildWakeBlock().Contains("你跟他"));
+
         SwaetMind.UseDefaultRoll();
 
         Check("说她像 AI / 说商汤话的句子会被出口清掉（情绪价值 / 底层逻辑 / 我理解你）",

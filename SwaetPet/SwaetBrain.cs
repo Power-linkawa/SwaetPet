@@ -1170,23 +1170,32 @@ namespace SwaetPet
             if (t.Length == 0 || t.Length > 16)
                 return (CommandKind.None, 0);
 
+            // ★ 2026-11-22：他打字会带空格（「安静 10 分钟」），以前 isQuietRequest 要求「安静」后面
+            //   紧跟后缀，带空格就整条失效。判断前先把空白去掉。
+            string compact = Regex.Replace(t, @"\s+", "");
+
+            // ★ 「打图的时候别说话 / 打歌别出声」不是叫她整个人闭嘴（那会连聊天都不回），
+            //   而是只停打图评论 —— 交给 SwaetRequest 那条路（NoGameTalk）。
+            if (SwaetRequest.HitsGameTalkMute(t))
+                return (CommandKind.None, 0);
+
             // ★ 「先别说这个了」是换话题，不是叫她闭嘴 —— 否则她当场安静十分钟，后面那句"聊点别的"根本没机会说。
             if (SwaetRequest.IsTopicDismissal(t))
                 return (CommandKind.None, 0);
 
             foreach (string w in resume_words)
             {
-                if (t.Contains(w, StringComparison.Ordinal))
+                if (compact.Contains(w, StringComparison.Ordinal))
                     return currentlyQuiet ? (CommandKind.Resume, 0) : (CommandKind.None, 0);
             }
 
             foreach (string w in chatty_words)
             {
-                if (t.Contains(w, StringComparison.Ordinal))
+                if (compact.Contains(w, StringComparison.Ordinal))
                     return (CommandKind.None, 0);      // 「怎么这么安静」是聊天
             }
 
-            return isQuietRequest(t) ? (CommandKind.Quiet, parseQuietSeconds(t)) : (CommandKind.None, 0);
+            return isQuietRequest(compact) ? (CommandKind.Quiet, parseQuietSeconds(compact)) : (CommandKind.None, 0);
         }
 
         /// <summary>

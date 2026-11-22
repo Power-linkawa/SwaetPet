@@ -258,6 +258,44 @@ namespace SwaetPet
         }
 
         /// <summary>
+        /// 「打图的时候别说话 / 打歌别出声 / 玩的时候别评价」—— 只停**打图评论**。
+        ///
+        /// ⚠️ 和「别说话」分开：后者是整个人安静（连选歌、日常都不开口），
+        ///   而他在打图时真正想要的多半是「别在我打的时候碎嘴」，聊天仍然可以聊。
+        /// </summary>
+        public static bool HitsGameTalkMute(string? text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return false;
+
+            string t = text!.Trim();
+
+            bool game = t.Contains("打图", StringComparison.Ordinal)
+                        || t.Contains("打歌", StringComparison.Ordinal)
+                        || t.Contains("玩图", StringComparison.Ordinal)
+                        || t.Contains("玩歌", StringComparison.Ordinal)
+                        || t.Contains("打的时候", StringComparison.Ordinal)
+                        || t.Contains("玩的时候", StringComparison.Ordinal);
+
+            if (!game)
+                return false;
+
+            foreach (string w in new[]
+                     {
+                         "别说话", "不要说话", "别出声", "闭嘴", "少说", "安静",
+                         "别评价", "别吐槽", "别点评", "别念", "别bb", "别BB",
+                     })
+            {
+                if (t.Contains(w, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            // 「别在打图的时候说话 / 打的时候不要评价」——动词被条件隔开了，得看句式：
+            // 「别 / 不要 / 少 / 不许」+ 8 字以内 + 「说话 / 出声 / 评价 …」。
+            return Regex.IsMatch(t, @"(别|不要|少|不许|不准|不用)[^，。！？]{0,8}(说话|出声|评价|吐槽|点评|念|bb)");
+        }
+
+        /// <summary>
         /// 「先别说这个了 / 换个话题 / 聊点别的」——这是**换话题**，不是叫他闭嘴。
         ///
         /// ⚠️ 用户 2026-10-24 上下文实锤：`先别说` 以前被 <see cref="SwaetBrain.ParseCommand"/>
@@ -420,6 +458,15 @@ namespace SwaetPet
             // ★ 「先别说这个了 / 换个话题」= 换话题，不是要求闭嘴 —— 先放过，别落到 hitQuiet 里。
             if (IsTopicDismissal(t))
                 return null;
+
+            // ★ 2026-11-22（用户：「在游戏中可以用言语来规范她的行为吗」）：
+            //   「打图的时候别说话 / 打歌别出声 / 打的时候别评价」—— 他要的是**打图时别开口**，
+            //   不是整个人闭嘴（那连聊天都不回了）。对应 NoGameTalk：只停主动评论，他来搭话照常答。
+            if (HitsGameTalkMute(t))
+            {
+                r.Seconds = duration(t, 3600);
+                return finish(r, RequestKind.NoGameTalk, "打图的时候别说话");
+            }
 
             // ---- 解除安静 ----
             foreach (string w in new[] { "可以说话", "可以说了", "说话吧", "别安静", "不用安静", "继续说", "解除安静", "可以出声", "理理我" })
@@ -736,6 +783,14 @@ namespace SwaetPet
 
             if (t.Contains("一小时", StringComparison.Ordinal))
                 return 3600;
+
+            // ★ 2026-11-22：「以后 / 每次 / 一直」不是「这一会儿」——按 12 小时算，
+            //   一整段游戏时间都算数；重启后非安静类的要求本来就会清空（见 SwaetConfig.QuietUntilUnix）。
+            foreach (string w in new[] { "以后", "今后", "每次", "一直", "永远", "从现在开始" })
+            {
+                if (t.Contains(w, StringComparison.Ordinal))
+                    return 43200;
+            }
 
             return fallback;
         }

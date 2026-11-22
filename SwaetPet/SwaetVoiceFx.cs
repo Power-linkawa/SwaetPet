@@ -28,12 +28,27 @@ namespace SwaetPet
         /// </summary>
         private const double targetPeak = 0.96;
 
-        public static byte[] Soften(byte[]? wav)
+        /// <summary>
+        /// 气声最多混到多响（噪声 RMS / 人声 RMS）。
+        ///
+        /// ★ 2026-11-22（用户：「更多一点气音」）：
+        ///   实测 qwen-audio 的 instruction / [asmr] 标签**改不动音色** ——
+        ///   同一句话、同一音高，只换指令，谱平坦度 0.2305 → 0.2323、5kHz 以上能量 0.149 → 0.139，
+        ///   听感上只有语速/轻响的变化，没有「气」。所以气声只能在本地合成：
+        ///   用一段 1.8~7kHz 的噪声，跟着人声包络走（只在出声时才有），按比例混进去。
+        ///   0.10 是“明显能听出来但不盖住人声”的上限；默认 55 → 混 0.055。
+        /// </summary>
+        public const double MaxBreathMix = 0.10;
+
+        /// <summary>气声滑杆（0~100）→ 噪声/人声的 RMS 比例。</summary>
+        public static double BreathMix(int breath) => Math.Clamp(breath, 0, 100) / 100.0 * MaxBreathMix;
+
+        public static byte[] Soften(byte[]? wav, int breath = 0)
         {
             if (wav == null || wav.Length < 44)
                 return wav ?? Array.Empty<byte>();
 
-            byte[] output = Process(wav);
+            byte[] output = Process(wav, Math.Clamp(breath, 0, 100));
             return Normalize(output);
         }
 
@@ -262,7 +277,7 @@ namespace SwaetPet
             }
         }
 
-        private static byte[] Process(byte[] wav)
+        private static byte[] Process(byte[] wav, int breath)
         {
             try
             {
@@ -328,13 +343,20 @@ namespace SwaetPet
                     }
                 }
 
+                // ★ 2026-11-22（用户：「更多一点气音」）：
+                //   接口的 instruction / [asmr] 标签实测改不动音色（见 MaxBreathMix 的注释），
+                //   所以气声在这里做：一段 1.8~7kHz 的噪声，用 4ms/70ms 的包络跟随器跟着人声走，
+                //   只在真的出声时混进去；响度按人声 RMS 定，滑杆 0~100 线性映射到 0~0.10。
+                // ⚠️ 必须**在算增益之前**混：混完峰值会变，先算增益会让整条顶到 0dBFS 以上再削。
+                if (breath > 0 && peakLevel > 0)
+                    peakLevel = Math.Max(peakLevel, mixBreath(buffer, frames, channels, sampleRate, breath));
+
                 // 低架加了 1.5dB，本来就录得响的句子会顶到 0dBFS 以上 —— 整条等比缩下来，
                 // 峰值压在 targetPeak（约 -0.35dBFS），一个采样点都不削。
                 // 只允许压缩到 1/4、放大到 +2dB：太安静的输入不去硬拉，免得把底噪抬起来。
                 double gain = peakLevel > 0
                     ? Math.Clamp(targetPeak / peakLevel, 0.25, 1.26)
                     : 1.0;
-
                 var output = new byte[dataOffset + dataLength];
                 Array.Copy(wav, 0, output, 0, dataOffset);
 
@@ -363,6 +385,88 @@ namespace SwaetPet
                 SwaetLog.Warn(e, "语音暖声处理失败（按原音频播放）");
                 return wav;
             }
+        }
+
+        /// <summary>
+        /// 往已经滤过的人声里混气声，返回混合后的峰值。
+        ///
+        /// 噪声先过高通 1.8k / 低通 7k（气声主要落在这段，再高就成“嘶”了），
+        /// 再用 4ms 起、70ms 落的包络跟随器跟着人声走 —— 停顿处 env≈0，噪声也就没了。
+        /// </summary>
+        private static double mixBreath(double[] buffer, int frames, int channels, int sampleRate, int breath)
+        {
+            double amount = BreathMix(breath);
+
+            double sum = 0;
+
+            for (int i = 0; i < buffer.Length; i++)
+                sum += buffer[i] * buffer[i];
+
+            double rms = Math.Sqrt(sum / Math.Max(1, buffer.Length));
+
+            if (rms <= 1e-7)
+                return 0;
+
+            var high = new Biquad[channels];
+            var low = new Biquad[channels];
+
+            for (int c = 0; c < channels; c++)
+            {
+                high[c] = Biquad.HighPass(sampleRate, 1800);
+                low[c] = Biquad.LowPass(sampleRate, 7000);
+            }
+
+            double attack = Math.Exp(-1.0 / (sampleRate * 0.004));
+            double release = Math.Exp(-1.0 / (sampleRate * 0.070));
+
+            var env = new double[buffer.Length];
+            var state = new double[channels];
+            double maxEnv = 0;
+
+            for (int i = 0; i < frames; i++)
+            {
+                for (int c = 0; c < channels; c++)
+                {
+                    int idx = i * channels + c;
+                    double v = Math.Abs(buffer[idx]);
+                    double coef = v > state[c] ? attack : release;
+
+                    state[c] = coef * state[c] + (1 - coef) * v;
+                    env[idx] = state[c];
+
+                    if (state[c] > maxEnv)
+                        maxEnv = state[c];
+                }
+            }
+
+            if (maxEnv <= 0)
+                return 0;
+
+            // 固定种子：同一句 + 同一气声设置，每次生成都一样（可复现，也方便测试）。
+            var rng = new Random(20261122);
+            double peak = 0;
+
+            for (int i = 0; i < frames; i++)
+            {
+                for (int c = 0; c < channels; c++)
+                {
+                    int idx = i * channels + c;
+                    double white = rng.NextDouble() * 2 - 1;
+                    double noise = low[c].Process(high[c].Process(white));
+
+                    double gate = Math.Clamp(env[idx] / maxEnv * 1.8, 0, 1);
+                    gate = Math.Pow(gate, 1.1);
+
+                    buffer[idx] += noise * gate * rms * amount;
+
+                    double level = Math.Abs(buffer[idx]);
+
+                    if (level > peak)
+                        peak = level;
+                }
+            }
+
+            return peak;
         }
 
         private static bool TryRead(byte[] data, out int channels, out int sampleRate, out int bits,
@@ -493,6 +597,40 @@ namespace SwaetPet
                 double a0 = 1 + alpha / a;
                 double a1 = -2 * cos;
                 double a2 = 1 - alpha / a;
+
+                return new Biquad { b0 = b0 / a0, b1 = b1 / a0, b2 = b2 / a0, a1 = a1 / a0, a2 = a2 / a0 };
+            }
+
+            /// <summary>二阶高通（RBJ，Q=0.707 时最平）—— 气声噪声不要低频，会闷。</summary>
+            public static Biquad HighPass(double rate, double f0, double q = 0.707)
+            {
+                double w0 = 2 * Math.PI * f0 / rate;
+                double cos = Math.Cos(w0);
+                double alpha = Math.Sin(w0) / (2 * q);
+
+                double b0 = (1 + cos) / 2;
+                double b1 = -(1 + cos);
+                double b2 = (1 + cos) / 2;
+                double a0 = 1 + alpha;
+                double a1 = -2 * cos;
+                double a2 = 1 - alpha;
+
+                return new Biquad { b0 = b0 / a0, b1 = b1 / a0, b2 = b2 / a0, a1 = a1 / a0, a2 = a2 / a0 };
+            }
+
+            /// <summary>二阶低通（RBJ）—— 7k 以上是齿音区，气声不进那里。</summary>
+            public static Biquad LowPass(double rate, double f0, double q = 0.707)
+            {
+                double w0 = 2 * Math.PI * f0 / rate;
+                double cos = Math.Cos(w0);
+                double alpha = Math.Sin(w0) / (2 * q);
+
+                double b0 = (1 - cos) / 2;
+                double b1 = 1 - cos;
+                double b2 = (1 - cos) / 2;
+                double a0 = 1 + alpha;
+                double a1 = -2 * cos;
+                double a2 = 1 - alpha;
 
                 return new Biquad { b0 = b0 / a0, b1 = b1 / a0, b2 = b2 / a0, a1 = a1 / a0, a2 = a2 / a0 };
             }

@@ -65,6 +65,22 @@ namespace SwaetPet
         private readonly List<SettingEntry> searchIndex = new();
         private readonly List<SettingEntry> currentMatches = new();
 
+        /// <summary>
+        /// v0.4 的「段位」两个下拉在 v0.5 换侧边栏时被漏掉了（配置项 RcDan / LnDan 一直还在，
+        /// 值也还留着），2026-11-22 用户要求恢复。选项与原版逐字一致。
+        /// </summary>
+        private static readonly string[] rcDanOptions =
+        {
+            "未设置", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10",
+            "alpha", "beta", "gamma", "delta", "epsilon",
+        };
+
+        private static readonly string[] lnDanOptions =
+        {
+            "未设置", "1", "2", "3", "4", "5", "6", "7", "8",
+            "9", "10", "11", "12", "13", "14", "15", "16",
+        };
+
         private SwaetSettingsCategory selected = SwaetSettingsCategory.Pet;
         private SwaetSettingsCategory buildingCategory;
         private bool searchActive;
@@ -877,7 +893,7 @@ namespace SwaetPet
 
         private void buildVoiceView(FillFlowContainer flow)
         {
-            section(flow, "语音播报", "阿里云 CosyVoice，需要单独申请 Key，会产生费用。");
+            section(flow, "语音播报", "阿里云百炼的 Qwen TTS，需要单独申请 Key，会产生费用。");
 
             add(flow, SwaetSettingsUi.Checkbox("启用语音",
                 () => config.TtsEnabled, v => config.TtsEnabled = v,
@@ -905,6 +921,24 @@ namespace SwaetPet
                 () => config.TtsRate, v => config.TtsRate = v,
                 0.5, 2.0, 0.05, format: "0.00",
                 keywords: new[] { "语速", "rate" }));
+
+            // ★ 2026-11-22（用户：「更多一点夹起嗓子的感觉，且更多一点气音」）
+            add(flow, SwaetSettingsUi.Slider("音高（往右更「夹」）",
+                () => config.TtsPitch, v => config.TtsPitch = v,
+                0.85, 1.30, 0.01, format: "0.00",
+                hint: "1.08 比原声高约 8%，句子也会短一点",
+                keywords: new[] { "音高", "pitch", "夹", "少女" }));
+
+            add(flow, SwaetSettingsUi.Slider("气声",
+                () => config.TtsBreath, v => config.TtsBreath = (int)v,
+                0, 100, 5, format: "0",
+                hint: "她说话时的呼气感；拉到 100 会有点沙",
+                keywords: new[] { "气声", "气音", "breath", "呼气" }));
+
+            add(flow, SwaetSettingsUi.TextBox("语气指令（给 TTS 的话）",
+                () => config.TtsInstruction, v => config.TtsInstruction = v,
+                hint: "留空 = 默认轻声 + 按表情变",
+                keywords: new[] { "语气", "指令", "instruction" }));
 
             section(flow, "什么时候念", "语音和气泡是两条独立的通道，可以只留一条。");
 
@@ -1009,6 +1043,21 @@ namespace SwaetPet
                 () => config.ExtraPersona, v => config.ExtraPersona = v,
                 hint: "例如「说话带点东北口音」",
                 keywords: new[] { "人设", "人格", "persona" }));
+
+            // ★ 2026-11-22（用户：「恢复之前版本的『填水平』系统」）：
+            //   v0.5 换侧边栏时把这两个下拉漏掉了，PlayerLevel / 评论敏感度 / 分寸提示一直空着。
+            //   选项和文字都照 v0.4.66 的设置面板。
+            section(flow, "段位", "她心里有数就行 —— 只用来拿捏跟你说话的分寸。");
+
+            add(flow, SwaetSettingsUi.Dropdown("米段位（reform）",
+                () => config.RcDan, v => config.RcDan = v,
+                rcDanOptions,
+                keywords: new[] { "段位", "dan", "reform", "rc", "米", "水平" }));
+
+            add(flow, SwaetSettingsUi.Dropdown("LN 段位（1-16）",
+                () => config.LnDan, v => config.LnDan = v,
+                lnDanOptions,
+                keywords: new[] { "段位", "dan", "ln", "面条", "水平" }));
 
             add(flow, SwaetSettingsUi.ReadOnly("当前好感度",
                 () => $"{config.Favor} / 1000 · 摸头需要 {SwaetHeadPat.FavorRequired}",

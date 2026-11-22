@@ -133,7 +133,7 @@ namespace SwaetPet
                 data = SwaetVoiceFx.Trim(data);
 
                 if (config.TtsSoften)
-                    data = SwaetVoiceFx.Soften(data);
+                    data = SwaetVoiceFx.Soften(data, config.TtsBreath);
                 else
                     data = SwaetVoiceFx.Normalize(data);
 
@@ -442,14 +442,18 @@ namespace SwaetPet
             }
         }
 
+        private string buildInstruction() => BuildInstruction(config, CurrentEmotion);
+
         /// <summary>
         /// 把「基础语气（设置里写的）」和「当前表情对应的语气」拼成一句 instruction。
         /// 表情那句永远非空：没有表情时也默认轻声、软一点。
+        /// （2026-11-22 实测 instruction 改不动音色，只影响语气/语速；「夹」和「气声」分别在
+        ///   pitch 与 <see cref="SwaetVoiceFx"/> 里做，这里保持原样。）
         /// </summary>
-        private string buildInstruction()
+        public static string BuildInstruction(SwaetConfig config, string? emotion)
         {
             string baseInst = (config.TtsInstruction ?? "").Trim();
-            string emo = emotionInstruction(CurrentEmotion);
+            string emo = emotionInstruction(emotion);
 
             if (baseInst.Length == 0)
                 return emo;

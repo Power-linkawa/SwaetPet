@@ -423,6 +423,41 @@ class TestMain
             Environment.Exit(await SwaetTest.ModelTest.Run(args));
         }
 
+        if (args.Length > 1 && args[0] == "cmd")
+        {
+            for (int i = 1; i < args.Length; i++)
+            {
+                string text = args[i];
+                var (kind, seconds) = SwaetBrain.ParseCommand(text, false);
+                var request = SwaetRequest.Parse(text);
+
+                string cmd = kind == SwaetBrain.CommandKind.None
+                    ? "—"
+                    : $"{kind}" + (seconds > 0 ? $" {seconds:F0}s" : "");
+
+                string req = request == null
+                    ? "—"
+                    : $"{request.Kind}" + (request.Seconds > 0 ? $" {request.Seconds:F0}s" : "");
+
+                Console.WriteLine($"「{text}」 → 指令 {cmd} / 要求 {req}");
+            }
+
+            return;
+        }
+
+        if (args.Length > 3 && args[0] == "voice")
+        {
+            byte[] input = File.ReadAllBytes(args[1]);
+            int breath = int.TryParse(args[3], out int breathValue) ? breathValue : 0;
+
+            // 和 SwaetTts.Speak 里的顺序一致：先剪首尾静音，再暖声 + 气声 + 峰值归一。
+            byte[] output = SwaetVoiceFx.Soften(SwaetVoiceFx.Trim(input), breath);
+
+            File.WriteAllBytes(args[2], output);
+            Console.WriteLine($"voice: {args[1]} -> {args[2]}（气声 {breath}）{input.Length} -> {output.Length} 字节");
+            return;
+        }
+
         if (args.Length > 1 && args[0] == "audio")
         {
             Environment.Exit(SwaetTest.AudioTest.Run(args[1]));
@@ -827,6 +862,30 @@ class TestMain
               SwaetBrain.ParseCommand("安静点", false).Kind == SwaetBrain.CommandKind.Quiet);
         Check("「怎么这么安静」不算指令",
               SwaetBrain.ParseCommand("怎么这么安静", false).Kind == SwaetBrain.CommandKind.None);
+
+        // ★ 2026-11-22（用户：「在游戏中可以用言语来规范她的行为吗？」）：
+        //   他真会这么打字：带空格、带条件（打图的时候）。以前这两种都失效。
+        Check("「安静 10 分钟」带空格也算（以前整条失效）",
+              SwaetBrain.ParseCommand("安静 10 分钟", false) is { Kind: SwaetBrain.CommandKind.Quiet, Seconds: 600 },
+              $"{SwaetBrain.ParseCommand("安静 10 分钟", false).Kind}");
+
+        Check("「打图的时候别说话」只停打图评论（不是整个人安静）",
+              SwaetBrain.ParseCommand("打图的时候别说话", false).Kind == SwaetBrain.CommandKind.None
+              && SwaetRequest.Parse("打图的时候别说话") is { Kind: RequestKind.NoGameTalk },
+              SwaetRequest.Parse("打图的时候别说话")?.Kind.ToString() ?? "null");
+
+        Check("「以后打图别说话」按 12 小时算，不是 10 分钟",
+              SwaetRequest.Parse("以后打图别说话") is { Kind: RequestKind.NoGameTalk, Seconds: 43200 },
+              SwaetRequest.Parse("以后打图别说话")?.Seconds.ToString() ?? "null");
+
+        Check("「以后别骂我」也按 12 小时算",
+              SwaetRequest.Parse("以后别骂我") is { Kind: RequestKind.NoScold, Seconds: 43200 });
+
+        Check("「别在打图的时候说话」同样只停评论",
+              SwaetRequest.Parse("别在打图的时候说话") is { Kind: RequestKind.NoGameTalk });
+
+        Check("「打图真好玩」这种感慨不会被当成要求",
+              SwaetRequest.Parse("打图真好玩") == null);
 
         // 安静期的状态机
         try
@@ -5259,6 +5318,62 @@ class TestMain
         var notWav = new byte[] { 1, 2, 3, 4, 5 };
         Check("语音暖声：不是 wav 就原样返回（绝不弄丢语音）",
               ReferenceEquals(SwaetVoiceFx.Soften(notWav), notWav));
+
+        // ★ 2026-11-22（用户：「更多一点夹起嗓子的感觉，且更多一点气音」）：
+        //   「夹」靠音高（1.08 → 基频 +9%），「气」靠本地混包络噪声 —— 接口的 instruction / [asmr]
+        //   实测改不动音色。这两项都要能单独量出来。
+        Check("气声滑杆映射：0 → 不混、55 → 0.055、100 = 上限、越界夹住",
+              SwaetVoiceFx.BreathMix(0) == 0
+              && Math.Abs(SwaetVoiceFx.BreathMix(55) - 0.055) < 1e-9
+              && Math.Abs(SwaetVoiceFx.BreathMix(100) - SwaetVoiceFx.MaxBreathMix) < 1e-9
+              && Math.Abs(SwaetVoiceFx.BreathMix(150) - SwaetVoiceFx.MaxBreathMix) < 1e-9,
+              $"{SwaetVoiceFx.BreathMix(55):F3}");
+
+        var voiceCfg = new SwaetConfig();
+        Check("默认更夹更气：音高 1.08、气声 55",
+              Math.Abs(voiceCfg.TtsPitch - 1.08) < 1e-9 && voiceCfg.TtsBreath == 55,
+              $"{voiceCfg.TtsPitch} / {voiceCfg.TtsBreath}");
+
+        Check("语气指令：没写基础语气 → 用表情那句（默认含气音）",
+              SwaetTts.BuildInstruction(voiceCfg, "shy").Contains("气声")
+              && SwaetTts.BuildInstruction(voiceCfg, null).Contains("气"));
+
+        voiceCfg.TtsInstruction = "声音再甜一点。";
+        Check("语气指令：写了基础语气 → 拼在表情语气前面",
+              SwaetTts.BuildInstruction(voiceCfg, "shy").StartsWith("声音再甜一点。")
+              && SwaetTts.BuildInstruction(voiceCfg, "shy").Contains("害羞"));
+
+        // 气声真的混进去了：150Hz 的「人声」在处理后，2.2~5.5kHz 从几乎没有变成有噪声。
+        static double bandAmp(byte[] wav, int rate, double f0, double f1, int steps = 24)
+        {
+            double sum = 0;
+
+            for (int i = 0; i < steps; i++)
+            {
+                double f = steps == 1 ? f0 : f0 + (f1 - f0) * i / (steps - 1);
+                sum += Math.Pow(toneAmp(wav, f, rate), 2);
+            }
+
+            return Math.Sqrt(sum / steps);
+        }
+
+        var voiceTone = makeSineWav(24000, 150, 500, 0.5);
+        var dryVoice = SwaetVoiceFx.Soften(voiceTone, 0);
+        var breathyVoice = SwaetVoiceFx.Soften(voiceTone, 100);
+        double dryAir = bandAmp(dryVoice, 24000, 2200, 5500);
+        double breathAir = bandAmp(breathyVoice, 24000, 2200, 5500);
+
+        Check("语音气声：100 时 2.2~5.5kHz 的噪声能量明显高于 0",
+              breathAir > dryAir * 5 && breathAir > 0.0003,
+              $"{dryAir:F5} -> {breathAir:F5}");
+
+        // 气声滑杆只是叠噪声，不能把「夹」的音高改掉（150Hz 那根线还在）。
+        double dryF0 = toneAmp(dryVoice, 150, 24000);
+        double breathyF0 = toneAmp(breathyVoice, 150, 24000);
+
+        Check("语音气声：人声基频不变（气声不改变音高）",
+              breathyF0 > dryF0 * 0.85 && breathyF0 < dryF0 * 1.05,
+              $"{dryF0:F3} -> {breathyF0:F3}");
 
         // ★ 2026-11-22：接口的 volume 是「限幅之后」的增益，实测 55 就开始削顶（13 个采样点），
         //   80 是 660 个、100 是 3167 个。所以合成音量必须留在 ≤50 的干净区。

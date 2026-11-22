@@ -20,6 +20,11 @@ namespace SwaetPet
         public List<string> Dislikes { get; set; } = new();
         public Dictionary<string, double> Traits { get; set; } = new();
         public int DiaryCount { get; set; }
+
+        /// <summary>那一次的日程（回滚时一起退回：不然回滚了还要再等好几天才会重梳）</summary>
+        public long LastReviewAtMs { get; set; }
+
+        public int ReviewCount { get; set; }
     }
 
     /// <summary>她的成长档（跨会话）。</summary>
@@ -236,6 +241,10 @@ namespace SwaetPet
 
             // 打图时不打扰（他正专注）；读图 / 结算也不抢
             if (plugin.Watcher?.InGameplay == true)
+                return;
+
+            // ★ 2026-11-22：osu! 不在前台时也不梳理、不说话（大肥鱼那边同理：后台不烧 token）
+            if (SwaetPresence.AutoPaused)
                 return;
 
             if (DeliverTell(plugin, config))
@@ -520,8 +529,8 @@ namespace SwaetPet
             "你在帮 swaet 整理她最近的日子，不是在扮演她。你要输出**她本人会承认**的东西，用第一人称写。\n" +
             "只输出下面这些行，每行一个，没有就不写（不要解释、不要客套、不要总结报告）：\n" +
             "[[self: 一两句，第一人称，写她最近对自己 / 对他 / 对打图的新认识]]\n" +
-            "[[like: 具体喜欢的东西 + 一句为什么]]\n" +
-            "[[dislike: 具体讨厌的东西 + 一句为什么]]\n" +
+            "[[like: 具体喜欢的东西，再补一句为什么（别用 + 号连）]]\n" +
+            "[[dislike: 具体讨厌的东西，再补一句为什么（别用 + 号连）]]\n" +
             "[[trait: 性子名 +0.05]]   （-0.06 ~ +0.06；性子是「嘴硬 / 黏人 / 好胜 / 怕安静 / 记仇 / 心软」这类，最多两条）\n" +
             "[[diary: 一段第一人称日记，二十到八十字，只写真正值得记的事]]\n" +
             "[[tell: 一句她想主动跟他说的话，短、具体、不要总结]]\n" +
@@ -647,6 +656,8 @@ namespace SwaetPet
                 Dislikes = new List<string>(state.Dislikes),
                 Traits = new Dictionary<string, double>(state.Traits),
                 DiaryCount = state.Diary.Count,
+                LastReviewAtMs = state.LastReviewAtMs,
+                ReviewCount = state.ReviewCount,
             });
 
             while (state.History.Count > MaxHistory)
@@ -733,9 +744,9 @@ namespace SwaetPet
                 state.Diary.RemoveAt(state.Diary.Count - 1);
 
             state.PendingTell = "";
-            state.ReviewCount = Math.Max(0, state.ReviewCount - 1);
+            state.ReviewCount = Math.Max(0, snap.ReviewCount);
+            state.LastReviewAtMs = Math.Max(0, snap.LastReviewAtMs);
             state.LastSummary = "回滚了上一次成长";
-            state.LastReviewAtMs = state.ReviewCount == 0 ? 0 : state.LastReviewAtMs;
 
             Save();
             return true;

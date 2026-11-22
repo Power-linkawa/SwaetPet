@@ -3195,6 +3195,18 @@ class TestMain
         Check("没东西可回滚时返回 false（不会把成长档弄坏）",
               !SwaetGrowth.Rollback() && SwaetGrowth.State.Diary.Count == 1);
 
+        // ★ 2026-11-22：回滚也要把「下次什么时候再梳」退回去，不然回滚完还要再等几天
+        SwaetGrowth.Adopt(new GrowthState { LastReviewAtMs = 1000, ReviewCount = 2 }, ready: true);
+        SwaetGrowth.Apply(SwaetGrowth.Parse("[[self: 新写的一段]]"), new DateTime(2026, 11, 22, 14, 0, 0));
+        long afterApply = SwaetGrowth.State.LastReviewAtMs;
+        SwaetGrowth.Rollback();
+
+        Check("回滚把梳理时间 / 次数一起退回去",
+              afterApply > 1000
+              && SwaetGrowth.State.LastReviewAtMs == 1000
+              && SwaetGrowth.State.ReviewCount == 2,
+              $"{afterApply} → {SwaetGrowth.State.LastReviewAtMs}");
+
         var weak = new GrowthState { Traits = { ["怕安静"] = 0.10 } };
         SwaetGrowth.Adopt(weak, ready: true);
         SwaetGrowth.Apply(SwaetGrowth.Parse("[[trait: 好胜 +0.03]]"), new DateTime(2026, 11, 22, 13, 0, 0));

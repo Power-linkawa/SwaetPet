@@ -707,6 +707,68 @@ namespace SwaetPet
                 () => SwaetPlugin.Instance.RefreshProfile(allowFetch: true),
                 keywords: new[] { "账号", "pp", "排名", "统计" }));
 
+            // ★ 2026-11-22（用户：「可是我需要成长系统」）：
+            //   她会自己回头看最近的日子，写成长日记、改喜好和性子；改之前留底，能回滚。
+            section(flow, "成长", "她会定期回头看最近的日子，写下来、改自己；每次改动都留底，能回滚。");
+
+            add(flow, SwaetSettingsUi.Checkbox("让她自己成长（定期回顾）",
+                () => config.GrowthEnabled, v => config.GrowthEnabled = v,
+                hint: "攒够对话才会真的开始，不花多余接口",
+                keywords: new[] { "成长", "growth", "日记", "人设" }));
+
+            add(flow, SwaetSettingsUi.Slider("每隔几天梳理一次",
+                () => config.GrowthIntervalDays, v => config.GrowthIntervalDays = (int)v,
+                1, 30, 1, format: "0",
+                hint: "到日子了还要攒够对话才会开始",
+                keywords: new[] { "成长", "间隔", "几天", "梳理" }));
+
+            add(flow, SwaetSettingsUi.ReadOnly("她的成长",
+                () => SwaetGrowth.StatusLine(),
+                keywords: new[] { "成长", "状态", "日记" }));
+
+            add(flow, SwaetSettingsUi.Button("现在梳理一次（会用一次接口）", () =>
+            {
+                if (!SwaetGrowth.Ready)
+                {
+                    SwaetPlugin.Instance.PetOverlay?.Say("记忆还没读出来，等会儿再试。");
+                    return;
+                }
+
+                SwaetPlugin.Instance.PetOverlay?.Say("好，我想想最近的事。");
+                _ = SwaetGrowth.ReviewNow(force: true);
+            }, keywords: new[] { "成长", "梳理", "现在", "回顾" }));
+
+            add(flow, SwaetSettingsUi.Button("打开成长日记", () =>
+            {
+                string path = SwaetGrowth.ExportDiary();
+
+                if (path.Length == 0)
+                {
+                    SwaetPlugin.Instance.PetOverlay?.Say("还没写过日记呢，等攒够了再说。");
+                    return;
+                }
+
+                try
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                    {
+                        FileName = path,
+                        UseShellExecute = true,
+                    });
+                }
+                catch (Exception e)
+                {
+                    SwaetLog.Warn(e, "打开成长日记失败");
+                    SwaetPlugin.Instance.PetOverlay?.Say("日记写在 " + path);
+                }
+            }, keywords: new[] { "成长", "日记", "打开", "查看" }));
+
+            add(flow, SwaetSettingsUi.Button("回滚上一次成长", () =>
+            {
+                bool ok = SwaetGrowth.Rollback();
+                SwaetPlugin.Instance.PetOverlay?.Say(ok ? "上次改的已经退回去了。" : "没有可以回滚的改动。");
+            }, danger: true, keywords: new[] { "成长", "回滚", "撤销", "还原" }));
+
             section(flow, "主动开口", "她不是每时每刻都说话；安静地陪着也是陪着。");
 
             add(flow, SwaetSettingsUi.Checkbox("在选歌界面评价选图和其他人的成绩",

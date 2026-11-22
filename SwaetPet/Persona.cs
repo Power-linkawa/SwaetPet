@@ -254,6 +254,14 @@ namespace SwaetPet
             sb.AppendLine();
             sb.AppendLine($"【当前关系】{StageDescription(tier)}（当前好感度 {favor}/1000，阶段「{TierName(favor)}」）");
 
+            // ★ 2026-11-22（用户：「可是我需要成长系统」）：
+            //   她自己长出来的那部分（自我认识 / 喜好 / 性子）拼在这里 —— 人设不是常量，
+            //   是被经历改写的变量（参考 feiyu-brain）。没有就不加，不占字数。
+            string grown = SwaetGrowth.BuildPromptBlock();
+
+            if (grown.Length > 0)
+                sb.AppendLine(grown);
+
             // ★ 2026-11-07：用户说「她对话中的人设被改掉了，最近几个版本没有性格」。
             //   这里补一张很短的底线卡，不改数据规则，只把她从“客服”拉回“有脾气的人”。
             sb.AppendLine("【性格底线（不是客服）】");

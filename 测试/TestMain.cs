@@ -379,6 +379,12 @@ class TestMain
             Environment.Exit(await SwaetTest.CommentProbe.Run(args));
         }
 
+        // 成长系统探针：SwaetTest.exe growth [--dry]
+        if (args.Length > 0 && args[0] == "growth")
+        {
+            Environment.Exit(await SwaetTest.GrowthProbe.Run(args));
+        }
+
         // 用脚本和她真聊一轮：SwaetTest.exe sim [剧本.txt] [模型]
         if (args.Length > 0 && args[0] == "sim")
         {
@@ -3102,6 +3108,102 @@ class TestMain
         Check("关系会跟着好感度变（1000 = 离不开，0 = 懒得理）",
               SwaetMind.BuildWakeBlock().Contains("离不开")
               && SwaetMind.BuildWakeBlock(0).Contains("懒得理"));
+
+        // ==================== 成长系统 ====================
+        // ★ 2026-11-22（用户：「可是我需要成长系统」）：参考大肥鱼 growth / feiyu-brain 的人设演化。
+        Console.WriteLine();
+        Console.WriteLine("[成长] 回顾 / 写日记 / 改自己 / 回滚");
+
+        SwaetGrowth.Reset();
+        SwaetGrowth.Adopt(new GrowthState(), ready: false);
+
+        Check("还没读到成长档时，system 里不加成长块（不硬编）",
+              SwaetGrowth.BuildPromptBlock().Length == 0 && !SwaetGrowth.Ready);
+
+        var grown = SwaetGrowth.Parse(
+            "[[self: 我最近发现，他打图卡住的时候其实不想听安慰，只想有人在。]]\n" +
+            "[[like: 喜欢看他打自己熟的图，因为他会开始讲哪里稳]]\n" +
+            "[[dislike: 讨厌被当成查成绩的工具]]\n" +
+            "[[trait: 嘴硬 +0.05]]\n" +
+            "[[trait: 黏人 +0.02]]\n" +
+            "[[diary: 今天他打完那张六星，尾杀又断了，我没提成绩，只问他手酸不酸。]]\n" +
+            "[[tell: 我想明白一件事，你不用每次都跟我解释你为什么累。]]\n" +
+            "乱七八糟的废话不该被记下来");
+
+        Check("成长解析：自我认识 / 喜好 / 性子 / 日记 / 想说的话 都认得出",
+              grown.Self.Contains("只想有人在")
+              && grown.Likes.Count == 1 && grown.Dislikes.Count == 1
+              && grown.Traits.Count == 2 && grown.Diary.Contains("尾杀")
+              && grown.Tell.Contains("不用每次都跟我解释")
+              && !grown.Self.Contains("废话"));
+
+        Check("性子解析：「嘴硬 +0.05」→ 名字 + 增量，增量被夹在 ±0.06",
+              SwaetGrowth.ParseTrait("嘴硬 +0.05", out string tName, out double tDelta)
+              && tName == "嘴硬" && Math.Abs(tDelta - 0.05) < 1e-9
+              && SwaetGrowth.ParseTrait("黏人 +0.5", out _, out double big) && Math.Abs(big - 0.06) < 1e-9
+              && !SwaetGrowth.ParseTrait("没有数字", out _, out _));
+
+        var before = new GrowthState
+        {
+            SelfImage = "旧的自我认识",
+            Likes = { "旧喜欢" },
+            Traits = { ["嘴硬"] = 0.5 },
+            Diary = { "2026-11-20｜旧日记" },
+        };
+
+        SwaetGrowth.Adopt(before, ready: true);
+        SwaetGrowth.Apply(grown, new DateTime(2026, 11, 22, 12, 0, 0));
+
+        Check("成长生效：自我认识替换、喜好追加、日记按日期写进去、留了一步快照",
+              SwaetGrowth.State.SelfImage.Contains("只想有人在")
+              && SwaetGrowth.State.Likes.Contains("旧喜欢")
+              && SwaetGrowth.State.Likes.Contains("喜欢看他打自己熟的图，因为他会开始讲哪里稳")
+              && SwaetGrowth.State.Diary[^1].StartsWith("2026-11-22｜")
+              && SwaetGrowth.State.Diary.Count == 2
+              && SwaetGrowth.State.History.Count == 1
+              && SwaetGrowth.State.ReviewCount == 1
+              && SwaetGrowth.State.PendingTell.Contains("不用每次都跟我解释"));
+
+        Check("没人提的性子会淡（嘴硬 0.5 → 0.485，再被 +0.05 顶回来）",
+              Math.Abs(SwaetGrowth.State.Traits["嘴硬"] - Math.Clamp(0.5 * 0.97 + 0.05, 0, 1)) < 1e-9,
+              SwaetGrowth.State.Traits["嘴硬"].ToString("F4"));
+
+        string growthBlock = SwaetGrowth.BuildPromptBlock();
+
+        Check("成长写进 system：她自己写的认识 / 喜好 / 性子，而且不报数字",
+              growthBlock.Contains("你眼里的自己") && growthBlock.Contains("你喜欢的")
+              && growthBlock.Contains("你的性子") && growthBlock.Contains("嘴硬")
+              && !System.Text.RegularExpressions.Regex.IsMatch(growthBlock, @"\d"),
+              growthBlock.Replace("\n", " ").Substring(0, Math.Min(70, growthBlock.Length)));
+
+        Check("性子权重 → 话：0.8 很 / 0.6 挺 / 0.3 有点",
+              SwaetGrowth.TraitWord("嘴硬", 0.9) == "很嘴硬"
+              && SwaetGrowth.TraitWord("黏人", 0.6) == "挺黏人"
+              && SwaetGrowth.TraitWord("好胜", 0.3) == "有点好胜");
+
+        bool rolledBack = SwaetGrowth.Rollback();
+
+        Check("回滚：自我认识 / 喜好 / 性子 / 日记都退回上一步，快照用掉",
+              rolledBack
+              && SwaetGrowth.State.SelfImage == "旧的自我认识"
+              && SwaetGrowth.State.Likes.Count == 1 && SwaetGrowth.State.Likes[0] == "旧喜欢"
+              && Math.Abs(SwaetGrowth.State.Traits["嘴硬"] - 0.5) < 1e-9
+              && SwaetGrowth.State.Diary.Count == 1
+              && SwaetGrowth.State.History.Count == 0
+              && SwaetGrowth.State.ReviewCount == 0);
+
+        Check("没东西可回滚时返回 false（不会把成长档弄坏）",
+              !SwaetGrowth.Rollback() && SwaetGrowth.State.Diary.Count == 1);
+
+        var weak = new GrowthState { Traits = { ["怕安静"] = 0.10 } };
+        SwaetGrowth.Adopt(weak, ready: true);
+        SwaetGrowth.Apply(SwaetGrowth.Parse("[[trait: 好胜 +0.03]]"), new DateTime(2026, 11, 22, 13, 0, 0));
+
+        Check("掉到很低的性子会蜕掉（0.10 没人提 → 消失），新的留下来",
+              !SwaetGrowth.State.Traits.ContainsKey("怕安静")
+              && SwaetGrowth.State.Traits.ContainsKey("好胜"));
+
+        SwaetGrowth.Reset();
 
         SwaetMind.UseDefaultRoll();
 

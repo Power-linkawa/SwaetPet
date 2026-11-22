@@ -453,6 +453,16 @@ namespace SwaetPet
         /// <summary>好感度成长倍率（0 = 不再涨/掉，1 = 正常）</summary>
         public double FavorMultiplier { get; set; } = 1.0;
 
+        // ================== 成长 ==================
+        /// <summary>
+        /// 让她自己成长：定期回顾最近的日子、写成长日记、改自己的喜好和性子。
+        /// （2026-11-22 用户：「可是我需要成长系统」）
+        /// </summary>
+        public bool GrowthEnabled { get; set; } = true;
+
+        /// <summary>每隔几天梳理一次（1~30，默认 3 天；还要攒够对话才会真的开始）。</summary>
+        public int GrowthIntervalDays { get; set; } = 3;
+
         // ================== 人格 ==================
         /// <summary>额外的人格补充（在基础设定之后追加）</summary>
         public string ExtraPersona { get; set; } = "";

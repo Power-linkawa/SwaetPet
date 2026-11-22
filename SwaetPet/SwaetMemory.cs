@@ -184,6 +184,9 @@ namespace SwaetPet
 
         private string path = "";
 
+        /// <summary>记忆 / 成长档所在目录（成长系统按这个目录存 growth.json）。</summary>
+        public string DataDirectory { get; set; } = "";
+
         // ==================== 存取 ====================
 
         public static SwaetMemory Load(string? dataDirectory)
@@ -264,6 +267,18 @@ namespace SwaetPet
             // 全新安装（没有记忆文件）：心情从"平静"起步
             if (string.IsNullOrEmpty(memory.path) || !File.Exists(memory.path))
                 SwaetMood.Reset();
+
+            // ★ 2026-11-22（用户：「我需要成长系统」）：成长档和记忆放同一个目录。
+            //   放在 Load 的末尾：无论有没有旧记忆，都能初始化到她该在的位置。
+            try
+            {
+                memory.DataDirectory = string.IsNullOrEmpty(memory.path) ? "" : Path.GetDirectoryName(memory.path) ?? "";
+                SwaetGrowth.Initialize(memory.DataDirectory);
+            }
+            catch (Exception e)
+            {
+                SwaetLog.Warn(e, "成长档初始化失败（这轮先不长）");
+            }
 
             return memory;
         }

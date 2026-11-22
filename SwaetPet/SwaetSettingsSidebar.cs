@@ -723,6 +723,23 @@ namespace SwaetPet
                 () => SwaetPlugin.Instance.RefreshProfile(allowFetch: true),
                 keywords: new[] { "账号", "pp", "排名", "统计" }));
 
+            // ★ 2026-11-22（用户：「可以用言语规范她什么词该说/不该说、什么时候该做什么，永久持续」）
+            section(flow, "规矩", "在聊天里说「以后别说『X』」「以后打图别说话」「记住我不吃香菜」——她会自己决定答不答应，答应了就永久记住。");
+
+            add(flow, SwaetSettingsUi.ReadOnly("她记着的规矩",
+                () => SwaetRules.StatusLine(),
+                keywords: new[] { "规矩", "规则", "rule" }));
+
+            add(flow, SwaetSettingsUi.ReadOnly("规矩清单",
+                () => SwaetRules.ListText(),
+                keywords: new[] { "规矩", "清单", "列表", "rule" }));
+
+            add(flow, SwaetSettingsUi.Button("清空所有规矩", () =>
+            {
+                SwaetRules.Clear();
+                SwaetPlugin.Instance.PetOverlay?.Say("规矩都清掉了。");
+            }, danger: true, keywords: new[] { "规矩", "清空", "取消", "rule" }));
+
             // ★ 2026-11-22（用户：「可是我需要成长系统」）：
             //   她会自己回头看最近的日子，写成长日记、改喜好和性子；改之前留底，能回滚。
             section(flow, "成长", "她会定期回头看最近的日子，写下来、改自己；每次改动都留底，能回滚。");
@@ -939,6 +956,11 @@ namespace SwaetPet
                 () => config.TtsInstruction, v => config.TtsInstruction = v,
                 hint: "留空 = 默认轻声 + 按表情变",
                 keywords: new[] { "语气", "指令", "instruction" }));
+
+            add(flow, SwaetSettingsUi.Checkbox("按逗号分段合成（更快，但标点处会断）",
+                () => config.TtsSplitByComma, v => config.TtsSplitByComma = v,
+                hint: "关着更像人；长句嫌慢再打开",
+                keywords: new[] { "分段", "逗号", "split", "停顿" }));
 
             section(flow, "什么时候念", "语音和气泡是两条独立的通道，可以只留一条。");
 

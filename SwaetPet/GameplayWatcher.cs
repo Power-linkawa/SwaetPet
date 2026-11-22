@@ -1334,7 +1334,8 @@ namespace SwaetPet
 
             // 话题锁 / 他要求别说话时，评论会被 Brain 挡掉；这里**不要**把"这一段说过了"
             // 记成已消费，否则锁一结束就再也不会补段落评论（真机 09:52 就是这样只剩断连）。
-            bool canComment = SwaetTopic.GameTalkAllowed && !SwaetRequest.BlocksComments;
+            bool canComment = SwaetTopic.GameTalkAllowed && !SwaetRequest.BlocksComments
+                              && !SwaetRules.SilencesGameplayComments;
 
             // 段落评论：换段时优先；同一段超过一分钟也允许再挑一次（45 秒频控 + 概率）。
             bool sectionDue = section >= 0

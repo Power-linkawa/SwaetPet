@@ -503,9 +503,13 @@ namespace SwaetPet
 
         /// <summary>
         /// 按逗号切段、并行合成（2026-11-21 用户要求「以逗号为分隔，同时生成语音，以便加快速度」）。
-        /// 只对 30 字以上、且真的含逗号 / 分号的句子生效；短句仍然一次请求。
+        ///
+        /// ★ 2026-11-22 默认关掉：用户反馈「标点处停顿不合理」——按逗号切开后每段都是新的一句，
+        ///   句调会重置，段间再固定插 150ms，听起来是「断」而不是「停」。
+        ///   整句一次请求，标点交给模型自己处理，实测停顿 380/330/280ms，更像人。
+        ///   长句仍然可以打开这个开关换速度。
         /// </summary>
-        public bool TtsSplitByComma { get; set; } = true;
+        public bool TtsSplitByComma { get; set; } = false;
 
         /// <summary>最多切成几段并行（1~4）。段数越多越快，但语气衔接会碎一点。</summary>
         public int TtsMaxSegments { get; set; } = 3;
@@ -518,12 +522,11 @@ namespace SwaetPet
 
         /// <summary>
         /// 音调 0.5~2.0。
-        /// qwen-audio 的 pitch 是连时长一起缩放的：0.90 会降 10% 音高、句子长 20%~30%，
-        /// 1.10 则抬 10% 音高、句子短 ~10%。2026-11-21 为了「柔」曾压到 0.98；
-        /// 2026-11-22 用户要「更夹一点」，实测 0.98 → 1.08 基频 296Hz → 324Hz（+9%），
-        /// 所以默认 1.08：听感明显更少女，语速只快一成。
+        /// qwen-audio 的 pitch 是连时长一起缩放的：0.90 会降 10% 音高、句子长 20%~30%。
+        /// 2026-11-22 用户先要「更夹」定 1.08，同一天又改回「1.03」——只抬 3%，句子长 ~3%，
+        /// 听感比原声高一点但不发尖。再往上（1.10+）会更像小孩/卡通。
         /// </summary>
-        public double TtsPitch { get; set; } = 1.08;
+        public double TtsPitch { get; set; } = 1.03;
 
         /// <summary>
         /// 气声 0~100（2026-11-22 用户：「更多一点气音」）。
@@ -548,6 +551,15 @@ namespace SwaetPet
 
         /// <summary>好感度（0~1000），影响说话风格</summary>
         public int Favor { get; set; } = 200;
+
+        /// <summary>
+        /// 他给她定的「永久规矩」（2026-11-22 用户：「可以通过言语规范她什么词该说/不该说，
+        /// 什么时候该做什么，且可以永久持续，她可以自行决定是否遵守」）。
+        ///
+        /// 由 <see cref="SwaetRules"/> 读写；存这里而不是 config 之外，是为了跟设置一起走、
+        /// 也方便他直接删。她拒绝的规矩也会留着（Active=false, Refused=true）。
+        /// </summary>
+        public List<SwaetRule> Rules { get; set; } = new();
 
         /// <summary>
         /// 装扮：auto = 按时间 / 好感自动换；也可以强制指定已解锁的装扮。

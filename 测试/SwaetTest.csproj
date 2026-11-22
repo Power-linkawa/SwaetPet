@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
@@ -20,6 +20,7 @@
     <Compile Include="AzusaCheck.cs" />
     <Compile Include="MapCheck.cs" />
     <Compile Include="PatternCheck.cs" /><Compile Include="LiveCheck.cs" /><Compile Include="ThinkCheck.cs" /><Compile Include="PromptDump.cs" /><Compile Include="DiaryDump.cs" /><Compile Include="CommentProbe.cs" /><Compile Include="GrowthProbe.cs" />
+    <Compile Include="RulesProbe.cs" />
     <Compile Include="SimChat.cs" />
     <Compile Include="HumanChat.cs" />
     <Compile Include="AgentLive.cs" />

@@ -380,6 +380,11 @@ class TestMain
         }
 
         // 成长系统探针：SwaetTest.exe growth [--dry]
+        if (args.Length > 0 && args[0] == "rules")
+        {
+            Environment.Exit(await SwaetTest.RulesProbe.Run());
+        }
+
         if (args.Length > 0 && args[0] == "growth")
         {
             Environment.Exit(await SwaetTest.GrowthProbe.Run(args));
@@ -421,6 +426,14 @@ class TestMain
         if (args.Length > 0 && args[0] == "model")
         {
             Environment.Exit(await SwaetTest.ModelTest.Run(args));
+        }
+
+        if (args.Length > 1 && args[0] == "norm")
+        {
+            for (int i = 1; i < args.Length; i++)
+                Console.WriteLine(SwaetTts.NormalizeForSpeech(args[i]));
+
+            return;
         }
 
         if (args.Length > 1 && args[0] == "cmd")
@@ -4942,6 +4955,73 @@ class TestMain
         Check("关系近 + 平常心情 → 「别骂我」她会答应",
               SwaetRequest.Decide(rqNoScold, 900, 0, 0, 0, 0, 0, 0) == Compliance.Obey);
 
+        // ★ 2026-11-22（用户：「用户可以通过言语规范她『什么词该说/不该说』『什么时候该做什么』，
+        //   且可以永久持续，另外她可以自行决定是否遵守」）
+        var ruleCfg = new SwaetConfig { Favor = 1000 };
+        SwaetRules.Initialize(ruleCfg);
+
+        Check("规矩解析：带引号的禁词",
+              SwaetRules.TryParse("以后别说「绝绝子」", out var ruleWord)
+              && ruleWord!.Kind == SwaetRules.KindWord && ruleWord.Words == "绝绝子",
+              ruleWord?.Words ?? "null");
+
+        Check("规矩解析：不带引号的禁词",
+              SwaetRules.TryParse("以后别再说菜了", out var ruleWord2) && ruleWord2!.Words == "菜",
+              ruleWord2?.Words ?? "null");
+
+        Check("规矩解析：打图时别说话 → 只停打图",
+              SwaetRules.TryParse("以后打图的时候别说话", out var ruleSil)
+              && ruleSil!.Kind == SwaetRules.KindSilence && ruleSil.Situation == "打图");
+
+        Check("规矩解析：以后别说话 → 任何时候都别主动开口",
+              SwaetRules.TryParse("以后别说话", out var ruleSil2) && ruleSil2!.Situation == "任何");
+
+        Check("规矩解析：没写「以后」的「别说话了」还是短时指令，不是永久规矩",
+              !SwaetRules.TryParse("别说话了", out _));
+
+        Check("规矩解析：普通聊天不会被当成规矩",
+              !SwaetRules.TryParse("你今天好安静", out _) && !SwaetRules.TryParse("这图好难", out _)
+              && !SwaetRules.TryParse("以后再说吧", out _) && !SwaetRules.TryParse("以后我请你吃饭", out _));
+
+        Check("规矩：好感满 → 她答应",
+              SwaetRules.TryHandle("以后别说「绝绝子」", ruleCfg, out _)
+              && SwaetRules.All.Count == 1 && SwaetRules.All[0].Active);
+
+        Check("规矩：踩了禁词会被抓",
+              SwaetRules.Violation("这也太绝绝子了") != null && SwaetRules.Violation("这张图好难") == null);
+
+        Check("规矩：永久规矩写进了 config（重启还在）",
+              ruleCfg.Rules.Count == 1 && ruleCfg.Rules[0].Words == "绝绝子");
+
+        Check("规矩：进提示词，但只出现人话（不出现枚举/字段名）",
+              SwaetRules.BuildPromptBlock().Contains("绝绝子")
+              && !SwaetRules.BuildPromptBlock().Contains("KindWord")
+              && !SwaetRules.BuildPromptBlock().Contains("Active"));
+
+        var ruleNote = SwaetRules.TakeNote();
+        Check("规矩：刚定完的那条只提醒一次",
+              ruleNote.Length > 0 && SwaetRules.TakeNote().Length == 0);
+
+        SwaetRules.TryHandle("以后打图的时候别说话", ruleCfg, out _);
+        Check("规矩：答应了「打图别说话」→ 打图评论被挡",
+              SwaetRules.SilencesGameplayComments);
+
+        Check("规矩：气头上她可以拒绝",
+              SwaetRules.Decide(new SwaetRule { Kind = SwaetRules.KindSilence }, 0, 1.0, 0) == Compliance.Refuse);
+
+        SwaetRules.TryHandle("取消规矩", ruleCfg, out _);
+        Check("规矩：说「取消规矩」全部清掉（config 也清）",
+              SwaetRules.All.Count == 0 && ruleCfg.Rules.Count == 0);
+
+        var ruleReload = new SwaetConfig { Favor = 1000 };
+        ruleReload.Rules.Add(new SwaetRule
+        {
+            Text = "以后别说「X」", Kind = SwaetRules.KindWord, Words = "X", Active = true,
+        });
+        SwaetRules.Initialize(ruleReload);
+        Check("规矩：重启（重新 Initialize）后从 config 读回来",
+              SwaetRules.All.Count == 1 && SwaetRules.Violation("他们说 X 很强") != null);
+
         Check("有点不高兴但不是气炸 → 嘟囔着答应（不情愿也照做）",
               SwaetRequest.Decide(new PlayerRequest { Kind = RequestKind.BeQuiet }, 300, 0.5, 0, 0, 0, 0, 0)
               == Compliance.Grumble);
@@ -5334,9 +5414,32 @@ class TestMain
               $"{SwaetVoiceFx.BreathMix(55):F3}");
 
         var voiceCfg = new SwaetConfig();
-        Check("默认更夹更气：音高 1.08、气声 55",
-              Math.Abs(voiceCfg.TtsPitch - 1.08) < 1e-9 && voiceCfg.TtsBreath == 55,
+        Check("默认音高 1.03（比原声高一点，不发尖）、气声 55",
+              Math.Abs(voiceCfg.TtsPitch - 1.03) < 1e-9 && voiceCfg.TtsBreath == 55,
               $"{voiceCfg.TtsPitch} / {voiceCfg.TtsBreath}");
+
+        Check("默认不按逗号切段（切段会让标点处句调重置、听起来是「断」）",
+              !voiceCfg.TtsSplitByComma);
+
+        // ★ 2026-11-22（用户：「跳过说话中括号的部分，不 tts」「停顿不合理」）
+        Check("念稿跳过括号里的动作（气泡/记忆里仍保留原文）",
+              SwaetTts.CleanForSpeech("（凑近屏幕）这张图有点难。（小声）别硬挣。") == "这张图有点难。别硬挣。",
+              SwaetTts.CleanForSpeech("（凑近屏幕）这张图有点难。（小声）别硬挣。"));
+
+        Check("念稿跳过方括号 / 书名号风格补充",
+              SwaetTts.CleanForSpeech("[asmr]【补充】你好") == "你好");
+
+        Check("念稿：没闭合的括号不会把半截动作念出来",
+              SwaetTts.CleanForSpeech("先别硬挣（小声") == "先别硬挣");
+
+        Check("念稿：osu! 里的感叹号不再当句末（中英文混读的停顿来源）",
+              SwaetTts.NormalizeForSpeech("这张 osu!lazer 的图").Contains("osu lazer")
+              && !SwaetTts.NormalizeForSpeech("这张 osu!lazer 的图").Contains("!"),
+              SwaetTts.NormalizeForSpeech("这张 osu!lazer 的图"));
+
+        Check("念稿：半角标点统一成全角（中文里按英文节奏断也是停顿来源）",
+              SwaetTts.NormalizeForSpeech("好, 那就走?").Contains("好，")
+              && SwaetTts.NormalizeForSpeech("好, 那就走?").Contains("？"));
 
         Check("语气指令：没写基础语气 → 用表情那句（默认含气音）",
               SwaetTts.BuildInstruction(voiceCfg, "shy").Contains("气声")

@@ -2308,7 +2308,7 @@ public class SwaetSidebar : CompositeDrawable, IHandleGlobalKeyboardInput, ISour
 		((FillFlowContainer<Drawable>)(object)val7).Direction = (FillDirection)1;
 		((FillFlowContainer<Drawable>)(object)val7).Spacing = new Vector2(8f, 0f);
 		metaFlow = val7;
-		((Container<Drawable>)(object)metaFlow).Add((Drawable)new SwaetPill("v0.6.2"));
+		((Container<Drawable>)(object)metaFlow).Add((Drawable)new SwaetPill("v0.6.3"));
 		SwaetDiscButton swaetDiscButton = new SwaetDiscButton(ToggleMusic);
 		((Drawable)swaetDiscButton).Anchor = (Anchor)10;
 		((Drawable)swaetDiscButton).Origin = (Anchor)10;

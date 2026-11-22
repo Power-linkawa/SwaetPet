@@ -5,6 +5,7 @@ using System.Linq;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework.Audio;
@@ -71,8 +72,11 @@ namespace SwaetPet
             if (!Ready || string.IsNullOrWhiteSpace(text))
                 return;
 
-            // 括号里的动作描写不用念出来
-            string spoken = DeepSeekClient.CleanForBubble(text);
+            // ★ 2026-11-22（用户：「跳过说话中括号的部分，不 tts」+「停顿不合理」）：
+            //   原来的 CleanForBubble 只去 [方括号] / 【】，（）里的动作描写会被念出来；
+            //   而且「osu!lazer」里的感叹号会被接口当成句末，一句话断成两截（实测 8.5 秒、8 个停顿）。
+            //   现在统一走 NormalizeForSpeech：去括号 → 修英文里的标点 → 半角标点转全角。
+            string spoken = NormalizeForSpeech(text);
             if (string.IsNullOrWhiteSpace(spoken))
                 return;
 
@@ -139,6 +143,73 @@ namespace SwaetPet
 
                 post(() => play(data, spoken));
             }, token);
+        }
+
+        /// <summary>
+        /// 去掉**不该念出来**的括号内容：（）() 【】[] —— 动作描写、补充说明都不念。
+        /// 气泡和记忆里仍然保留原文，只影响 TTS。
+        /// </summary>
+        public static string CleanForSpeech(string? text)
+        {
+            string t = text ?? "";
+
+            // 括号可能嵌套（「（他小声说（真的））」），迭代几轮把内层也清掉。
+            for (int i = 0; i < 4; i++)
+            {
+                string next = Regex.Replace(t, @"[（(【\[](?:[^（()）【】\[\]]*)[）)】\]]", "");
+
+                if (next == t)
+                    break;
+
+                t = next;
+            }
+
+            // 没闭合的左括号：从它到结尾都不要（「（小声」这种半截输出）
+            t = Regex.Replace(t, @"[（(【\[](?:[^）)】\]]*)$", "");
+
+            // markdown 的强调符号念出来会变成怪停顿
+            t = t.Replace("*", "").Replace("`", "").Replace("#", "");
+
+            return Regex.Replace(t, @"[ \t]{2,}", " ").Trim();
+        }
+
+        /// <summary>
+        /// 合成前的文本归一化。除了去括号，还修两类会制造「不合理停顿」的东西：
+        ///
+        ///   1. 英文单词里的标点：「osu!lazer」的 `!` 会被接口当成句末 ——
+        ///      同一句话实测整句一次要 8.54 秒、8 个停顿（410/460/410ms），
+        ///      把 `osu!` 改成 `osu` 之后是 5.57 秒、3 个停顿（380/330/280ms）。
+        ///   2. 半角标点：`,` `?` `;` 在中文里会让模型按英文节奏断，统一换成全角。
+        ///
+        /// 句末的 `！` / `？` 不动 —— 那是真的语气，不是误判。
+        /// </summary>
+        public static string NormalizeForSpeech(string? text)
+        {
+            string t = CleanForSpeech(text);
+
+            if (t.Length == 0)
+                return "";
+
+            // 专有名词 osu! 先单独处理（它是感叹号误判的最大来源）
+            // ⚠️ 换成「osu + 空格」而不是「osu」：否则 osu!lazer 会粘成 osulazer。
+            t = Regex.Replace(t, @"osu\s*!", "osu ", RegexOptions.IgnoreCase);
+
+            // 夹在字母/数字中间的感叹号：不是句末，是单词的一部分
+            t = Regex.Replace(t, @"(?<=[A-Za-z0-9])!(?=[A-Za-z0-9])", " ");
+
+            t = t.Replace(",", "，").Replace(";", "；").Replace(":", "：").Replace("?", "？");
+
+            // 三个以上的点统一成中文省略号（接口读「点点点」会拖长）
+            t = Regex.Replace(t, @"\.{3,}", "…");
+
+            // 连续标点 / 多余空白收敛
+            t = Regex.Replace(t, @"([，,]){2,}", "，");
+            t = Regex.Replace(t, @"[ \t]{2,}", " ");
+
+            // 中文标点旁边不留空格：「你好， 那就走」里的空格会被读成一次停顿
+            t = Regex.Replace(t, @"\s*([，。！？；：…])\s*", "$1");
+
+            return t.Trim();
         }
 
         /// <summary>

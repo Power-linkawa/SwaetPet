@@ -35,6 +35,9 @@ namespace SwaetPet
             this.config = config;
             this.post = post;
             client = new DeepSeekClient(config);
+
+            // ★ 2026-11-22（用户：「可以永久持续」）：规矩存在 config 里，Brain 一建就装进来。
+            SwaetRules.Initialize(config);
         }
 
         /// <summary>配置改了就重建客户端（比如刚填了 API Key）。</summary>
@@ -242,7 +245,8 @@ namespace SwaetPet
 
             // ★ 用户 2026-10-24 第 1 条：他刚要求「别说话 / 别提游戏」→
             //   她**主动**的评论先停（他自己来找她说话不算，那条走 Chat）。
-            if (!interactive && (SwaetRequest.BlocksComments || SwaetBehavior.BlocksProactive))
+            //   ★ 2026-11-22：永久规矩里写死的「什么时候别开口」也在这里挡。
+            if (!interactive && (SwaetRequest.BlocksComments || SwaetRules.SilencesComments || SwaetBehavior.BlocksProactive))
             {
                 if (!requestBlockedLogged)
                 {
@@ -497,6 +501,12 @@ namespace SwaetPet
             if (requestBlockForComment.Length > 0)
                 system += "\n\n" + requestBlockForComment;
 
+            // ★ 2026-11-22：永久规矩对**打图评论**同样生效（尤其「不许说某个词」）。
+            string rulesForComment = SwaetRules.BuildPromptBlock();
+
+            if (rulesForComment.Length > 0)
+                system += "\n\n" + rulesForComment;
+
             string behaviorForComment = SwaetBehavior.PromptBlock();
 
             if (behaviorForComment.Length > 0)
@@ -691,7 +701,7 @@ namespace SwaetPet
                         return;
                     }
 
-                    string? violated = SwaetRequest.Violation(reply.Text);
+                    string? violated = SwaetRequest.Violation(reply.Text) ?? SwaetRules.Violation(reply.Text);
 
                     if (violated != null)
                     {
@@ -1925,10 +1935,20 @@ namespace SwaetPet
                 return;
             }
 
+            // ★ 2026-11-22（用户：「用户可以通过言语规范她……且可以永久持续，她可以自行决定是否遵守」）：
+            //   先认**永久规矩**。带「以后 / 每次 / 记住」的句子如果在这里命中，就不要再走
+            //   「安静 10 分钟」那条短时指令 —— 否则「以后别说话」只会安静 12 小时，重启就忘。
+            //   命中后**不立刻回固定句**：note 会进这一轮的提示词，让她用自己的话答应/拒绝。
+            string ruleLog = "";
+            bool ruleHandled = !dryRun && SwaetRules.TryHandle(text, config, out ruleLog);
+
+            if (ruleHandled)
+                SwaetLog.Log("[规矩] " + ruleLog);
+
             // ★ 先看是不是**指令**（安静 / 开始说话）—— 这类要立刻执行，不能等接口、也不能靠模型自觉。
             //   命中就当场回一句，并且记进记忆，这样「她答应过安静」这件事后面还查得到。
             //   （自测不问指令。）
-            if (!dryRun && tryCommand(text, overlay!))
+            if (!dryRun && !ruleHandled && tryCommand(text, overlay!))
                 return;
 
             if (!client.IsConfigured)
@@ -2037,7 +2057,8 @@ namespace SwaetPet
             //   先把她此刻在聊的话题交出去，再解析要求。
             SwaetRequest.ContextTopic = SwaetContext.TopicOf(memory);
 
-            var request = SwaetRequest.Parse(text);
+            // ★ 已经按「永久规矩」处理过的句子，不再当短时要求解析（否则「以后别说话」会双重生效）。
+            var request = ruleHandled ? null : SwaetRequest.Parse(text);
 
             if (request != null)
             {
@@ -2722,7 +2743,15 @@ namespace SwaetPet
                 string requestBlock = SwaetRequest.BuildPromptBlock();
                 string lengthBlock = SwaetLength.BuildPromptBlock(infoScore, lengthMin, lengthMax, continuePrevious);
 
-                foreach (string part in new[] { behaviorBlock, requestBlock, lengthBlock })
+                // ★ 2026-11-22（用户：「什么词该说/不该说，什么时候该做什么」）：
+                //   永久规矩进这一轮的 system；他刚定/刚取消那条的说明也带上（TakeNote 只出一次）。
+                string rulesBlock = SwaetRules.BuildPromptBlock();
+                string ruleNote = SwaetRules.TakeNote();
+
+                if (ruleNote.Length > 0)
+                    rulesBlock = rulesBlock.Length > 0 ? rulesBlock + "\n\n" + ruleNote : ruleNote;
+
+                foreach (string part in new[] { behaviorBlock, requestBlock, lengthBlock, rulesBlock })
                 {
                     if (string.IsNullOrWhiteSpace(part))
                         continue;
@@ -3093,7 +3122,7 @@ namespace SwaetPet
 
                     if (reminder == null)
                     {
-                        string? vio = SwaetRequest.Violation(reply.Text, text);
+                        string? vio = SwaetRequest.Violation(reply.Text, text) ?? SwaetRules.Violation(reply.Text);
 
                         if (vio != null)
                         {

@@ -259,6 +259,9 @@ namespace SwaetPet
         /// <summary>语音播报（阿里云 CosyVoice），由设置里的开关控制。</summary>
         public SwaetTts? Tts { get; private set; }
 
+        /// <summary>最近一次真的说出口的台词（用来判断“这句语音播完了”，别去收错气泡）。</summary>
+        private string lastSaidText = string.Empty;
+
         [BackgroundDependencyLoader]
         private void load(IRenderer renderer)
         {
@@ -316,6 +319,30 @@ namespace SwaetPet
             currentOutfitId = SwaetOutfits.Pick(config.Favor, config.OutfitOverride, DateTime.Now);
             setSprite("plstand", instant: true, force: true);
             applyPositions();
+
+            // 语音自然播完 → 气泡不用再傻等 HoldSeconds，紧跟着收掉。
+            if (Tts != null)
+                Tts.Finished += onVoiceFinished;
+        }
+
+        /// <summary>语音播完：把这一句的气泡收掉（只收「当前气泡就是刚念的那句」的情况）。</summary>
+        private void onVoiceFinished(string text)
+        {
+            try
+            {
+                if (bubble == null || lastSaidText.Length == 0)
+                    return;
+
+                if (!string.Equals(text, lastSaidText, StringComparison.Ordinal)
+                    || !string.Equals(bubble.Text, lastSaidText, StringComparison.Ordinal))
+                    return;
+
+                bubble.HideSoon();
+            }
+            catch (Exception e)
+            {
+                SwaetLog.Warn(e, "语音结束后收气泡失败（已忽略）");
+            }
         }
 
         protected override void LoadComplete()
@@ -875,6 +902,12 @@ namespace SwaetPet
         {
             try
             {
+                // ★ 2026-11-21（用户：「加入情绪感，跟随表情变化」）：
+                //   表情是延后 500ms 才换的，但语音是现在就要合成的 —— 所以这里先把情绪告诉 TTS，
+                //   让「声音」和「等会儿要变的脸」对上，而不是用上一张脸的情绪。
+                if (Tts != null)
+                    Tts.CurrentEmotion = emotion;
+
                 if (delayMs > 0)
                 {
                     // 说话立绘先顶上，表情延后
@@ -913,6 +946,9 @@ namespace SwaetPet
             emotionSpriteName = name;
             emotionEndTime = Time.Current + seconds * 1000;
 
+            if (Tts != null)
+                Tts.CurrentEmotion = emotion;
+
             if (emotionTexture != null)
                 petSprite.Texture = emotionTexture;
 
@@ -942,6 +978,10 @@ namespace SwaetPet
                 {
                     emotionTexture = null;
                     emotionSpriteName = null;
+
+                    if (Tts != null)
+                        Tts.CurrentEmotion = null;
+
                     setSprite(currentSpriteName, instant: true);
                 }
 
@@ -1203,6 +1243,8 @@ namespace SwaetPet
 
             try
             {
+                lastSaidText = text;
+
                 // 主侧边栏开着时只进聊天记录，不再额外弹一个气泡（避免同一句出现两次）。
                 if (sidebarOpen)
                 {

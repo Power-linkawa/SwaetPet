@@ -102,11 +102,13 @@ namespace SwaetPet
             s.MirrorMax = s.Intent switch
             {
                 DialogueIntent.Data or DialogueIntent.Request => 0,
+                // ★ 2026-11-21（用户：聊天弱）：日常上限从 14/18 放到 20/30。
+                //   以前「嗯」之后的回复会被 FitShort 硬切在 24 字左右，人味还没铺开就没了。
                 DialogueIntent.Greeting or DialogueIntent.Goodnight
-                    or DialogueIntent.Correction or DialogueIntent.Banter => 14,
-                DialogueIntent.Comfort or DialogueIntent.Complaint => 22,
-                DialogueIntent.Confused => 28,
-                _ => 18,
+                    or DialogueIntent.Correction or DialogueIntent.Banter => 20,
+                DialogueIntent.Comfort or DialogueIntent.Complaint => 30,
+                DialogueIntent.Confused => 34,
+                _ => 30,
             };
 
             if (s.MirrorMax > 0 && t.Length > 24)

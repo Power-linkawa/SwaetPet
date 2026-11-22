@@ -430,8 +430,14 @@ namespace SwaetPet
             bool gameplayComment = scene.Type is "start" or "finish" or "combo" or "break" or "miss"
                 or "accdrop" or "lowhp" or "section" or "accrise" or "daily";
 
+            // ★ 2026-11-21（用户：抚摸时反复提选图）：摸头 / 抚摸是交互，不是「看屏幕」——
+            //   这个场景下不把“此刻画面 / 本局数据 / 活动记录”塞进 system，否则她会把「还在选图」当话头。
+            bool interactiveScene = scene.Type is "pet" or "pet_refuse" or "headpat" or "headpat_refuse";
+
             string system = Persona.BuildSystem(config.Favor, config.ExtraPersona,
-                                                 BuildMemoryBlock(memory, proactive: !interactive),
+                                                 BuildMemoryBlock(memory, proactive: !interactive,
+                                                                  includeActivity: !interactiveScene,
+                                                                  noScreen: interactiveScene),
                                                  commentMode: gameplayComment);
 
             // ★ 用户 2026-10-24 第 1/3 条：他刚要求「别骂我 / 别聊游戏」时，**打图评论也要遵守**；
@@ -474,6 +480,41 @@ namespace SwaetPet
                 if (reply != null && !string.IsNullOrWhiteSpace(reply.Text))
                 {
                     reply.Text = SwaetRequest.Soften(reply.Text);
+
+                    // ★ 2026-11-21（用户：抚摸时反复提选图）：交互类场景先过一道「屏幕词」闸门。
+                    //   他本人在聊选图时放行；否则她一提选图 / 界面 / 第几次，就让她只说这次触碰。
+                    if (interactiveScene)
+                    {
+                        string? lastUserText = memory?.History.LastOrDefault(m => m.IsUser && !m.IsScene)?.Content;
+                        string? screenTalk = SwaetPetGate.FindScreenTalk(reply.Text, lastUserText)
+                                             ?? SwaetPetGate.FindCountTalk(reply.Text);
+
+                        if (screenTalk != null)
+                        {
+                            SwaetLog.Log($"[抚摸] 又提了「{screenTalk}」→ 让她只说这次触碰");
+
+                            var petRetry = await client.AskAsync(
+                                    system + "\n\n" + SwaetPetGate.ReminderBlock(screenTalk),
+                                    history, user, token, sceneTemperature, imageDataUrl,
+                                    origin: "抚摸·别提选图", maxTokens: commentMaxTokens, thinking: false)
+                                .ConfigureAwait(false);
+
+                            if (petRetry != null && !string.IsNullOrWhiteSpace(petRetry.Text))
+                                reply = petRetry;
+
+                            reply.Text = SwaetRequest.Soften(reply.Text);
+
+                            string? still = SwaetPetGate.FindScreenTalk(reply.Text, lastUserText)
+                                            ?? SwaetPetGate.FindCountTalk(reply.Text);
+
+                            if (still != null)
+                            {
+                                SwaetLog.Log($"[抚摸] 重说还是提了「{still}」→ 这条不说了");
+                                post(() => Busy = false);
+                                return;
+                            }
+                        }
+                    }
 
                     // ★ 用户 2026-10-24 第 2 条：「评价过于单一（以你的水平 / 稳住）」。
                     //   提示词里写了几遍，模型还是会滑回万能句 → 这里**代码兜底换角度**；
@@ -709,7 +750,7 @@ namespace SwaetPet
         /// 就会反复用同一个句式（实测：连着几句都是「你这笨蛋」）。
         /// </summary>
         public static string BuildMemoryBlock(SwaetMemory? memory, string? currentText = null, bool includeActivity = true,
-                                               bool proactive = false)
+                                               bool proactive = false, bool noScreen = false)
         {
             if (memory == null)
                 return "";
@@ -776,11 +817,11 @@ namespace SwaetPet
             //   把**此刻**（界面 / 这一局打到第几秒 / 音乐在不在放 / 刚才听到的判定音）拼进 system。
             //   排在「当前话题」之后、「长期记忆」之前：**先接话**，再接眼前的画面/声音，最后才是旧事。
             //   没采样 / 设置里关掉 / 数据过期 → 空串（不拿旧数据当此刻）。
-            string senses = SwaetSenses.Describe();
+            string senses = noScreen ? "" : SwaetSenses.Describe();
 
-            // ★ 2026-11-06：把**此刻**的连击 / acc / miss 单独放在活动记录后面，
-            //   并写死「优先于任何旧记录」——旧场景里的数字再多也不能盖过这一行。
-            string liveStats = includeActivity ? watcher?.DescribeLiveForPrompt() ?? "" : "";
+            // ★ 2026-11-21（用户：抚摸时反复提选图）：交互类场景（摸头 / 抚摸）**不把屏幕状态**塞进去。
+            //   以前她每次都看到「画面：你现在在选歌界面，已经待了 2:17」，于是十句抚摸十句在说选图。
+            string liveStats = includeActivity && !noScreen ? watcher?.DescribeLiveForPrompt() ?? "" : "";
 
             // ★ 2026-11-07 实验：不再无脑全拼。每个块带优先级 / 是否可丢，
             //   由 SwaetContextAssembler 在固定预算内挑；顺序仍然是“先接眼前，再想旧事”。
@@ -804,7 +845,7 @@ namespace SwaetPet
             //   它只用来决定“现在该不该开口 / 该先接哪句”，不会被念出来。
             //   排在当前话题之后、旧记忆之前：先接眼前，再想以前。
             add("当前话题", currentTopic, 100, false);
-            add("此刻场景", SwaetSituation.DescribeForPrompt(proactive, memory), 96, false);
+            add("此刻场景", noScreen ? "" : SwaetSituation.DescribeForPrompt(proactive, memory), 96, false);
             add("对话账本", context, 98, false);
             add("实时感官", senses, 95, false);
             add("本局实时数据", liveStats, 94, false);
@@ -823,8 +864,10 @@ namespace SwaetPet
             // 账号数据很小、但被问到的概率不低；**不可丢**，且优先级高于所有旧事。
             add("主人账号", profile, 99, false);
             add("账号/笔记", notes, 55, true);
-            add("她刚才说过的话", recall, 50, true);
-            add("最近开头", recent, 45, true);
+            // ★ 2026-11-21（用户：聊天弱）：这两块以前是低优先级可选，预算一紧先被丢，
+            //   她就接不上自己上一句、也不知道自己最近怎么开头 —— 闲聊最关键的两块反而最先没。
+            add("她刚才说过的话", recall, 88, false);
+            add("最近开头", recent, 87, false);
 
             // ★ 用户 2026-10-23 第 1 条：直播弹幕会被定期写进短期记忆（kind=scene）。
             //   必须让她知道「那是直播间观众说的，不是主人说的」，否则她会答错对象。
@@ -842,8 +885,8 @@ namespace SwaetPet
             parts.Add(new SwaetContextAssembler.Part
             {
                 Name = "记忆使用规矩",
-                Priority = 40,
-                Optional = true,
+                Priority = 86,
+                Optional = false,
                 Text = "【每次开口前，先对一遍记忆】先看【你们此刻正在聊的话题】【你最近的活动记录】"
                        + "【你刚才说过的话】；至少接住其中一件正在发生的事，再决定说什么。"
                        + "**不许**装作没发生过、**不许**把旧事当新事、也**不许**完全无视记忆另起一个无关话题。",
@@ -851,7 +894,9 @@ namespace SwaetPet
 
             // ★ 2026-11-20：预算 2600 → 3000。摘要现在必带（最多 600 字），
             //   话题日记在「问以前」时也要整块进来；2600 会把它们重新挤掉。
-            string assembled = SwaetContextAssembler.Assemble(parts, 3000, out var dropped);
+            // ★ 2026-11-21（用户：聊天弱）：3000 → 3600。把「她刚才说过的话 / 最近开头 / 记忆规矩」
+            //   抬成必带之后，3000 已经装不下摘要 + 当前话题 + 感官了。
+            string assembled = SwaetContextAssembler.Assemble(parts, 3600, out var dropped);
 
             if (dropped.Count > 0)
             {
@@ -2018,6 +2063,12 @@ namespace SwaetPet
             SwaetLog.Log($"[配额] 聊天输出上限 {chatMaxTokens} token"
                          + $"（信息量 {infoScore} / 目标 {lengthMin}~{lengthMax} 字 / 思考={(chatThinking ? "开" : "关")}）");
 
+            // ★ 2026-11-21（用户：聊天弱）：闲聊走轻闸门 ——
+            //   只保留 复读 / 长度 / 数字（后面单独跑），客服腔也只提醒一次；
+            //   「你说过…」对不上、同一件关心问第二遍，这两类在闲聊里只记日志、不再花一次接口重说，
+            //   否则每句都被打磨一遍，语气越来越像客服。
+            bool casualChat = !structuredAnswer && !asksProfile && !quietNow && request == null;
+
             // ★ 话题锁的规矩也进 system：正在聊主人的事时，写死「不许转去聊游戏数据、不许另起话题」。
             string memoryBlock = BuildMemoryBlock(memory, text, includeActivity: includeMapContext);
 
@@ -2945,10 +2996,11 @@ namespace SwaetPet
                     string? issue = SwaetContinuity.Check(reply.Text, memory);
                     string? reminder = issue != null ? SwaetContinuity.ReminderBlock(issue) : null;
 
-                    if (reminder == null)
+                    if (reminder == null && !casualChat)
                     {
                         // ★ 真机 17:18：她把自己的主动评论说成"我说你别硬撑，你没接话"。
                         //   "你说过 / 我说过"必须有原话可对；对不上就重说。
+                        //   ⚠️ 2026-11-21：闲聊不再为这句重说（只保留日志里的连续性 / 长度 / 数字闸门）。
                         string? claim = SwaetContext.ClaimIssue(reply.Text, memory, text);
 
                         if (claim != null)
@@ -2971,7 +3023,8 @@ namespace SwaetPet
 
                     // ★ 用户 2026-10-24（上下文）：同一件关心的事她已经问过两遍了（饭吃了没 / 睡了没），
                     //   他既没接也没让她再问 → 这一句别再念叨。评论那条路是直接闭嘴（见 Comment）。
-                    if (reminder == null)
+                    //   ⚠️ 2026-11-21：闲聊不再为这句重说；真要收住，靠上下文里的「他刚回过」和语气提示。
+                    if (reminder == null && !casualChat)
                     {
                         string? repeat = SwaetContext.RepeatIssue(reply.Text, memory, text);
 
@@ -3113,7 +3166,7 @@ namespace SwaetPet
                     reply.Text = SwaetRequest.Soften(reply.Text);
 
                     if (infoScore <= 1 && !continuePrevious)
-                        reply.Text = SwaetLength.FitShort(reply.Text, lengthMax, infoScore <= 0 ? 1.2 : 1.6);
+                        reply.Text = SwaetLength.FitShort(reply.Text, lengthMax, infoScore <= 0 ? 1.5 : 1.6);
 
                     reply.Text = SwaetSpeech.Naturalize(reply.Text);
 
@@ -3127,7 +3180,7 @@ namespace SwaetPet
 
                     // 他发得短，就别回一段小作文；数据 / 请求不受这条限制。
                     if (dialogueState.MirrorMax > 0 && !continuePrevious)
-                        reply.Text = SwaetLength.FitShort(reply.Text, dialogueState.MirrorMax, 1.35);
+                        reply.Text = SwaetLength.FitShort(reply.Text, dialogueState.MirrorMax, 1.5);
                 }
 
                 // ★ 2026-11-20：空回答先重试一次，别直接一句「走神了」把话题打断。

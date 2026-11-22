@@ -215,13 +215,14 @@ namespace SwaetPet
         }
 
         public SwaetTextButton(string text, Action action, bool accent = false, float height = 30, float minWidth = 0,
-                               IconUsage? icon = null, float fontSize = 11.5f, bool danger = false)
+                               IconUsage? icon = null, float fontSize = 11.5f, bool danger = false, float? corner = null)
         {
             Action = action;
             Height = height;
             AutoSizeAxes = Axes.X;
             Masking = true;
-            CornerRadius = SwaetTheme.ControlCorner;
+            float radius = corner ?? SwaetTheme.ControlCorner;
+            CornerRadius = radius;
             CornerExponent = 2f;
             this.accent = accent;
             this.danger = danger;
@@ -242,7 +243,7 @@ namespace SwaetPet
             {
                 RelativeSizeAxes = Axes.Both,
                 Masking = true,
-                CornerRadius = SwaetTheme.ControlCorner,
+                CornerRadius = radius,
                 BorderThickness = 0,
                 Child = backgroundBox = new Box { RelativeSizeAxes = Axes.Both, Colour = normal },
             });
@@ -309,6 +310,7 @@ namespace SwaetPet
         private readonly Container background;
         private readonly Box backgroundBox;
         private readonly SpriteIcon iconSprite;
+        private readonly bool glow;
         private bool accent;
 
         /// <summary>粉色强调（发送、设置、当前标签页）。</summary>
@@ -321,8 +323,8 @@ namespace SwaetPet
                     return;
 
                 accent = value;
-                backgroundBox.FadeColour(value ? SwaetTheme.AccentFill : Color4.Transparent, 140, Easing.OutQuint);
-                background.BorderColour = Color4.Transparent;
+                backgroundBox.FadeColour(value ? SwaetTheme.AccentFill : (IsHovered ? SwaetTheme.SurfaceHover : Color4.Transparent), 140, Easing.OutQuint);
+                background.BorderColour = value ? new Color4(255, 190, 218, 90) : Color4.Transparent;
                 iconSprite.FadeColour(value ? SwaetTheme.Text : SwaetTheme.TextMuted, 140, Easing.OutQuint);
             }
         }
@@ -341,19 +343,23 @@ namespace SwaetPet
             set => iconSprite.Colour = value;
         }
 
-        public SwaetIconButton(IconUsage icon, Action action, float size = 32)
+        /// <param name="corner">圆角；传 size/2 就是圆形按钮（播放器用）。</param>
+        /// <param name="glow">悬停时轻轻放大，适合面板上的主按钮。</param>
+        public SwaetIconButton(IconUsage icon, Action action, float size = 32, float? corner = null, bool glow = false)
         {
             Action = action;
             Size = new Vector2(size);
             Masking = true;
-            CornerRadius = SwaetTheme.ControlCorner;
+            CornerRadius = corner ?? SwaetTheme.ControlCorner;
+            this.glow = glow;
 
             Add(background = new Container
             {
                 RelativeSizeAxes = Axes.Both,
                 Masking = true,
-                CornerRadius = SwaetTheme.ControlCorner,
-                BorderThickness = 0,
+                CornerRadius = corner ?? SwaetTheme.ControlCorner,
+                BorderThickness = 1,
+                BorderColour = Color4.Transparent,
                 Child = backgroundBox = new Box { RelativeSizeAxes = Axes.Both, Colour = Color4.Transparent },
             });
 
@@ -370,12 +376,22 @@ namespace SwaetPet
         protected override bool OnHover(HoverEvent e)
         {
             backgroundBox.FadeColour(accent ? new Color4(255, 140, 190, 250) : SwaetTheme.SurfaceHover, 130, Easing.OutQuint);
+            background.BorderColour = accent ? new Color4(255, 200, 224, 120) : new Color4(255, 190, 218, 40);
+
+            if (glow)
+                this.ScaleTo(1.08f, 120, Easing.OutQuint);
+
             return true;
         }
 
         protected override void OnHoverLost(HoverLostEvent e)
         {
             backgroundBox.FadeColour(accent ? SwaetTheme.AccentFill : Color4.Transparent, 170, Easing.OutQuint);
+            background.BorderColour = accent ? new Color4(255, 190, 218, 90) : Color4.Transparent;
+
+            if (glow)
+                this.ScaleTo(1f, 160, Easing.OutQuint);
+
             base.OnHoverLost(e);
         }
     }
@@ -549,19 +565,19 @@ namespace SwaetPet
                 Anchor = Anchor.CentreLeft,
                 Origin = Anchor.CentreLeft,
                 Masking = true,
-                CornerRadius = 2,
+                CornerRadius = 1.5f,
                 Children = new Drawable[]
                 {
                     new Box
                     {
                         RelativeSizeAxes = Axes.Both,
-                        Colour = new Color4(255, 240, 247, 32),
+                        Colour = new Color4(255, 240, 247, 26),
                     },
                     fill = new Box
                     {
                         RelativeSizeAxes = Axes.Both,
                         Width = 0,
-                        Colour = SwaetTheme.Pink,
+                        Colour = ColourInfo.GradientHorizontal(SwaetMusicTheme.AccentDeep, SwaetMusicTheme.AccentLight),
                     },
                 },
             });
@@ -571,7 +587,7 @@ namespace SwaetPet
                 Size = new Vector2(thumbSize),
                 Anchor = Anchor.CentreLeft,
                 Origin = Anchor.Centre,
-                Colour = new Color4(255, 228, 241, 255),
+                Colour = SwaetMusicTheme.AccentLight,
             });
         }
 

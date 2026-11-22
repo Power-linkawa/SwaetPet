@@ -57,28 +57,29 @@ namespace SwaetPet
 
             Height = 38;
             Masking = true;
-            CornerRadius = 6;
-            BorderThickness = 0;
+            CornerRadius = 9;
+            BorderThickness = 1;
+            BorderColour = SwaetMusicTheme.RowBorder;
 
             Add(new Box
             {
                 RelativeSizeAxes = Axes.Both,
-                Colour = SwaetTheme.Surface,
+                Colour = SwaetMusicTheme.Surface,
             });
 
-            title = SwaetTheme.Label("还没有播放", 11f, SwaetTheme.Text, FontWeight.SemiBold);
+            title = SwaetTheme.Label("还没有播放", 11f, SwaetMusicTheme.Text, FontWeight.SemiBold);
             title.Anchor = Anchor.TopLeft;
             title.Origin = Anchor.TopLeft;
             title.Position = new Vector2(10, 2);
             Add(title);
 
-            artist = SwaetTheme.Label("点右侧 CD 打开曲库", 8f, SwaetTheme.TextFaint);
+            artist = SwaetTheme.Label("点右侧 CD 打开曲库", 8f, SwaetMusicTheme.TextFaint);
             artist.Anchor = Anchor.TopLeft;
             artist.Origin = Anchor.TopLeft;
             artist.Position = new Vector2(10, 16);
             Add(artist);
 
-            time = SwaetTheme.Label("0:00 / 0:00", 8f, SwaetTheme.TextFaint);
+            time = SwaetTheme.Label("0:00 / 0:00", 8f, SwaetMusicTheme.TextFaint);
             time.Anchor = Anchor.TopRight;
             time.Origin = Anchor.TopRight;
             time.Position = new Vector2(-10, 2);
@@ -103,27 +104,27 @@ namespace SwaetPet
                 Spacing = new Vector2(1, 0),
             };
 
-            controls.Add(new SwaetIconButton(OsuIcon.Prev, this.player.PlayPrevious, 22)
+            controls.Add(new SwaetIconButton(OsuIcon.Prev, this.player.PlayPrevious, 22, corner: 11)
             {
                 Anchor = Anchor.CentreLeft,
                 Origin = Anchor.CentreLeft,
             });
 
-            playButton = new SwaetIconButton(FontAwesome.Solid.Play, this.player.TogglePlayback, 22)
+            playButton = new SwaetIconButton(FontAwesome.Solid.Play, this.player.TogglePlayback, 22, corner: 11)
             {
                 Anchor = Anchor.CentreLeft,
                 Origin = Anchor.CentreLeft,
-                IconColour = SwaetTheme.PinkSoft,
+                IconColour = SwaetMusicTheme.AccentLight,
             };
             controls.Add(playButton);
 
-            controls.Add(new SwaetIconButton(OsuIcon.Next, this.player.PlayNext, 22)
+            controls.Add(new SwaetIconButton(OsuIcon.Next, this.player.PlayNext, 22, corner: 11)
             {
                 Anchor = Anchor.CentreLeft,
                 Origin = Anchor.CentreLeft,
             });
 
-            modeButton = new SwaetIconButton(FontAwesome.Solid.Bars, this.player.CyclePlayMode, 22)
+            modeButton = new SwaetIconButton(FontAwesome.Solid.Bars, this.player.CyclePlayMode, 22, corner: 11)
             {
                 Anchor = Anchor.CentreLeft,
                 Origin = Anchor.CentreLeft,
@@ -183,7 +184,7 @@ namespace SwaetPet
             if ((playButton.Icon.Equals(FontAwesome.Solid.Pause)) != playing)
                 playButton.Icon = playing ? FontAwesome.Solid.Pause : FontAwesome.Solid.Play;
 
-            playButton.IconColour = playing ? SwaetTheme.PinkSoft : SwaetTheme.TextMuted;
+            playButton.IconColour = playing ? SwaetMusicTheme.AccentLight : SwaetMusicTheme.TextMuted;
 
             IconUsage modeIcon = player.PlayMode switch
             {

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Reflection;
 using System.Threading.Tasks;
@@ -708,6 +709,36 @@ class TestMain
               refusePrompt[..Math.Min(90, refusePrompt.Length)] + "…");
         Check("摸头被拒时明确要求别提好感度", refusePrompt.Contains("不许提好感度"));
         Check("系统提示也禁止报好感度", Persona.BuildSystem(300, "", "").Contains("不许向主人报好感度"));
+
+        // ★ 2026-11-21（用户：抚摸时反复提选图 / 重复对话）
+        string petPrompt = Persona.BuildScene(new SwaetScene { Type = "pet", Part = "头", Count = 7 });
+        string headpatPrompt = Persona.BuildScene(new SwaetScene { Type = "headpat", Count = 7 });
+        string petRefusePrompt = Persona.BuildScene(new SwaetScene { Type = "pet_refuse", Part = "脚" });
+
+        Check("抚摸提示：不再把「第几次」和「他这一阵的状态」写给她，并禁止提选图",
+              !petPrompt.Contains("已经被他这样碰了")
+              && !petPrompt.Contains("他这一阵的状态")
+              && petPrompt.Contains("不要提他在选图")
+              && !headpatPrompt.Contains("今天已经被摸了")
+              && petRefusePrompt.Contains("不要提他在选图 / 界面 / 谱面"),
+              petPrompt[..Math.Min(80, petPrompt.Length)] + "…");
+
+        Check("抚摸出口闸门：选图 / 界面 / 第几次会被拦，正常触碰不误伤",
+              SwaetPetGate.FindScreenTalk("图上还没进呢，手就先跑我这儿来了", null) != null
+              && SwaetPetGate.FindScreenTalk("还在选图呢……先别摸", null) == "选图"
+              && SwaetPetGate.FindScreenTalk("手又蹭上来了，别闹", null) == null
+              && SwaetPetGate.FindCountTalk("今天第七回了都") != null
+              && SwaetPetGate.FindCountTalk("别蹭了，痒") == null,
+              SwaetPetGate.FindScreenTalk("还在选图呢……先别摸", null) ?? "没拦");
+
+        Check("抚摸出口闸门：他本人在聊选图时放行",
+              SwaetPetGate.FindScreenTalk("还在选图呢……先别摸", "我还在选图") == null);
+
+        Check("抚摸场景不喂「此刻画面 / 本局数据 / 活动记录」（源码级）",
+              File.ReadAllText(Path.Combine(findSourceDir(), "SwaetBrain.cs"))
+                  .Contains("noScreen: interactiveScene")
+              && File.ReadAllText(Path.Combine(findSourceDir(), "SwaetBrain.cs"))
+                  .Contains("SwaetPetGate.FindScreenTalk"));
 
         // v0.5.42：立绘换回站姿原图（v0.5.40 基础立绘），其它装扮保持取消
         var noon = new DateTime(2026, 11, 15, 12, 0, 0);
@@ -2002,7 +2033,7 @@ class TestMain
         Check("场合：短招呼 → 回复上限跟着变短",
               stHello.Intent == DialogueIntent.Casual
               && stHello.MirrorMax > 0
-              && stHello.MirrorMax <= 22,
+              && stHello.MirrorMax <= 34,
               stHello.LogLine() + $" mirror={stHello.MirrorMax}");
 
         string helloTrimmed = SwaetLength.FitShort("在呢。刚才那句我记着了，我尽量说得自然些，别像个念稿的。", 18, 1.35);
@@ -2091,6 +2122,21 @@ class TestMain
         Check("选择器：预算够时两块都保留",
               kept.Contains('甲') && kept.Contains('乙') && droppedParts2.Count == 0,
               kept);
+
+        // ★ 2026-11-21（用户：聊天弱）：闲聊最该保留的两块，预算再紧也不能丢
+        var recallParts = new List<SwaetContextAssembler.Part>
+        {
+            new() { Name = "她刚才说过的话", Text = new string('话', 120), Priority = 88, Optional = false },
+            new() { Name = "最近开头", Text = new string('开', 80), Priority = 87, Optional = false },
+            new() { Name = "活动记录", Text = new string('活', 400), Priority = 70, Optional = true },
+        };
+
+        string keptRecall = SwaetContextAssembler.Assemble(recallParts, 150, out var droppedRecall);
+
+        Check("上下文：预算再紧，她刚说过的话 / 最近开头也不丢（接话优先）",
+              keptRecall.Contains('话') && keptRecall.Contains('开')
+              && !keptRecall.Contains('活') && droppedRecall.Contains("活动记录"),
+              $"留下 {keptRecall.Length} 字，丢掉 {string.Join("、", droppedRecall)}");
 
         var goodReview = SwaetCritic.Review("在呢。");
         Check("评审：正常句可以进记忆",
@@ -2931,6 +2977,17 @@ class TestMain
               && SwaetToneGate.FindCliche("这一段连着双押，他按早了") == null,
               SwaetToneGate.FindCliche("刚才那两下你没接上，手慢了") ?? "干净");
 
+        // ★ 2026-11-21（用户：评价别乱形容）：真机出现过的形容 / 教练腔也要抓
+        Check("比喻闸门：挤成一团 / 熬人 / 松劲 / 白忙活 都会被拦",
+              SwaetToneGate.FindCliche("这一段双押挤成一团") == "挤成一团"
+              && SwaetToneGate.FindCliche("这图中段那块本来就熬人") == "熬人"
+              && SwaetToneGate.FindCliche("别在这儿松劲") != null
+              && SwaetToneGate.FindCliche("白忙活了") != null);
+
+        Check("选图评论的「选了这么久 / 还在犹豫」万能句会被换角度",
+              SwaetCommentGate.FindBoilerplate("选了这么久，是不是在犹豫要不要打") != null
+              && SwaetCommentGate.FindBoilerplate("还没选好图呢") != null);
+
         Check("打图评论 system：写死「一个主要信息 + 你的态度」「是什么就说什么」",
               sysComment.Contains("一个主要信息 + 你的态度")
               && sysComment.Contains("是什么就说什么")
@@ -3022,9 +3079,13 @@ class TestMain
               && pluginSource.Contains("pet_refuse")
               && pluginSource.Contains("没有 Brain（极旧调用 / 初始化失败）才用组合台词兜底"));
 
-        Check("被摸的 scene prompt 要求先接住刚才在聊的事（不是只报身体感觉）",
+        Check("被摸的 scene prompt 要求先接住他刚说的话（没话头就只反应触碰），并禁止提选图",
               Persona.BuildScene(new SwaetScene { Type = "pet", Part = "肩膀" })
-                    .Contains("先接住你们刚才在聊的那件事"));
+                    .Contains("先接住他刚才对你说的话")
+              && Persona.BuildScene(new SwaetScene { Type = "pet", Part = "肩膀" })
+                    .Contains("不要提他在选图")
+              && !Persona.BuildScene(new SwaetScene { Type = "pet", Part = "肩膀" })
+                    .Contains("他这一阵的状态"));
 
         Check("账号拒答时先让她带着画像重说，不再直接甩代码答案",
               brainSource.Contains("SwaetProfileAnswer.RetryHint")
@@ -4653,26 +4714,301 @@ class TestMain
               $"{SwaetLength.Score("嗯")} / {SwaetLength.Score("我今天被老板骂了，心里挺难受的，不知道该怎么办")}");
 
         var (lmin, lmax) = SwaetLength.Target(0);
-        Check("极短输入 → 目标区间很短（一句话）", lmin <= 8 && lmax <= 20, $"{lmin}~{lmax}");
+        Check("极短输入 → 目标区间很短（一句话，但够铺一个反应）", lmin <= 10 && lmax <= 30, $"{lmin}~{lmax}");
 
         Check("输出配额：闲聊按信息量给，短句远小于数据问答；思考类给足余量",
-              SwaetTokenBudget.Chat(0, 18, false, false, false) == 120
-              && SwaetTokenBudget.Chat(6, 110, false, false, false) == 380
-              && SwaetTokenBudget.Chat(0, 18, true, false, false) == 900
-              && SwaetTokenBudget.Chat(0, 18, false, true, false) == 600
+              SwaetTokenBudget.Chat(0, 26, false, false, false) == 200
+              && SwaetTokenBudget.Chat(6, 110, false, false, false) == 460
+              && SwaetTokenBudget.Chat(0, 26, true, false, false) == 900
+              && SwaetTokenBudget.Chat(0, 26, false, true, false) == 600
               && SwaetTokenBudget.Chat(6, 110, false, false, true) == 100,
-              $"短={SwaetTokenBudget.Chat(0, 18, false, false, false)} "
+              $"短={SwaetTokenBudget.Chat(0, 26, false, false, false)} "
               + $"长={SwaetTokenBudget.Chat(6, 110, false, false, false)} "
-              + $"数据={SwaetTokenBudget.Chat(0, 18, true, false, false)} "
-              + $"账号={SwaetTokenBudget.Chat(0, 18, false, true, false)}");
+              + $"数据={SwaetTokenBudget.Chat(0, 26, true, false, false)} "
+              + $"账号={SwaetTokenBudget.Chat(0, 26, false, true, false)}");
         Check("评论配额：结算 600（要开思考），判断类 400，事件类 200",
               SwaetTokenBudget.Comment("finish") == 600
               && SwaetTokenBudget.Comment("section") == 400
               && SwaetTokenBudget.Comment("start") == 400
               && SwaetTokenBudget.Comment("break") == 200
               && SwaetTokenBudget.Comment("miss") == 200);
-        Check("聊天历史：日常 16 条，问数据 / 账号 24 条（不搞一刀切 12）",
-              SwaetTokenBudget.History(false) == 16 && SwaetTokenBudget.History(true) == 24);
+        Check("聊天历史：日常 20 条，问数据 / 账号 24 条（不搞一刀切 12）",
+              SwaetTokenBudget.History(false) == 20 && SwaetTokenBudget.History(true) == 24);
+
+        // ★ 2026-11-21（用户：按逗号切段、并行合成以加快速度）
+        var ttsShort = SwaetTts.SplitForSpeech("嗯，好。", 3);
+        var ttsTwo = SwaetTts.SplitForSpeech("今天这张图有点难，你别急着硬打，先把手热开。", 3);
+        var ttsMany = SwaetTts.SplitForSpeech("第一段话比较长，第二段也不短，第三段继续，第四段收尾。", 3);
+        var ttsNone = SwaetTts.SplitForSpeech("这一句虽然很长很长很长但是没有可以切开的标点符号所以只能整句念出来", 3);
+
+        Check("语音切段：短句不切、两句切三段、多句最多切三段",
+              ttsShort.Count == 1
+              && ttsTwo.Count == 3
+              && ttsMany.Count == 3
+              && ttsNone.Count == 1,
+              $"{ttsShort.Count}/{ttsTwo.Count}/{ttsMany.Count}/{ttsNone.Count}");
+
+        static byte[] makeWav(int samples)
+        {
+            var bytes = new byte[44 + samples * 2];
+            Encoding.ASCII.GetBytes("RIFF").CopyTo(bytes, 0);
+            Encoding.ASCII.GetBytes("WAVEfmt ").CopyTo(bytes, 8);
+            bytes[16] = 16;
+            bytes[20] = 1;
+            bytes[22] = 1;
+            bytes[24] = 0x80;
+            bytes[25] = 0xBB;   // 48000
+            bytes[34] = 16;
+            Encoding.ASCII.GetBytes("data").CopyTo(bytes, 36);
+            bytes[40] = (byte)(samples * 2);
+            bytes[41] = (byte)((samples * 2) >> 8);
+            return bytes;
+        }
+
+        var wavA = makeWav(100);
+        var wavB = makeWav(200);
+        var merged = SwaetTts.MergeWav(new List<byte[]> { wavA, wavB });
+
+        Check("语音拼接：两段 wav 的 PCM 拼成一条，长度/大小头正确",
+              merged != null
+              && merged!.Length == 44 + 300 * 2
+              && BitConverter.ToInt32(merged, 40) == 600,
+              merged == null ? "null" : merged.Length.ToString());
+
+        Check("语音拼接：坏数据不会被硬拼（返回 null，交给整句回退）",
+              SwaetTts.MergeWav(new List<byte[]> { new byte[] { 1, 2, 3, 4 }, new byte[] { 5, 6, 7, 8 } }) == null);
+
+        var bogusHeader = makeWav(100);
+        BitConverter.GetBytes(0x7FFFFFFF).CopyTo(bogusHeader, 40);
+        var fixedHeader = SwaetVoiceFx.Normalize(bogusHeader);
+        var softenedBogus = SwaetVoiceFx.Soften(bogusHeader);
+
+        Check("语音 wav 头修正：0x7FFFFFFF 的 data 长度改成真实长度（暖声开/关都一样）",
+              fixedHeader.Length == bogusHeader.Length
+              && BitConverter.ToInt32(fixedHeader, 40) == 200
+              && BitConverter.ToInt32(fixedHeader, 4) == fixedHeader.Length - 8
+              && BitConverter.ToInt32(softenedBogus, 40) == 200,
+              $"{BitConverter.ToInt32(fixedHeader, 40)} / {BitConverter.ToInt32(softenedBogus, 40)}");
+
+        // ★ 2026-11-21（用户：「并行生成语音的间隔不合理」）：剪首尾静音 + 固定间隔拼接
+        static byte[] makePaddedToneWav(int rate, double freq, int padMs, int toneMs, double amp = 0.3)
+        {
+            int padFrames = rate * padMs / 1000;
+            int toneFrames = rate * toneMs / 1000;
+            int frames = padFrames * 2 + toneFrames;
+            int dataBytes = frames * 2;
+            var bytes = new byte[44 + dataBytes];
+            Encoding.ASCII.GetBytes("RIFF").CopyTo(bytes, 0);
+            BitConverter.GetBytes(bytes.Length - 8).CopyTo(bytes, 4);
+            Encoding.ASCII.GetBytes("WAVE").CopyTo(bytes, 8);
+            Encoding.ASCII.GetBytes("fmt ").CopyTo(bytes, 12);
+            BitConverter.GetBytes(16).CopyTo(bytes, 16);
+            BitConverter.GetBytes((short)1).CopyTo(bytes, 20);
+            BitConverter.GetBytes((short)1).CopyTo(bytes, 22);
+            BitConverter.GetBytes(rate).CopyTo(bytes, 24);
+            BitConverter.GetBytes(rate * 2).CopyTo(bytes, 28);
+            BitConverter.GetBytes((short)2).CopyTo(bytes, 32);
+            BitConverter.GetBytes((short)16).CopyTo(bytes, 34);
+            Encoding.ASCII.GetBytes("data").CopyTo(bytes, 36);
+            BitConverter.GetBytes(dataBytes).CopyTo(bytes, 40);
+
+            for (int i = 0; i < frames; i++)
+            {
+                double v = i >= padFrames && i < padFrames + toneFrames
+                    ? amp * Math.Sin(2 * Math.PI * freq * (i - padFrames) / rate)
+                    : 0;
+                short s = (short)Math.Round(v * short.MaxValue);
+                BitConverter.GetBytes(s).CopyTo(bytes, 44 + i * 2);
+            }
+
+            return bytes;
+        }
+
+        var paddedTone = makePaddedToneWav(24000, 440, 400, 300);
+        var trimmedTone = SwaetVoiceFx.Trim(paddedTone, keepMs: 50);
+        double paddedDuration = (paddedTone.Length - 44) / 2.0 / 24000;
+        double trimmedDuration = (trimmedTone.Length - 44) / 2.0 / 24000;
+
+        Check("语音剪静音：400ms 的头尾静音剪到只剩 50ms（不是把声音剪掉）",
+              Math.Abs(paddedDuration - 1.1) < 0.02
+              && trimmedDuration > 0.36
+              && trimmedDuration < 0.48,
+              $"{paddedDuration:F2}s -> {trimmedDuration:F2}s");
+
+        // ★ 2026-11-21 真机踩到：PCM 里的 -32768 让 Math.Abs(short) 抛 OverflowException，
+        //   剪静音整段失败（日志「语音剪静音失败」），首尾静音原样留着。
+        var extreme = makePaddedToneWav(24000, 440, 300, 200);
+        BitConverter.GetBytes((short)-32768).CopyTo(extreme, 44 + 7200 * 2);
+        var trimmedExtreme = SwaetVoiceFx.Trim(extreme, keepMs: 50);
+
+        Check("语音剪静音：PCM 里有 -32768（short 最小值）也不会溢出，照常剪",
+              trimmedExtreme.Length < extreme.Length
+              && trimmedExtreme.Length > 44
+              && BitConverter.ToInt32(trimmedExtreme, 40) == trimmedExtreme.Length - 44,
+              $"{extreme.Length} -> {trimmedExtreme.Length}");
+
+        var shortTone = makeSineWav(24000, 440, 200);
+        var gapMerged = SwaetVoiceFx.MergeWithGap(new List<byte[]> { shortTone, shortTone }, gapMs: 150);
+        double gapDuration = gapMerged == null ? 0 : (gapMerged.Length - 44) / 2.0 / 24000;
+
+        Check("语音拼接：两段 200ms 中间固定留 150ms，不再把首尾静音叠起来",
+              gapMerged != null && Math.Abs(gapDuration - 0.55) < 0.02
+              && BitConverter.ToInt32(gapMerged, 40) == gapMerged!.Length - 44,
+              $"{gapDuration:F2}s");
+
+        var wrongRate = makeSineWav(48000, 440, 100);
+        Check("语音拼接：采样率不一致就返回 null（不硬拼）",
+              SwaetVoiceFx.MergeWithGap(new List<byte[]> { shortTone, wrongRate }, gapMs: 150) == null);
+
+        var allSilent = makeSineWav(24000, 440, 100, amp: 0);
+        Check("语音剪静音：全静音原样返回（不会返回空音频）",
+              ReferenceEquals(SwaetVoiceFx.Trim(allSilent), allSilent));
+
+        // ★ 2026-11-21（用户：「语调有些尖，且不够柔弱」）：暖声 EQ
+        static byte[] makeSineWav(int rate, double freq, int ms, double amp = 0.3, int channels = 1)
+        {
+            int frames = rate * ms / 1000;
+            int dataBytes = frames * channels * 2;
+            var bytes = new byte[44 + dataBytes];
+            Encoding.ASCII.GetBytes("RIFF").CopyTo(bytes, 0);
+            BitConverter.GetBytes(bytes.Length - 8).CopyTo(bytes, 4);
+            Encoding.ASCII.GetBytes("WAVE").CopyTo(bytes, 8);
+            Encoding.ASCII.GetBytes("fmt ").CopyTo(bytes, 12);
+            BitConverter.GetBytes(16).CopyTo(bytes, 16);
+            BitConverter.GetBytes((short)1).CopyTo(bytes, 20);
+            BitConverter.GetBytes((short)channels).CopyTo(bytes, 22);
+            BitConverter.GetBytes(rate).CopyTo(bytes, 24);
+            BitConverter.GetBytes(rate * channels * 2).CopyTo(bytes, 28);
+            BitConverter.GetBytes((short)(channels * 2)).CopyTo(bytes, 32);
+            BitConverter.GetBytes((short)16).CopyTo(bytes, 34);
+            Encoding.ASCII.GetBytes("data").CopyTo(bytes, 36);
+            BitConverter.GetBytes(dataBytes).CopyTo(bytes, 40);
+
+            for (int i = 0; i < frames; i++)
+            {
+                short v = (short)Math.Round(amp * Math.Sin(2 * Math.PI * freq * i / rate) * short.MaxValue);
+
+                for (int c = 0; c < channels; c++)
+                    BitConverter.GetBytes(v).CopyTo(bytes, 44 + (i * channels + c) * 2);
+            }
+
+            return bytes;
+        }
+
+        /// <summary>按频率投影量出一个正弦分量的幅度（窗口取整数个周期时很准）。</summary>
+        static double toneAmp(byte[] wav, double freq, int rate, int channel = 0, int channels = 1)
+        {
+            double re = 0, im = 0;
+            int n = 0;
+
+            for (int i = 0; 44 + (i * channels + channel) * 2 + 1 < wav.Length; i++, n++)
+            {
+                double s = BitConverter.ToInt16(wav, 44 + (i * channels + channel) * 2) / 32768.0;
+                double ph = 2 * Math.PI * freq * i / rate;
+                re += s * Math.Cos(ph);
+                im += s * Math.Sin(ph);
+            }
+
+            return n == 0 ? 0 : 2 * Math.Sqrt(re * re + im * im) / n;
+        }
+
+        /// <summary>每个声道可以放不同频率的正弦叠加（测试串音 / 双声道）。</summary>
+        static byte[] makeTonesWav(int rate, int ms, double[][] channelFreqs, double[][] channelAmps)
+        {
+            int frames = rate * ms / 1000;
+            int channels = channelFreqs.Length;
+            int dataBytes = frames * channels * 2;
+            var bytes = new byte[44 + dataBytes];
+            Encoding.ASCII.GetBytes("RIFF").CopyTo(bytes, 0);
+            BitConverter.GetBytes(bytes.Length - 8).CopyTo(bytes, 4);
+            Encoding.ASCII.GetBytes("WAVE").CopyTo(bytes, 8);
+            Encoding.ASCII.GetBytes("fmt ").CopyTo(bytes, 12);
+            BitConverter.GetBytes(16).CopyTo(bytes, 16);
+            BitConverter.GetBytes((short)1).CopyTo(bytes, 20);
+            BitConverter.GetBytes((short)channels).CopyTo(bytes, 22);
+            BitConverter.GetBytes(rate).CopyTo(bytes, 24);
+            BitConverter.GetBytes(rate * channels * 2).CopyTo(bytes, 28);
+            BitConverter.GetBytes((short)(channels * 2)).CopyTo(bytes, 32);
+            BitConverter.GetBytes((short)16).CopyTo(bytes, 34);
+            Encoding.ASCII.GetBytes("data").CopyTo(bytes, 36);
+            BitConverter.GetBytes(dataBytes).CopyTo(bytes, 40);
+
+            for (int i = 0; i < frames; i++)
+            {
+                for (int c = 0; c < channels; c++)
+                {
+                    double v = 0;
+
+                    for (int k = 0; k < channelFreqs[c].Length; k++)
+                        v += channelAmps[c][k] * Math.Sin(2 * Math.PI * channelFreqs[c][k] * i / rate);
+
+                    BitConverter.GetBytes((short)Math.Round(Math.Clamp(v, -1, 1) * 32767))
+                                 .CopyTo(bytes, 44 + (i * channels + c) * 2);
+                }
+            }
+
+            return bytes;
+        }
+
+        // ★ 2026-11-22（用户：「声音有点失真」）：暖声之后整条按峰值归一，所以不能再用「同一个纯音
+        //   处理前后 RMS 之比」来量 EQ —— 归一化会把纯音的增益差抹平。改成一条信号里同时放 150Hz 和
+        //   3.2kHz，比两个分量之间的相对比例：归一化对两者是同一个系数，比例只反映 EQ。
+        var eqMix = makeTonesWav(24000, 300,
+                                 new[] { new[] { 150.0, 3200.0 } },
+                                 new[] { new[] { 0.1, 0.1 } });
+        var eqMixAfter = SwaetVoiceFx.Soften(eqMix);
+        double mixRatioBefore = toneAmp(eqMix, 3200, 24000) / toneAmp(eqMix, 150, 24000);
+        double mixRatioAfter = toneAmp(eqMixAfter, 3200, 24000) / toneAmp(eqMixAfter, 150, 24000);
+
+        Check("语音暖声：3.2kHz 被削、150Hz 被补（同一条信号里的相对比例，约 -4dB）",
+              Math.Abs(mixRatioBefore - 1) < 0.02
+              && mixRatioAfter / mixRatioBefore > 0.55
+              && mixRatioAfter / mixRatioBefore < 0.72
+              && eqMixAfter.Length == eqMix.Length
+              && eqMixAfter[0] == (byte)'R' && eqMixAfter[8] == (byte)'W',
+              $"{mixRatioBefore:F2} -> {mixRatioAfter:F2}");
+
+        // ★ 2026-11-22：老代码「先 clamp 到 ±1 再整条缩」，满幅 150Hz 被低架推到 1.19 就直接削平，
+        //   波形上出现死平段，三次谐波冒出来。现在先量真实峰值再缩，一个点都不削。
+        var hotTone = makeSineWav(24000, 150, 300, 0.99);
+        var hotAfter = SwaetVoiceFx.Soften(hotTone);
+        double hotPeak = 0;
+
+        for (int i = 44; i + 1 < hotAfter.Length; i += 2)
+            hotPeak = Math.Max(hotPeak, Math.Abs(BitConverter.ToInt16(hotAfter, i)) / 32768.0);
+
+        double hotH3 = toneAmp(hotAfter, 450, 24000) / Math.Max(toneAmp(hotAfter, 150, 24000), 1e-9);
+
+        Check("语音暖声：满幅输入也不会削顶（峰值归一，三次谐波 < -40dB）",
+              hotPeak > 0.93 && hotPeak <= 0.965 && hotH3 < 0.01,
+              $"peak={hotPeak:F3} h3={20 * Math.Log10(hotH3 + 1e-9):F1}dB");
+
+        // 双声道：左边只放 3.2kHz、右边只放 150Hz —— 处理完左应比右小，且互相不渗透。
+        var stereoMix = makeTonesWav(24000, 200,
+                                     new[] { new[] { 3200.0 }, new[] { 150.0 } },
+                                     new[] { new[] { 0.2 }, new[] { 0.2 } });
+        var stereoAfter = SwaetVoiceFx.Soften(stereoMix);
+        double leftHigh = toneAmp(stereoAfter, 3200, 24000, 0, 2);
+        double rightLow = toneAmp(stereoAfter, 150, 24000, 1, 2);
+        double leftLeak = toneAmp(stereoAfter, 150, 24000, 0, 2);
+        double rightLeak = toneAmp(stereoAfter, 3200, 24000, 1, 2);
+
+        Check("语音暖声：双声道各自处理、不串声道",
+              stereoAfter.Length == stereoMix.Length
+              && leftHigh < rightLow * 0.8
+              && leftLeak < leftHigh * 0.05
+              && rightLeak < rightLow * 0.05,
+              $"L3.2k={leftHigh:F3} R150={rightLow:F3} leak={leftLeak:F4}/{rightLeak:F4}");
+
+        var notWav = new byte[] { 1, 2, 3, 4, 5 };
+        Check("语音暖声：不是 wav 就原样返回（绝不弄丢语音）",
+              ReferenceEquals(SwaetVoiceFx.Soften(notWav), notWav));
+
+        // ★ 2026-11-22：接口的 volume 是「限幅之后」的增益，实测 55 就开始削顶（13 个采样点），
+        //   80 是 660 个、100 是 3167 个。所以合成音量必须留在 ≤50 的干净区。
+        Check("语音合成音量留在不削顶的区间（接口 volume ≤ 50）",
+              SwaetTts.SynthVolume > 0 && SwaetTts.SynthVolume <= 50,
+              SwaetTts.SynthVolume.ToString());
         Check("打图评论条数按谱面长度：2 分钟 2 条、6:36 六条、超长封顶 8 条",
               SwaetCommentBudget.ForMap(120) == 2
               && SwaetCommentBudget.ForMap(396) == 6
@@ -4686,7 +5022,7 @@ class TestMain
               lenBlock.Split('\n')[0]);
 
         Check("信息量很低却回一大段 → 要求重说",
-              SwaetLength.Check(new string('啊', 50), 0) != null);
+              SwaetLength.Check(new string('啊', 80), 0) != null);
 
         Check("中文数字：18 → 十八；110 → 一百一十",
               SwaetLength.Cn(18) == "十八" && SwaetLength.Cn(110) == "一百一十",

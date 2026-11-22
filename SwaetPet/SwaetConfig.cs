@@ -470,14 +470,55 @@ namespace SwaetPet
         /// <summary>音色。常用：longxiaochun_v2 温柔女声 / longxiaoxia_v2 甜美少女 / longyue_v2 知性女声 / longanhuan 欢脱元气女</summary>
         public string TtsVoice { get; set; } = "longxiaochun_v2";
 
+        /// <summary>
+        /// 语气标签前缀（2026-11-21 用户要求加「气音」）。
+        ///
+        /// qwen-audio-3.1 系列支持情感 / 风格标签，写在正文最前面即可：
+        ///   [asmr]      ASMR 轻声、贴近麦克风（最像“气声”）
+        ///   [whispers]  低声耳语
+        ///   [sighing]   叹气（富语言标签，插在句子里）
+        ///   [giggles] / [laughing] / [sighing] 等
+        /// 留空 = 不加标签。标签不会念出来，也不进气泡文字，只影响合成。
+        /// </summary>
+        public string TtsStyleTag { get; set; } = "";
+
+        /// <summary>
+        /// 语气指令（2026-11-21 用户：「机械感有点强 / 加入情绪感」）。
+        ///
+        /// qwen-audio-3.1 支持用自然语言指令控制语气，例如「声音轻一点、软一点，带一点气音」。
+        /// 这里写**基础语气**；具体每一句还会按她当时的表情再叠一句（见 SwaetTts 的 emotionInstruction）。
+        /// 留空 = 只用表情那一句。
+        /// </summary>
+        public string TtsInstruction { get; set; } = "";
+
+        /// <summary>
+        /// 按逗号切段、并行合成（2026-11-21 用户要求「以逗号为分隔，同时生成语音，以便加快速度」）。
+        /// 只对 30 字以上、且真的含逗号 / 分号的句子生效；短句仍然一次请求。
+        /// </summary>
+        public bool TtsSplitByComma { get; set; } = true;
+
+        /// <summary>最多切成几段并行（1~4）。段数越多越快，但语气衔接会碎一点。</summary>
+        public int TtsMaxSegments { get; set; } = 3;
+
         /// <summary>音量 0~100</summary>
         public int TtsVolume { get; set; } = 70;
 
-        /// <summary>语速 0.5~2.0</summary>
-        public double TtsRate { get; set; } = 1.05;
+        /// <summary>语速 0.5~2.0。⚠️ 只要不是 1.0，接口会走另一条时间伸缩通道，pitch 会被忽略 —— 想降调就保持 1.0。</summary>
+        public double TtsRate { get; set; } = 1.0;
 
-        /// <summary>音调 0.5~2.0</summary>
-        public double TtsPitch { get; set; } = 1.0;
+        /// <summary>
+        /// 音调 0.5~2.0。
+        /// qwen-audio 的 pitch 是连时长一起缩放的：0.90 会降 10% 音高、句子长 20%~30%，
+        /// 用户 2026-11-21 反馈「语速又慢了」——所以现在默认 0.98：只降 2%，
+        /// 听感还在原本的音区，几乎不拖；真正的「柔」交给暖声 EQ 和语气指令。
+        /// </summary>
+        public double TtsPitch { get; set; } = 0.98;
+
+        /// <summary>
+        /// 播放前做一次很轻的暖声 EQ（削 3.2kHz 的尖、补一点 180Hz、压一点 6.5kHz）。
+        /// 只影响听感，不改音量；接口返回的不是 16bit wav 时自动跳过。
+        /// </summary>
+        public bool TtsSoften { get; set; } = true;
 
         /// <summary>打图吐槽也用语音念出来</summary>
         public bool CommentVoice { get; set; } = true;

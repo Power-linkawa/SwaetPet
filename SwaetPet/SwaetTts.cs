@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
@@ -21,6 +22,21 @@ namespace SwaetPet
     {
         private const string endpoint = "https://dashscope.aliyuncs.com/api/v1/services/audio/tts/SpeechSynthesizer";
 
+        /// <summary>
+        /// 合成时向接口要的音量。**不是**播放音量（那是 <see cref="SwaetConfig.TtsVolume"/>）。
+        ///
+        /// ★ 2026-11-22（用户：「声音有点失真」）：接口的 volume 是「内部归一化之后再乘的增益」，
+        ///   实测超过 50 就把波峰直接削平：
+        ///     volume 40 → 峰值 -2.3dBFS，削顶 0 个采样点
+        ///     volume 55 → 峰值  0.0dBFS，削顶 13~22 个
+        ///     volume 70 → 峰值  0.0dBFS，削顶 146 个
+        ///     volume 80 → 峰值  0.0dBFS，削顶 660 个（183 段死平的波峰，占 0.85% 采样）
+        ///     volume 100 → 削顶 3167 个
+        ///   这些平顶就是「发毛 / 失真」的来源，而且后面的暖声低架还会在它上面再削一次。
+        ///   所以合成一律要 40 留 3dB 余量，响度交给播放音量 + <see cref="SwaetVoiceFx"/> 的峰值归一。
+        /// </summary>
+        public const int SynthVolume = 40;
+
         private static readonly HttpClient http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
 
         private readonly SwaetConfig config;
@@ -30,6 +46,15 @@ namespace SwaetPet
         private Track? currentTrack;
         private ITrackStore? currentStore;
         private CancellationTokenSource? pending;
+
+        /// <summary>
+        /// 她现在脸上的表情（laugh / angry / sad / shock / shy / sleep / grabbed…）。
+        /// 由 <see cref="PetOverlay"/> 在换表情时写进来；合成时换成一句语气指令，让声音跟着脸走。
+        /// </summary>
+        public string? CurrentEmotion { get; set; }
+
+        /// <summary>一句语音自然播完（不是被下一句打断）时触发，在更新线程上；参数是那一句的正文。</summary>
+        public event Action<string>? Finished;
 
         public SwaetTts(SwaetConfig config, AudioManager? audio, Action<Action> post)
         {
@@ -54,21 +79,229 @@ namespace SwaetPet
             if (spoken.Length > 200)
                 spoken = spoken[..200];
 
+            // ★ 2026-11-21（用户：「加上气音」）：在正文最前面拼语气标签，例如 [asmr] / [whispers]。
+            //   标签只控制合成风格，不会被念出来；插件其它地方（气泡、记忆）用的仍是 clean 后的正文。
+            string tag = (config.TtsStyleTag ?? "").Trim();
+
+            if (tag.Length > 0 && !spoken.StartsWith(tag, StringComparison.Ordinal))
+                spoken = tag + spoken;
+
             pending?.Cancel();
             pending = new CancellationTokenSource();
             var token = pending.Token;
 
+            // ★ 2026-11-21（用户：「语音没结束…下一句不出现」）：
+            //   新的一句要开口时先停掉上一句。否则上一句能在下一句已经显示之后再响一两秒，
+            //   听起来就像「下一句一直不出来」。
+            post(stopCurrent);
+
+            // ★ 2026-11-21（用户：「生成可以以逗号为分隔，同时生成语音，以便加快速度」）：
+            //   一句长话按逗号切成 2~3 段，并行请求，再把 wav 的 PCM 拼回一条；
+            //   总耗时从「三段相加」变成「最慢那一段」。短句 / 只有一句的仍然走原来的一次请求。
+            var segments = config.TtsSplitByComma
+                ? SplitForSpeech(spoken, Math.Clamp(config.TtsMaxSegments, 1, 4))
+                : new List<string> { spoken };
+
+            bool split = segments.Count > 1;
+
             Task.Run(async () =>
             {
-                byte[]? data = await SynthesizeAsync(spoken, token).ConfigureAwait(false);
+                byte[]? data = null;
+
+                if (split)
+                {
+                    data = await SynthesizeMergedAsync(segments, token).ConfigureAwait(false);
+
+                    // 并行 / 合并失败就退回整句一次（宁可慢，也不能没声音）
+                    if (data == null && !token.IsCancellationRequested)
+                        data = await SynthesizeAsync(spoken, token, "wav", 24000).ConfigureAwait(false);
+                }
+                else
+                {
+                    // ★ 2026-11-21（用户：「语调有些尖，且不够柔弱」）：
+                    //   mp3 没法在内存里做滤波，统一改要 wav，合成完先过一遍暖声 EQ。
+                    data = await SynthesizeAsync(spoken, token, "wav", 24000).ConfigureAwait(false);
+                }
+
                 if (data == null || data.Length == 0 || token.IsCancellationRequested)
                     return;
 
-                post(() => play(data));
+                // ★ 2026-11-21（用户：「并行生成语音的间隔不合理」）：
+                //   接口每条会带 0.3~0.9s 开头静音 + 0.4~0.5s 结尾静音；直接拼 PCM 的话
+                //   每两句之间会空将近一秒。播放前统一把首尾静音剪掉，段与段之间由
+                //   MergeWithGap 固定留 150ms。
+                data = SwaetVoiceFx.Trim(data);
+
+                if (config.TtsSoften)
+                    data = SwaetVoiceFx.Soften(data);
+                else
+                    data = SwaetVoiceFx.Normalize(data);
+
+                post(() => play(data, spoken));
             }, token);
         }
 
-        private async Task<byte[]?> SynthesizeAsync(string text, CancellationToken token)
+        /// <summary>
+        /// 按逗号 / 分号 / 顿号把一句话切成最多 <paramref name="maxParts"/> 段。
+        /// 太短（不到 30 字）或没有可切的标点就原样返回一段 —— 切太碎会失去语气连贯。
+        /// </summary>
+        public static IReadOnlyList<string> SplitForSpeech(string text, int maxParts)
+        {
+            var single = new List<string> { text };
+
+            if (string.IsNullOrWhiteSpace(text) || maxParts <= 1 || text.Length < 18)
+                return single;
+
+            var raw = text
+                      .Split(new[] { '，', ',', '；', ';', '、' }, StringSplitOptions.RemoveEmptyEntries)
+                      .Select(s => s.Trim())
+                      .Where(s => s.Length > 0)
+                      .ToList();
+
+            if (raw.Count <= 1)
+                return single;
+
+            var parts = new List<string>();
+
+            if (raw.Count <= maxParts)
+            {
+                parts.AddRange(raw);
+            }
+            else
+            {
+                parts.AddRange(raw);
+
+                // 分段太多时，反复把「最短的相邻两段」并起来，直到只剩 maxParts 段。
+                // （直接按固定长度分组会并过头，4 段会被并成 2 段。）
+                while (parts.Count > maxParts)
+                {
+                    int bestAt = 0;
+                    int bestLen = int.MaxValue;
+
+                    for (int i = 0; i < parts.Count - 1; i++)
+                    {
+                        int len = parts[i].Length + parts[i + 1].Length;
+
+                        if (len < bestLen)
+                        {
+                            bestLen = len;
+                            bestAt = i;
+                        }
+                    }
+
+                    parts[bestAt] = parts[bestAt] + parts[bestAt + 1];
+                    parts.RemoveAt(bestAt + 1);
+                }
+            }
+
+            return parts;
+        }
+
+        /// <summary>并行合成每个分段（wav），全部成功才合并；任一段失败返回 null 交给整句回退。</summary>
+        private async Task<byte[]?> SynthesizeMergedAsync(IReadOnlyList<string> segments, CancellationToken token)
+        {
+            try
+            {
+                var tasks = segments.Select(s => SynthesizeAsync(s, token, "wav", 24000)).ToArray();
+                byte[]?[] results = await Task.WhenAll(tasks).ConfigureAwait(false);
+
+                if (results.Any(r => r == null || r.Length == 0))
+                    return null;
+
+                // 每段先剪掉首尾静音，再按 150ms 的固定间隔拼 —— 不把两段自带的静音叠在一起。
+                var trimmed = results.Select(r => SwaetVoiceFx.Trim(r!)).ToList();
+
+                return SwaetVoiceFx.MergeWithGap(trimmed, 150) ?? MergeWav(trimmed);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// 把多段 wav 的 PCM 拼成一条（各段必须同格式）。
+        /// 直接按 "data" 块定位 PCM —— 接口返回的 wav 头里长度字段有时是 0x7FFFFFFF，不能信。
+        /// </summary>
+        public static byte[]? MergeWav(IReadOnlyList<byte[]> parts)
+        {
+            if (parts == null || parts.Count == 0)
+                return null;
+
+            if (parts.Count == 1)
+                return parts[0];
+
+            int dataAt = IndexOfAscii(parts[0], "data");
+
+            if (dataAt < 0)
+                return null;
+
+            int offset = dataAt + 8;
+
+            foreach (byte[] part in parts)
+            {
+                if (part.Length <= offset || IndexOfAscii(part, "data") != dataAt)
+                    return null;
+            }
+
+            int totalPcm = parts.Sum(p => p.Length - offset);
+            var merged = new byte[offset + totalPcm];
+
+            Array.Copy(parts[0], 0, merged, 0, offset);
+
+            int pos = offset;
+
+            foreach (byte[] part in parts)
+            {
+                int len = part.Length - offset;
+                Array.Copy(part, offset, merged, pos, len);
+                pos += len;
+            }
+
+            // 标准 PCM 头：文件长度在 4，data 长度在 40
+            if (offset >= 44)
+            {
+                WriteInt32(merged, 4, merged.Length - 8);
+                WriteInt32(merged, 40, totalPcm);
+            }
+
+            return merged;
+        }
+
+        private static int IndexOfAscii(byte[] data, string ascii)
+        {
+            byte[] needle = Encoding.ASCII.GetBytes(ascii);
+
+            for (int i = 0; i <= data.Length - needle.Length; i++)
+            {
+                bool ok = true;
+
+                for (int j = 0; j < needle.Length; j++)
+                {
+                    if (data[i + j] != needle[j])
+                    {
+                        ok = false;
+                        break;
+                    }
+                }
+
+                if (ok)
+                    return i;
+            }
+
+            return -1;
+        }
+
+        private static void WriteInt32(byte[] data, int at, int value)
+        {
+            data[at] = (byte)value;
+            data[at + 1] = (byte)(value >> 8);
+            data[at + 2] = (byte)(value >> 16);
+            data[at + 3] = (byte)(value >> 24);
+        }
+
+        private async Task<byte[]?> SynthesizeAsync(string text, CancellationToken token,
+                                                   string format = "mp3", int sampleRate = 22050)
         {
             try
             {
@@ -79,13 +312,25 @@ namespace SwaetPet
                     {
                         ["text"] = text,
                         ["voice"] = config.TtsVoice,
-                        ["format"] = "mp3",
-                        ["sample_rate"] = 22050,
-                        ["volume"] = (int)Math.Clamp(config.TtsVolume, 0, 100),
+                        ["format"] = format,
+                        ["sample_rate"] = sampleRate,
+                        ["volume"] = SynthVolume,
                         ["rate"] = Math.Clamp(config.TtsRate, 0.5, 2.0),
                         ["pitch"] = Math.Clamp(config.TtsPitch, 0.5, 2.0),
                     }
                 };
+
+                // ★ 2026-11-21（用户：「机械感有点强 / 加入情绪感，跟随表情变化」）：
+                //   qwen-audio 系列支持用自然语言指令控制语气。这里按她**当前的表情**拼一句，
+                //   比如害羞 → 「小声、有点吞吐，带一点气声」，生气 → 「赌气、语速快一点」。
+                //   ⚠️ 只有 qwen-audio 支持这个参数；cosyvoice 收到 parameters 会 400，所以按模型名判断。
+                if (config.TtsModel.Contains("qwen-audio", StringComparison.OrdinalIgnoreCase))
+                {
+                    payload["parameters"] = new Dictionary<string, object?>
+                    {
+                        ["instruction"] = buildInstruction(),
+                    };
+                }
 
                 using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
                 request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + config.TtsApiKey.Trim());
@@ -129,7 +374,7 @@ namespace SwaetPet
         }
 
         /// <summary>在更新线程里播放（osu.Framework 的音频需要在这里操作）。</summary>
-        private void play(byte[] mp3)
+        private void play(byte[] mp3, string text)
         {
             try
             {
@@ -152,10 +397,21 @@ namespace SwaetPet
                 }
 
                 currentTrack.Volume.Value = Math.Clamp(config.TtsVolume / 100.0, 0, 1);
+
+                // ⚠️ 只认「这一条」播完：上一句如果已经被下一句打断，它的 Completed 不能把新的一句停掉。
+                Track? finishedTrack = currentTrack;
+
                 currentTrack.Completed += () =>
                 {
                     SwaetLog.Log("语音播放结束");
-                    post(stopCurrent);
+                    post(() =>
+                    {
+                        if (!ReferenceEquals(currentTrack, finishedTrack))
+                            return;
+
+                        Finished?.Invoke(text);
+                        stopCurrent();
+                    });
                 };
                 currentTrack.Start();
                 SwaetLog.Log($"语音开始播放（音量 {config.TtsVolume}%）");
@@ -185,6 +441,34 @@ namespace SwaetPet
                 currentStore = null;
             }
         }
+
+        /// <summary>
+        /// 把「基础语气（设置里写的）」和「当前表情对应的语气」拼成一句 instruction。
+        /// 表情那句永远非空：没有表情时也默认轻声、软一点。
+        /// </summary>
+        private string buildInstruction()
+        {
+            string baseInst = (config.TtsInstruction ?? "").Trim();
+            string emo = emotionInstruction(CurrentEmotion);
+
+            if (baseInst.Length == 0)
+                return emo;
+
+            return emo.Length == 0 ? baseInst : baseInst + " " + emo;
+        }
+
+        /// <summary>表情 → 语气指令。改这里就能调她每种情绪的声音。</summary>
+        private static string emotionInstruction(string? emotion) => emotion switch
+        {
+            "laugh" => "用忍不住笑出来的语气说，语速轻快一点。",
+            "angry" => "用生气、赌气的语气说，语速快一点。",
+            "sad" => "用委屈、难过的语气说，声音低一点、慢一点。",
+            "shock" => "用被吓到、惊讶的语气说。",
+            "shy" => "用害羞、小声、有点吞吐的语气说，带一点气声。",
+            "sleep" => "用困倦、迷迷糊糊的语气说，慢一点。",
+            "grabbed" => "用被突然抓住、慌张的语气说。",
+            _ => "用轻声、软一点的语气说，带一点气音。",
+        };
 
         private static string Shorten(string s) => string.IsNullOrEmpty(s) || s.Length <= 200 ? s : s[..200] + "…";
 

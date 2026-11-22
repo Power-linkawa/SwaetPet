@@ -32,17 +32,17 @@ namespace SwaetPet
 
             int byInfo = infoScore switch
             {
-                <= 0 => 120,
-                <= 1 => 160,
-                <= 3 => 220,
-                <= 5 => 300,
-                _ => 380,
+                <= 0 => 200,
+                <= 1 => 240,
+                <= 3 => 320,
+                <= 5 => 400,
+                _ => 460,
             };
 
-            // 目标字数 × 2 + 40：80 字的目标给 200 左右，110 字给 260 左右。
-            int byLength = Math.Clamp(targetChars * 2 + 40, 100, 420);
+            // 目标字数 × 2 + 60：80 字的目标给 220 左右，110 字给 280 左右。
+            int byLength = Math.Clamp(targetChars * 2 + 60, 160, 520);
 
-            return Math.Clamp(Math.Max(byInfo, byLength), 100, 420);
+            return Math.Clamp(Math.Max(byInfo, byLength), 160, 520);
         }
 
         /// <summary>
@@ -66,9 +66,9 @@ namespace SwaetPet
         /// <summary>
         /// 这次带多少条历史原话：
         ///   • 问数据 / 账号 / 谱面 → 24 条（怕他提“刚才那张 / 前面说的”）；
-        ///   • 日常闲聊 → 16 条（约 8 轮，够接话，也不至于把旧话全背一遍）。
+        ///   • 日常闲聊 → 20 条（约 10 轮，接话和连续感更稳；再多就会把旧话全背一遍）。
         /// 更早的内容仍由当前话题 / 重要旧话 / 长期记忆 / 滚动摘要兜底。
         /// </summary>
-        public static int History(bool needsFullContext) => needsFullContext ? 24 : 16;
+        public static int History(bool needsFullContext) => needsFullContext ? 24 : 20;
     }
 }

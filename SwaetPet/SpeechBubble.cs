@@ -27,8 +27,12 @@ namespace SwaetPet
         private string fullText = "";
         private int shownChars;
         private bool typing;
+        private bool hideAfterTyping;
         private double nextCharTime;
         private double hideTime;
+
+        /// <summary>当前气泡里的整句（语音播完时用来核对是不是同一句）。</summary>
+        public string Text => fullText;
 
         // lazer 风格的配色
         private static readonly Color4 panel_colour = new Color4(18, 16, 22, 242);
@@ -136,13 +140,25 @@ namespace SwaetPet
                     if (shownChars >= fullText.Length)
                     {
                         typing = false;
-                        hideTime = Time.Current + Math.Max(1, config.HoldSeconds) * 1000;
+
+                        if (hideAfterTyping)
+                        {
+                            hideAfterTyping = false;
+                            hideTime = Time.Current + 300;
+                            SwaetLog.Log($"气泡：语音已结束，300ms 后收起（{fullText.Length} 字）");
+                        }
+                        else
+                        {
+                            hideTime = Time.Current + Math.Max(1, config.HoldSeconds) * 1000;
+                        }
+
                         SwaetPlugin.Instance.PetOverlay?.SetTalking(false);
                     }
                 }
                 else if (hideTime > 0 && Time.Current >= hideTime)
                 {
                     hideTime = 0;
+                    SwaetLog.Log("气泡：收起");
                     this.FadeOut(400, Easing.OutQuint);
                 }
             }
@@ -157,8 +173,27 @@ namespace SwaetPet
         public void HideNow()
         {
             typing = false;
+            hideAfterTyping = false;
             hideTime = 0;
             this.FadeOut(120, Easing.OutQuint);
+        }
+
+        /// <summary>
+        /// 语音播完了：不用再等满 HoldSeconds。
+        /// 还在打字就等打完再收（不能把没显示完的字吞掉）。
+        /// </summary>
+        public void HideSoon()
+        {
+            if (typing)
+            {
+                hideAfterTyping = true;
+                return;
+            }
+
+            double target = Time.Current + 300;
+
+            if (hideTime <= 0 || target < hideTime)
+                hideTime = target;
         }
 
         public void Say(string text)
@@ -167,6 +202,7 @@ namespace SwaetPet
             {
                 fullText = text ?? "";
                 hideTime = 0;
+                hideAfterTyping = false;
 
                 // 打字机效果：关掉就一次性显示整句（口语化的短句其实更清爽）
                 if (config.Typewriter)

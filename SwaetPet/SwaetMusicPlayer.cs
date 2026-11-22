@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Text;
 using osu.Framework.Allocation;
@@ -34,7 +35,7 @@ namespace SwaetPet
     public partial class SwaetMusicPlayer : CompositeDrawable
     {
         private const float now_height = 118;
-        private const float tabs_y = 46;
+        private const float tabs_y = 42;
         private const float content_y = 80;
 
         [Resolved]
@@ -71,7 +72,6 @@ namespace SwaetPet
         private bool ownsPlayback;
         private bool libraryLoop;
         private bool libraryLoaded;
-        private double libraryRefreshedAt;
         private double lastTrackTime;
         private double lastAutoAdvance;
         private double lastNowUpdate;
@@ -79,6 +79,9 @@ namespace SwaetPet
         private int statusToken;
         private int saveToken;
         private int libraryRebuildToken;
+        private readonly Queue<SwaetMusicEntry> pendingRows = new Queue<SwaetMusicEntry>();
+        private int pendingRowsToken;
+        private string? pendingHintText;
         private int playToken;
         private bool rebuildQueued;
         private Vector2 lastLayoutSize = new Vector2(-1, -1);
@@ -115,10 +118,10 @@ namespace SwaetPet
         private SwaetIconButton newPlaylistButton = null!;
         private SwaetIconButton? createPlaylistButton;
 
-        private SwaetIconButton libraryTab = null!;
-        private SwaetIconButton favoritesTab = null!;
-        private SwaetIconButton playlistsTab = null!;
-        private SwaetIconButton queueTab = null!;
+        private SwaetMusicTab libraryTab = null!;
+        private SwaetMusicTab favoritesTab = null!;
+        private SwaetMusicTab playlistsTab = null!;
+        private SwaetMusicTab queueTab = null!;
         private SwaetTextButton playPauseButton = null!;
         private SwaetTextButton modeButton = null!;
         private SwaetIconButton playAllButton = null!;
@@ -141,6 +144,8 @@ namespace SwaetPet
         private OsuSpriteText queueText = null!;
         private OsuSpriteText statusText = null!;
         private OsuSpriteText volumeText = null!;
+        private Container countChip = null!;
+        private Container volumePill = null!;
 
         private SwaetSlider progressSlider = null!;
         private SwaetSlider volumeSlider = null!;
@@ -154,17 +159,11 @@ namespace SwaetPet
         private void load()
         {
             Masking = true;
-            CornerRadius = SwaetTheme.CardCorner;
+            CornerRadius = SwaetMusicTheme.PanelCorner;
             CornerExponent = 2.2f;
             BorderThickness = 1;
-            BorderColour = SwaetTheme.Border;
-            EdgeEffect = new EdgeEffectParameters
-            {
-                Type = EdgeEffectType.Shadow,
-                Radius = 14,
-                Colour = new Color4(0, 0, 0, 110),
-                Offset = new Vector2(0, 6),
-            };
+            BorderColour = SwaetMusicTheme.PanelBorderStrong;
+            EdgeEffect = SwaetMusicTheme.Shadow(22, 0.5f);
 
             string? path = SwaetPlugin.Instance.Storage?.GetFullPath("music.json");
             store = SwaetMusicStore.Load(path);
@@ -352,19 +351,30 @@ namespace SwaetPet
 
             IsOpen = true;
 
-            if (!libraryLoaded || Time.Current - libraryRefreshedAt > 30000)
-                RefreshLibrary(announce: false);
-
+            // ★ 2026-11-21（用户：「打开音乐播放器有点卡」）：
+            //   以前先把 7000 多首谱面全扫一遍、再重建三个列表，最后才 Show —— 点下去要愣一下。
+            //   现在先把面板推出来（动画立刻开始），扫描排到下一帧；首次打开会先显示「正在读取曲库…」。
             syncCurrentFromGame();
 
             Show();
             Alpha = 0.01f;
             Scale = new Vector2(0.985f);
-            this.FadeTo(1, 180, Easing.OutQuint);
-            this.ScaleTo(1, 220, Easing.OutQuint);
+            this.FadeTo(1, 170, Easing.OutQuint);
+            this.ScaleTo(1, 200, Easing.OutQuint);
+
+            if (!libraryLoaded)
+            {
+                showStatus("正在读取曲库…");
+
+                Scheduler.AddDelayed(() =>
+                {
+                    if (IsOpen && !libraryLoaded)
+                        RefreshLibrary(announce: false);
+                }, 50);
+            }
 
             OpenChanged?.Invoke(true);
-            SwaetLog.Log($"音乐播放器：展开（曲库 {library.Count} 首，收藏 {store.Favorites.Count} 首，歌单 {store.Playlists.Count} 个）");
+            SwaetLog.Log($"音乐播放器：展开（曲库 {(libraryLoaded ? library.Count : 0)} 首，收藏 {store.Favorites.Count} 首，歌单 {store.Playlists.Count} 个）");
         }
 
         public void Close(bool instant = false)
@@ -403,14 +413,16 @@ namespace SwaetPet
             AddInternal(new Box
             {
                 RelativeSizeAxes = Axes.Both,
-                Colour = ColourInfo.GradientVertical(new Color4(20, 10, 17, 252), new Color4(8, 5, 9, 254)),
+                Colour = ColourInfo.GradientVertical(SwaetMusicTheme.BgTop, SwaetMusicTheme.BgBottom),
             });
 
+            // 顶部一层很淡的玫瑰色环境光：面板上沿不至于死黑。
             AddInternal(new Box
             {
                 RelativeSizeAxes = Axes.X,
-                Height = 1,
-                Colour = new Color4(255, 190, 220, 48),
+                Width = 1,
+                Height = 112,
+                Colour = ColourInfo.GradientVertical(SwaetMusicTheme.Sheen, new Color4(255, 146, 189, 0)),
             });
 
             AddInternal(body = new Container
@@ -419,42 +431,77 @@ namespace SwaetPet
                 Padding = new MarginPadding { Horizontal = 14, Vertical = 12 },
             });
 
+            // 标题左侧的玫瑰色小竖条。
+            body.Add(new Container
+            {
+                Size = new Vector2(3, 15),
+                Position = new Vector2(0, 3),
+                Masking = true,
+                CornerRadius = 1.5f,
+                Child = new Box
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Colour = SwaetMusicTheme.Accent,
+                },
+            });
+
             var title = new OsuSpriteText
             {
                 Text = "MUSIC",
-                Font = SwaetTheme.Display(17, FontWeight.Bold),
-                Colour = SwaetTheme.Text,
+                Font = SwaetTheme.Display(16, FontWeight.Bold),
+                Colour = SwaetMusicTheme.Text,
+                Spacing = new Vector2(1.6f, 0),
             };
             title.Anchor = Anchor.TopLeft;
             title.Origin = Anchor.TopLeft;
+            title.Position = new Vector2(10, -2);
             body.Add(title);
 
-            var subtitle = SwaetTheme.Label("本地曲库 · 歌单 · 播放", 9.5f, SwaetTheme.TextFaint);
+            var subtitle = SwaetTheme.Label("本地曲库 · 歌单 · 播放", 9f, SwaetMusicTheme.TextFaint);
             subtitle.Anchor = Anchor.TopLeft;
             subtitle.Origin = Anchor.TopLeft;
-            subtitle.Position = new Vector2(0, 21);
+            subtitle.Position = new Vector2(10, 20);
             body.Add(subtitle);
 
-            countText = SwaetTheme.Label("共 0 首", 9f, SwaetTheme.TextFaint);
-            countText.Anchor = Anchor.TopRight;
-            countText.Origin = Anchor.TopRight;
-            countText.Position = new Vector2(-66, 1);
-            body.Add(countText);
-
-            queueText = SwaetTheme.Label("队列空", 8.5f, SwaetTheme.PinkSoft);
-            queueText.Anchor = Anchor.TopRight;
-            queueText.Origin = Anchor.TopRight;
-            queueText.Position = new Vector2(-66, 18);
-            body.Add(queueText);
-
-            body.Add(new SwaetIconButton(FontAwesome.Solid.Sync, () => RefreshLibrary(), 22)
+            // 曲目数做成一个小胶囊，比裸文字更像控件。
+            countChip = new Container
             {
                 Anchor = Anchor.TopRight,
                 Origin = Anchor.TopRight,
-                Position = new Vector2(-30, 0),
+                Size = new Vector2(78, 19),
+                Position = new Vector2(-62, 0),
+                Masking = true,
+                CornerRadius = 9.5f,
+                BorderThickness = 1,
+                BorderColour = SwaetMusicTheme.RowBorder,
+            };
+
+            countChip.Add(new Box
+            {
+                RelativeSizeAxes = Axes.Both,
+                Colour = SwaetMusicTheme.Surface,
             });
 
-            body.Add(new SwaetIconButton(OsuIcon.Cross, () => Close(), 22)
+            countText = SwaetTheme.Label("共 0 首", 8.5f, SwaetMusicTheme.TextMuted);
+            countText.Anchor = Anchor.Centre;
+            countText.Origin = Anchor.Centre;
+            countChip.Add(countText);
+            body.Add(countChip);
+
+            queueText = SwaetTheme.Label("队列空", 8.5f, SwaetMusicTheme.AccentLight);
+            queueText.Anchor = Anchor.TopRight;
+            queueText.Origin = Anchor.TopRight;
+            queueText.Position = new Vector2(-62, 22);
+            body.Add(queueText);
+
+            body.Add(new SwaetIconButton(FontAwesome.Solid.Sync, () => RefreshLibrary(), 24, corner: 12, glow: true)
+            {
+                Anchor = Anchor.TopRight,
+                Origin = Anchor.TopRight,
+                Position = new Vector2(-28, 0),
+            });
+
+            body.Add(new SwaetIconButton(OsuIcon.Cross, () => Close(), 24, corner: 12, glow: true)
             {
                 Anchor = Anchor.TopRight,
                 Origin = Anchor.TopRight,
@@ -467,50 +514,54 @@ namespace SwaetPet
                 Position = new Vector2(0, tabs_y),
                 AutoSizeAxes = Axes.Both,
                 Direction = FillDirection.Horizontal,
-                Spacing = new Vector2(6, 0),
+                Spacing = new Vector2(5, 0),
             };
 
-            libraryTab = new SwaetIconButton(OsuIcon.Music, () => SelectTab(PlayerTab.Library), 26);
-            favoritesTab = new SwaetIconButton(FontAwesome.Solid.Star, () => SelectTab(PlayerTab.Favorites), 26);
-            playlistsTab = new SwaetIconButton(FontAwesome.Solid.List, () => SelectTab(PlayerTab.Playlists), 26);
-            queueTab = new SwaetIconButton(FontAwesome.Solid.Bars, () => SelectTab(PlayerTab.Queue), 26);
+            libraryTab = new SwaetMusicTab(OsuIcon.Music, "曲库", () => SelectTab(PlayerTab.Library));
+            favoritesTab = new SwaetMusicTab(FontAwesome.Solid.Star, "收藏", () => SelectTab(PlayerTab.Favorites));
+            playlistsTab = new SwaetMusicTab(FontAwesome.Solid.List, "歌单", () => SelectTab(PlayerTab.Playlists));
+            queueTab = new SwaetMusicTab(FontAwesome.Solid.Bars, "队列", () => SelectTab(PlayerTab.Queue));
             tabs.Add(libraryTab);
             tabs.Add(favoritesTab);
             tabs.Add(playlistsTab);
             tabs.Add(queueTab);
             body.Add(tabs);
 
-            var volume = new FillFlowContainer
+            volumePill = new Container
             {
                 Anchor = Anchor.TopRight,
                 Origin = Anchor.TopRight,
-                Position = new Vector2(0, tabs_y + 2),
-                AutoSizeAxes = Axes.Both,
-                Direction = FillDirection.Horizontal,
-                Spacing = new Vector2(4, 0),
+                Size = new Vector2(114, 26),
+                Position = new Vector2(0, tabs_y),
+                Masking = true,
+                CornerRadius = 13,
+                BorderThickness = 1,
+                BorderColour = SwaetMusicTheme.RowBorder,
             };
 
-            volume.Add(new Container
+            volumePill.Add(new Box
             {
-                Size = new Vector2(14, 18),
+                RelativeSizeAxes = Axes.Both,
+                Colour = SwaetMusicTheme.Surface,
+            });
+
+            volumePill.Add(new SpriteIcon
+            {
+                Icon = FontAwesome.Solid.VolumeUp,
+                Size = new Vector2(10),
                 Anchor = Anchor.CentreLeft,
                 Origin = Anchor.CentreLeft,
-                Child = new SpriteIcon
-                {
-                    Icon = FontAwesome.Solid.VolumeUp,
-                    Size = new Vector2(11),
-                    Anchor = Anchor.Centre,
-                    Origin = Anchor.Centre,
-                    Colour = SwaetTheme.TextFaint,
-                },
+                X = 9,
+                Colour = SwaetMusicTheme.TextFaint,
             });
 
             volumeSlider = new SwaetSlider
             {
-                Width = 64,
-                Height = 16,
+                Width = 52,
+                Height = 18,
                 Anchor = Anchor.CentreLeft,
                 Origin = Anchor.CentreLeft,
+                X = 24,
             };
             volumeSlider.ValueChanged += v =>
             {
@@ -518,16 +569,17 @@ namespace SwaetPet
                 store.Volume = Math.Clamp(v, 0, 1);
                 scheduleStoreSave();
             };
-            volume.Add(volumeSlider);
+            volumePill.Add(volumeSlider);
 
-            volumeText = SwaetTheme.Label("100%", 8.5f, SwaetTheme.TextFaint);
+            volumeText = SwaetTheme.Label("100%", 8, SwaetMusicTheme.TextFaint);
             volumeText.Anchor = Anchor.CentreLeft;
             volumeText.Origin = Anchor.CentreLeft;
+            volumeText.Position = new Vector2(79, 0);
             volumeText.Width = 30;
-            volume.Add(volumeText);
-            body.Add(volume);
+            volumePill.Add(volumeText);
+            body.Add(volumePill);
 
-            statusText = SwaetTheme.Label("", 9.5f, SwaetTheme.PinkSoft, FontWeight.SemiBold);
+            statusText = SwaetTheme.Label("", 9.5f, SwaetMusicTheme.AccentLight, FontWeight.SemiBold);
             statusText.Anchor = Anchor.BottomLeft;
             statusText.Origin = Anchor.BottomLeft;
             statusText.Position = new Vector2(2, -1);
@@ -543,8 +595,8 @@ namespace SwaetPet
                 RelativeSizeAxes = Axes.X,
                 Width = 1,
                 Height = 1,
-                Position = new Vector2(0, 75),
-                Colour = SwaetTheme.Divider,
+                Position = new Vector2(0, 72),
+                Colour = ColourInfo.GradientHorizontal(SwaetMusicTheme.Divider, new Color4(255, 214, 232, 0)),
             });
 
             contentHost = new Container
@@ -571,9 +623,8 @@ namespace SwaetPet
 
             SelectTab(PlayerTab.Library, instant: true);
             RebuildLibrary();
-            RebuildFavorites();
-            RebuildPlaylists();
-            RebuildQueue();
+
+            // 收藏 / 歌单 / 队列都等切到那一页再建：插件加载时不抢帧。
         }
 
         private void BuildLibraryView()
@@ -586,25 +637,25 @@ namespace SwaetPet
             var searchRow = new Container
             {
                 RelativeSizeAxes = Axes.X,
-                Height = 34,
+                Height = 38,
             };
 
             var searchHost = new Container
             {
                 RelativeSizeAxes = Axes.Both,
-                Padding = new MarginPadding { Right = 88 },
+                Padding = new MarginPadding { Right = 64 },
             };
 
             librarySearch = new SwaetMusicTextBox
             {
                 RelativeSizeAxes = Axes.X,
                 Width = 1,
-                Height = 32,
-                FontSize = 12.5f,
+                Height = 34,
+                FontSize = 12,
                 PlaceholderText = "搜索歌曲 / 歌手 / 谱师 / 难度…",
                 OnEscape = () => Close(),
                 Masking = true,
-                CornerRadius = SwaetTheme.ControlCorner,
+                CornerRadius = 10,
             };
 
             librarySearch.Current.BindValueChanged(v =>
@@ -618,23 +669,23 @@ namespace SwaetPet
             searchHost.Add(librarySearch);
             searchRow.Add(searchHost);
 
-            libraryClear = new SwaetIconButton(OsuIcon.Cross, () => librarySearch.Text = "", 24)
+            libraryClear = new SwaetIconButton(OsuIcon.Cross, () => librarySearch.Text = "", 22, corner: 11)
             {
                 Anchor = Anchor.CentreRight,
                 Origin = Anchor.CentreRight,
-                Position = new Vector2(-30, 0),
+                Position = new Vector2(-68, 0),
                 Alpha = 0,
             };
             searchRow.Add(libraryClear);
 
-            searchRow.Add(new SwaetIconButton(OsuIcon.Play, () => PlayAllLibrary(), 24)
+            searchRow.Add(new SwaetIconButton(OsuIcon.Play, () => PlayAllLibrary(), 26, corner: 13, glow: true)
             {
                 Anchor = Anchor.CentreRight,
                 Origin = Anchor.CentreRight,
-                Position = new Vector2(-58, 0),
+                Position = new Vector2(-30, 0),
             });
 
-            searchRow.Add(new SwaetIconButton(FontAwesome.Solid.Random, () => PlayAllLibrary(shuffle: true), 24)
+            searchRow.Add(new SwaetIconButton(FontAwesome.Solid.Random, () => PlayAllLibrary(shuffle: true), 26, corner: 13, glow: true)
             {
                 Anchor = Anchor.CentreRight,
                 Origin = Anchor.CentreRight,
@@ -645,7 +696,7 @@ namespace SwaetPet
             var scrollHost = new Container
             {
                 RelativeSizeAxes = Axes.Both,
-                Padding = new MarginPadding { Top = 42 },
+                Padding = new MarginPadding { Top = 46 },
             };
 
             libraryScroll = new SwaetMusicScroll
@@ -681,22 +732,22 @@ namespace SwaetPet
             var header = new Container
             {
                 RelativeSizeAxes = Axes.X,
-                Height = 30,
+                Height = 32,
             };
 
-            var label = SwaetTheme.Label("收藏", 11, SwaetTheme.TextMuted, FontWeight.SemiBold);
+            var label = SwaetTheme.Label("收藏", 11, SwaetMusicTheme.TextMuted, FontWeight.SemiBold);
             label.Anchor = Anchor.CentreLeft;
             label.Origin = Anchor.CentreLeft;
             label.X = 2;
             header.Add(label);
 
-            header.Add(new SwaetIconButton(FontAwesome.Solid.Random, () => PlayAllFavorites(shuffle: true), 24)
+            header.Add(new SwaetIconButton(FontAwesome.Solid.Random, () => PlayAllFavorites(shuffle: true), 26, corner: 13, glow: true)
             {
                 Anchor = Anchor.CentreRight,
                 Origin = Anchor.CentreRight,
             });
 
-            header.Add(new SwaetIconButton(OsuIcon.Play, () => PlayAllFavorites(), 24)
+            header.Add(new SwaetIconButton(OsuIcon.Play, () => PlayAllFavorites(), 26, corner: 13, glow: true)
             {
                 Anchor = Anchor.CentreRight,
                 Origin = Anchor.CentreRight,
@@ -726,7 +777,7 @@ namespace SwaetPet
             var scrollHost = new Container
             {
                 RelativeSizeAxes = Axes.Both,
-                Padding = new MarginPadding { Top = 34 },
+                Padding = new MarginPadding { Top = 36 },
             };
 
             scrollHost.Add(favoritesScroll);
@@ -742,7 +793,7 @@ namespace SwaetPet
                 X = 10000,
             };
 
-            newPlaylistButton = new SwaetIconButton(FontAwesome.Solid.Plus, BeginCreatePlaylist, 28)
+            newPlaylistButton = new SwaetIconButton(FontAwesome.Solid.Plus, BeginCreatePlaylist, 28, corner: 14, glow: true)
             {
                 Anchor = Anchor.TopLeft,
                 Origin = Anchor.TopLeft,
@@ -752,7 +803,7 @@ namespace SwaetPet
             createPlaylistRow = new Container
             {
                 RelativeSizeAxes = Axes.X,
-                Height = 30,
+                Height = 32,
                 Alpha = 0,
                 X = 10000,
             };
@@ -760,26 +811,26 @@ namespace SwaetPet
             var nameHost = new Container
             {
                 RelativeSizeAxes = Axes.Both,
-                Padding = new MarginPadding { Right = 62 },
+                Padding = new MarginPadding { Right = 64 },
             };
 
             playlistNameBox = new SwaetMusicTextBox
             {
                 RelativeSizeAxes = Axes.X,
                 Width = 1,
-                Height = 30,
+                Height = 32,
                 FontSize = 12,
                 PlaceholderText = "歌单名称，回车创建",
                 OnEscape = CancelCreatePlaylist,
                 Masking = true,
-                CornerRadius = 9,
+                CornerRadius = 10,
             };
 
             playlistNameBox.OnCommit += (_, _) => CreatePlaylistFromBox();
             nameHost.Add(playlistNameBox);
             createPlaylistRow.Add(nameHost);
 
-            createPlaylistButton = new SwaetIconButton(FontAwesome.Solid.Check, CreatePlaylistFromBox, 26)
+            createPlaylistButton = new SwaetIconButton(FontAwesome.Solid.Check, CreatePlaylistFromBox, 26, corner: 13)
             {
                 Accent = true,
                 Anchor = Anchor.CentreRight,
@@ -787,7 +838,7 @@ namespace SwaetPet
                 Position = new Vector2(-30, 0),
             };
             createPlaylistRow.Add(createPlaylistButton);
-            createPlaylistRow.Add(new SwaetIconButton(OsuIcon.Cross, CancelCreatePlaylist, 26)
+            createPlaylistRow.Add(new SwaetIconButton(OsuIcon.Cross, CancelCreatePlaylist, 26, corner: 13)
             {
                 Anchor = Anchor.CentreRight,
                 Origin = Anchor.CentreRight,
@@ -798,7 +849,7 @@ namespace SwaetPet
             var scrollHost = new Container
             {
                 RelativeSizeAxes = Axes.Both,
-                Padding = new MarginPadding { Top = 38 },
+                Padding = new MarginPadding { Top = 40 },
             };
 
             playlistsScroll = new SwaetMusicScroll
@@ -831,14 +882,14 @@ namespace SwaetPet
                 X = 10000,
             };
 
-            backButton = new SwaetIconButton(OsuIcon.LeftCircle, BackToPlaylists, 26)
+            backButton = new SwaetIconButton(OsuIcon.LeftCircle, BackToPlaylists, 26, corner: 13, glow: true)
             {
                 Anchor = Anchor.TopLeft,
                 Origin = Anchor.TopLeft,
             };
             playlistDetailView.Add(backButton);
 
-            detailName = SwaetTheme.Label("", 13, SwaetTheme.Text, FontWeight.SemiBold);
+            detailName = SwaetTheme.Label("", 13, SwaetMusicTheme.Text, FontWeight.SemiBold);
             detailName.Anchor = Anchor.TopLeft;
             detailName.Origin = Anchor.TopLeft;
             detailName.Position = new Vector2(34, 0);
@@ -846,13 +897,13 @@ namespace SwaetPet
             detailName.Width = 0.55f;
             playlistDetailView.Add(detailName);
 
-            detailCount = SwaetTheme.Label("", 9, SwaetTheme.TextFaint);
+            detailCount = SwaetTheme.Label("", 9, SwaetMusicTheme.TextFaint);
             detailCount.Anchor = Anchor.TopLeft;
             detailCount.Origin = Anchor.TopLeft;
             detailCount.Position = new Vector2(34, 17);
             playlistDetailView.Add(detailCount);
 
-            playAllButton = new SwaetIconButton(OsuIcon.Play, () => PlayPlaylist(detailPlaylist), 28)
+            playAllButton = new SwaetIconButton(OsuIcon.Play, () => PlayPlaylist(detailPlaylist), 28, corner: 14, glow: true)
             {
                 Accent = true,
                 Anchor = Anchor.TopRight,
@@ -861,14 +912,14 @@ namespace SwaetPet
             };
             playlistDetailView.Add(playAllButton);
 
-            playlistDetailView.Add(new SwaetIconButton(FontAwesome.Solid.Random, () => PlayPlaylist(detailPlaylist, shuffle: true), 28)
+            playlistDetailView.Add(new SwaetIconButton(FontAwesome.Solid.Random, () => PlayPlaylist(detailPlaylist, shuffle: true), 28, corner: 14, glow: true)
             {
                 Anchor = Anchor.TopRight,
                 Origin = Anchor.TopRight,
                 Position = new Vector2(-66, 0),
             });
 
-            deletePlaylistButton = new SwaetIconButton(FontAwesome.Solid.Trash, () => AskDeletePlaylist(detailPlaylist), 28)
+            deletePlaylistButton = new SwaetIconButton(FontAwesome.Solid.Trash, () => AskDeletePlaylist(detailPlaylist), 28, corner: 14, glow: true)
             {
                 Anchor = Anchor.TopRight,
                 Origin = Anchor.TopRight,
@@ -878,8 +929,8 @@ namespace SwaetPet
             var searchHost = new Container
             {
                 RelativeSizeAxes = Axes.X,
-                Height = 32,
-                Y = 34,
+                Height = 34,
+                Y = 36,
             };
 
             var searchBoxHost = new Container
@@ -892,12 +943,12 @@ namespace SwaetPet
             {
                 RelativeSizeAxes = Axes.X,
                 Width = 1,
-                Height = 32,
+                Height = 34,
                 FontSize = 12,
                 PlaceholderText = "搜索并添加歌曲…",
                 OnEscape = () => BackToPlaylists(),
                 Masking = true,
-                CornerRadius = 9,
+                CornerRadius = 10,
             };
 
             detailSearch.Current.BindValueChanged(v =>
@@ -911,7 +962,7 @@ namespace SwaetPet
             searchBoxHost.Add(detailSearch);
             searchHost.Add(searchBoxHost);
 
-            detailClear = new SwaetIconButton(OsuIcon.Cross, () => detailSearch.Text = "", 24)
+            detailClear = new SwaetIconButton(OsuIcon.Cross, () => detailSearch.Text = "", 22, corner: 11)
             {
                 Anchor = Anchor.CentreRight,
                 Origin = Anchor.CentreRight,
@@ -923,7 +974,7 @@ namespace SwaetPet
             var scrollHost = new Container
             {
                 RelativeSizeAxes = Axes.Both,
-                Padding = new MarginPadding { Top = 74 },
+                Padding = new MarginPadding { Top = 78 },
             };
 
             detailScroll = new SwaetMusicScroll
@@ -966,30 +1017,25 @@ namespace SwaetPet
                 Anchor = Anchor.Centre,
                 Origin = Anchor.Centre,
                 Masking = true,
-                CornerRadius = SwaetTheme.CardCorner,
+                CornerRadius = 12,
                 BorderThickness = 1,
-                BorderColour = new Color4(255, 155, 180, 76),
-                EdgeEffect = new EdgeEffectParameters
-                {
-                    Type = EdgeEffectType.Shadow,
-                    Radius = 18,
-                    Colour = new Color4(0, 0, 0, 150),
-                },
+                BorderColour = new Color4(255, 160, 200, 96),
+                EdgeEffect = SwaetMusicTheme.Shadow(20, 0.6f),
             };
 
             deleteConfirmCard.Add(new Box
             {
                 RelativeSizeAxes = Axes.Both,
-                Colour = ColourInfo.GradientVertical(new Color4(36, 17, 29, 252), new Color4(16, 8, 14, 254)),
+                Colour = ColourInfo.GradientVertical(new Color4(32, 22, 37, 254), new Color4(12, 8, 15, 255)),
             });
 
-            var confirmTitle = SwaetTheme.Label("删除这个歌单？", 14, SwaetTheme.Text, FontWeight.Bold);
+            var confirmTitle = SwaetTheme.Label("删除这个歌单？", 14, SwaetMusicTheme.Text, FontWeight.Bold);
             confirmTitle.Anchor = Anchor.TopLeft;
             confirmTitle.Origin = Anchor.TopLeft;
             confirmTitle.Position = new Vector2(18, 16);
             deleteConfirmCard.Add(confirmTitle);
 
-            deleteConfirmText = SwaetTheme.Label("", 10.5f, SwaetTheme.TextMuted);
+            deleteConfirmText = SwaetTheme.Label("", 10.5f, SwaetMusicTheme.TextMuted);
             deleteConfirmText.Anchor = Anchor.TopLeft;
             deleteConfirmText.Origin = Anchor.TopLeft;
             deleteConfirmText.Position = new Vector2(18, 42);
@@ -1007,8 +1053,8 @@ namespace SwaetPet
                 Spacing = new Vector2(8, 0),
             };
 
-            confirmButtons.Add(new SwaetTextButton("取消", HideDeleteConfirm, height: 30, minWidth: 78));
-            confirmButtons.Add(new SwaetTextButton("删除", ConfirmDeletePlaylist, height: 30, minWidth: 78, danger: true));
+            confirmButtons.Add(new SwaetTextButton("取消", HideDeleteConfirm, height: 30, minWidth: 78, corner: 15));
+            confirmButtons.Add(new SwaetTextButton("删除", ConfirmDeletePlaylist, height: 30, minWidth: 78, danger: true, corner: 15));
             deleteConfirmCard.Add(confirmButtons);
 
             deleteConfirmLayer.Add(new SwaetMusicDismissLayer(HideDeleteConfirm,
@@ -1027,7 +1073,7 @@ namespace SwaetPet
                 X = 10000,
             };
 
-            clearQueueButton = new SwaetIconButton(FontAwesome.Solid.Trash, clearQueue, 28)
+            clearQueueButton = new SwaetIconButton(FontAwesome.Solid.Trash, clearQueue, 26, corner: 13, glow: true)
             {
                 Anchor = Anchor.TopRight,
                 Origin = Anchor.TopRight,
@@ -1037,7 +1083,7 @@ namespace SwaetPet
             var scrollHost = new Container
             {
                 RelativeSizeAxes = Axes.Both,
-                Padding = new MarginPadding { Top = 32 },
+                Padding = new MarginPadding { Top = 34 },
             };
 
             queueScroll = new SwaetMusicScroll
@@ -1236,6 +1282,9 @@ namespace SwaetPet
                 //   Drawable.IsPresent=false，Update 根本不跑，歌播完就不会切下一首。
                 //   现在由 SwaetSidebar.Update（始终存在）每帧调用 TickAutoAdvance()。
 
+                if (pendingRows.Count > 0 || pendingHintText != null)
+                    flushPendingRows(6);
+
                 if (DrawWidth < 40 || DrawHeight < 80)
                     return;
 
@@ -1276,6 +1325,25 @@ namespace SwaetPet
 
             lastLayoutSize = DrawSize;
 
+            // 侧边栏宽度会跟着窗口变：窄的时候把标签文字收起来，别让音量条叠到标签上。
+            float width = body.DrawWidth;
+            bool narrow = width < 430;
+
+            libraryTab.Compact = narrow;
+            favoritesTab.Compact = narrow;
+            playlistsTab.Compact = narrow;
+            queueTab.Compact = narrow;
+
+            if (countChip != null)
+                countChip.Alpha = narrow ? 0 : 1;
+
+            if (volumePill != null)
+            {
+                volumePill.Width = narrow ? 88 : 114;
+                volumeSlider.Width = narrow ? 32 : 52;
+                volumeText.Alpha = narrow ? 0 : 1;
+            }
+
             contentHost.Y = content_y;
             contentHost.Height = Math.Max(80, body.DrawHeight - content_y - 18);
         }
@@ -1303,6 +1371,9 @@ namespace SwaetPet
             favoritesTab.Accent = tab == PlayerTab.Favorites;
             playlistsTab.Accent = tab == PlayerTab.Playlists;
             queueTab.Accent = tab == PlayerTab.Queue;
+
+            if (tab == PlayerTab.Favorites)
+                RebuildFavorites();
 
             if (tab == PlayerTab.Playlists)
                 RebuildPlaylists();
@@ -1346,18 +1417,28 @@ namespace SwaetPet
 
         private void RefreshLibrary(bool announce = true)
         {
+            var watch = Stopwatch.StartNew();
+
             try
             {
                 library.Refresh(beatmaps);
                 libraryLoaded = true;
-                libraryRefreshedAt = Time.Current;
 
                 if (countText != null)
                     countText.Text = $"共 {library.Count} 首";
 
                 RebuildLibrary();
-                RebuildFavorites();
-                RebuildPlaylists();
+
+                // 展开时曲库还没扫完，同步不到「正在播放」——扫完再补一次。
+                if (current == null)
+                    syncCurrentFromGame();
+
+                // 另外两页等切过去再建：刷新时不再一口气重建三份列表。
+                if (activeTab == PlayerTab.Favorites)
+                    RebuildFavorites();
+
+                if (activeTab == PlayerTab.Playlists)
+                    RebuildPlaylists();
 
                 if (detailPlaylist != null)
                     RebuildDetail();
@@ -1365,7 +1446,7 @@ namespace SwaetPet
                 if (announce)
                     showStatus($"已刷新：{library.Count} 首");
 
-                SwaetLog.Log($"音乐播放器：刷新曲库 {library.Count} 首");
+                SwaetLog.Log($"音乐播放器：刷新曲库 {library.Count} 首（扫描 {watch.ElapsedMilliseconds} ms）");
             }
             catch (Exception e)
             {
@@ -1521,6 +1602,12 @@ namespace SwaetPet
             if (libraryFlow == null)
                 return;
 
+            int token = ++libraryRebuildToken;
+
+            pendingRowsToken = token;
+            pendingRows.Clear();
+            pendingHintText = null;
+
             libraryFlow.Clear();
 
             string query = librarySearch?.Text ?? string.Empty;
@@ -1528,7 +1615,9 @@ namespace SwaetPet
 
             if (query.Length == 0 && library.Count == 0)
             {
-                libraryFlow.Add(emptyRow("还没有扫描到本地谱面。点右上角刷新，或先去选歌界面导入谱面。"));
+                libraryFlow.Add(emptyRow(libraryLoaded
+                    ? "还没有扫描到本地谱面。点右上角刷新，或先去选歌界面导入谱面。"
+                    : "正在读取曲库…"));
                 return;
             }
 
@@ -1538,17 +1627,48 @@ namespace SwaetPet
                 return;
             }
 
-            foreach (var entry in results)
-            {
-                libraryFlow.Add(new SwaetTrackRow(
-                    entry,
-                    isCurrent(entry.Track),
-                    () => PlayNow(entry),
-                    (target, position, _) => openEntryMenu(target, position, null)));
-            }
+            // ★ 2026-11-21：首屏只建 14 行，剩下的每帧补 6 行。
+            //   8000 首的曲库以前一帧里塞 80 行文字纹理，打开面板必卡一下。
+            int immediate = Math.Min(14, results.Count);
+
+            for (int i = 0; i < immediate; i++)
+                libraryFlow.Add(trackRow(results[i]));
+
+            for (int i = immediate; i < results.Count; i++)
+                pendingRows.Enqueue(results[i]);
 
             if (query.Length == 0 && library.Count > results.Count)
-                libraryFlow.Add(hintRow($"只显示前 {results.Count} 首，输入关键词继续筛选（共 {library.Count} 首）"));
+                pendingHintText = $"只显示前 {results.Count} 首，输入关键词继续筛选（共 {library.Count} 首）";
+
+            if (pendingRows.Count == 0)
+                flushPendingRows(0);
+        }
+
+        private SwaetTrackRow trackRow(SwaetMusicEntry entry)
+            => new SwaetTrackRow(entry, isCurrent(entry.Track), () => PlayNow(entry),
+                (target, position, _) => openEntryMenu(target, position, null));
+
+        /// <summary>每帧补几行，避免一次性创建 80 行。</summary>
+        private void flushPendingRows(int budget)
+        {
+            if (pendingRowsToken != libraryRebuildToken)
+            {
+                pendingRows.Clear();
+                pendingHintText = null;
+                return;
+            }
+
+            if (libraryFlow == null)
+                return;
+
+            for (int i = 0; i < budget && pendingRows.Count > 0; i++)
+                libraryFlow.Add(trackRow(pendingRows.Dequeue()));
+
+            if (pendingRows.Count == 0 && pendingHintText != null)
+            {
+                libraryFlow.Add(hintRow(pendingHintText));
+                pendingHintText = null;
+            }
         }
 
         private void RebuildFavorites()
@@ -1669,7 +1789,32 @@ namespace SwaetPet
             }
         }
 
-        private static Container emptyRow(string text) => labelledRow(text, 54, 11);
+        private static Container emptyRow(string text)
+        {
+            var row = new Container
+            {
+                RelativeSizeAxes = Axes.X,
+                Height = 96,
+            };
+
+            row.Add(new SpriteIcon
+            {
+                Icon = OsuIcon.Music,
+                Size = new Vector2(20),
+                Anchor = Anchor.Centre,
+                Origin = Anchor.Centre,
+                Y = -20,
+                Colour = new Color4(236, 136, 176, 120),
+            });
+
+            var label = SwaetTheme.Label(Short(text, 34), 10, SwaetMusicTheme.TextFaint);
+            label.Anchor = Anchor.Centre;
+            label.Origin = Anchor.Centre;
+            label.Y = 12;
+            row.Add(label);
+
+            return row;
+        }
 
         private static Container hintRow(string text) => labelledRow(text, 34, 10);
 
@@ -2753,7 +2898,10 @@ namespace SwaetPet
             public SwaetMusicTextBox()
             {
                 Masking = true;
-                CornerRadius = 9;
+                CornerRadius = 10;
+                BackgroundUnfocused = new Color4(255, 246, 251, 6);
+                BackgroundFocused = new Color4(236, 136, 176, 22);
+                BackgroundCommit = new Color4(236, 136, 176, 30);
             }
 
             protected override bool OnKeyDown(KeyDownEvent e)
@@ -2800,22 +2948,16 @@ namespace SwaetPet
                     Width = 226,
                     AutoSizeAxes = Axes.Y,
                     Masking = true,
-                    CornerRadius = 8,
+                    CornerRadius = 10,
                     BorderThickness = 1,
-                    BorderColour = SwaetTheme.BorderStrong,
-                    EdgeEffect = new EdgeEffectParameters
-                    {
-                        Type = EdgeEffectType.Shadow,
-                        Radius = 16,
-                        Colour = new Color4(0, 0, 0, 170),
-                        Offset = new Vector2(0, 4),
-                    },
+                    BorderColour = SwaetMusicTheme.PanelBorder,
+                    EdgeEffect = SwaetMusicTheme.Shadow(18, 0.62f),
                     Children = new Drawable[]
                     {
                         new Box
                         {
                             RelativeSizeAxes = Axes.Both,
-                            Colour = new Color4(20, 10, 17, 253),
+                            Colour = ColourInfo.GradientVertical(new Color4(30, 21, 36, 254), new Color4(17, 12, 22, 255)),
                         },
                     },
                 };
@@ -2857,7 +2999,7 @@ namespace SwaetPet
                 Alpha = 1;
 
                 Vector2 local = ToLocalSpace(screenPosition);
-                float estimatedHeight = actions.Count * 34 + 10;
+                float estimatedHeight = actions.Count * 38 + 10;
                 float x = Math.Clamp(local.X + 4, 8, Math.Max(8, DrawWidth - menu.Width - 8));
                 float y = Math.Clamp(local.Y + 4, 8, Math.Max(8, DrawHeight - estimatedHeight - 8));
 
@@ -2910,9 +3052,9 @@ namespace SwaetPet
                 this.action = action;
                 Action = () => { };
                 RelativeSizeAxes = Axes.X;
-                Height = 34;
+                Height = 36;
                 Masking = true;
-                CornerRadius = 8;
+                CornerRadius = 7;
 
                 Add(background = new Container
                 {
@@ -2920,7 +3062,7 @@ namespace SwaetPet
                     Child = new Box
                     {
                         RelativeSizeAxes = Axes.Both,
-                        Colour = item.Danger ? new Color4(255, 86, 112, 20) : new Color4(255, 240, 247, 8),
+                        Colour = item.Danger ? SwaetMusicTheme.DangerGhost : new Color4(255, 240, 247, 6),
                     },
                 });
 
@@ -2930,16 +3072,16 @@ namespace SwaetPet
                     Size = new Vector2(12),
                     Anchor = Anchor.CentreLeft,
                     Origin = Anchor.CentreLeft,
-                    Position = new Vector2(10, 0),
-                    Colour = item.Danger ? new Color4(255, 155, 170, 255) : SwaetTheme.PinkSoft,
+                    Position = new Vector2(11, 0),
+                    Colour = item.Danger ? new Color4(255, 155, 170, 255) : SwaetMusicTheme.AccentLight,
                 });
 
                 var label = SwaetTheme.Label(Short(item.Label, 22), 11.5f,
-                    item.Danger ? new Color4(255, 185, 195, 255) : SwaetTheme.Text,
+                    item.Danger ? new Color4(255, 185, 195, 255) : SwaetMusicTheme.Text,
                     FontWeight.SemiBold);
                 label.Anchor = Anchor.CentreLeft;
                 label.Origin = Anchor.CentreLeft;
-                label.Position = new Vector2(32, 0);
+                label.Position = new Vector2(34, 0);
                 label.RelativeSizeAxes = Axes.X;
                 label.Width = 0.72f;
                 Add(label);
@@ -2956,13 +3098,13 @@ namespace SwaetPet
 
             protected override bool OnHover(HoverEvent e)
             {
-                background.Colour = new Color4(255, 102, 170, 38);
+                background.FadeColour(new Color4(236, 136, 176, 40), 120, Easing.OutQuint);
                 return true;
             }
 
             protected override void OnHoverLost(HoverLostEvent e)
             {
-                background.Colour = Color4.White;
+                background.FadeColour(Color4.White, 160, Easing.OutQuint);
                 base.OnHoverLost(e);
             }
         }
@@ -2990,34 +3132,46 @@ namespace SwaetPet
                 {
                     RelativeSizeAxes = Axes.X,
                     Width = 1,
-                    Height = 4,
+                    Height = 3,
                     Anchor = Anchor.CentreLeft,
                     Origin = Anchor.CentreLeft,
                     Masking = true,
-                    CornerRadius = 2,
+                    CornerRadius = 1.5f,
                     Children = new Drawable[]
                     {
                         new Box
                         {
                             RelativeSizeAxes = Axes.Both,
-                            Colour = new Color4(255, 240, 247, 30),
+                            Colour = new Color4(255, 240, 247, 22),
                         },
                         fill = new Box
                         {
                             RelativeSizeAxes = Axes.Both,
                             Width = 0,
-                            Colour = SwaetTheme.Pink,
+                            Colour = ColourInfo.GradientHorizontal(SwaetMusicTheme.AccentDeep, SwaetMusicTheme.AccentLight),
                         },
                     },
                 });
 
                 AddInternal(thumb = new Circle
                 {
-                    Size = new Vector2(10),
+                    Size = new Vector2(11),
                     Anchor = Anchor.CentreLeft,
                     Origin = Anchor.Centre,
-                    Colour = new Color4(255, 228, 241, 255),
+                    Colour = SwaetMusicTheme.AccentLight,
                 });
+            }
+
+            protected override bool OnHover(HoverEvent e)
+            {
+                thumb.ScaleTo(1.25f, 120, Easing.OutQuint);
+                return true;
+            }
+
+            protected override void OnHoverLost(HoverLostEvent e)
+            {
+                thumb.ScaleTo(1f, 160, Easing.OutQuint);
+                base.OnHoverLost(e);
             }
 
             public void SetValue(double newValue)
@@ -3094,11 +3248,12 @@ namespace SwaetPet
             {
                 Action = play;
                 RelativeSizeAxes = Axes.X;
-                Height = 44;
+                Height = 46;
                 Masking = true;
-                CornerRadius = 6;
-                BorderThickness = 0;
-                Margin = new MarginPadding { Right = 2 };
+                CornerRadius = 10;
+                BorderThickness = 1;
+                BorderColour = SwaetMusicTheme.RowBorder;
+                Margin = new MarginPadding { Right = 2, Bottom = 1 };
 
                 Add(background = new Container
                 {
@@ -3106,33 +3261,33 @@ namespace SwaetPet
                     Child = new Box
                     {
                         RelativeSizeAxes = Axes.Both,
-                        Colour = current ? new Color4(255, 102, 170, 24) : new Color4(255, 240, 247, 7),
+                        Colour = current ? SwaetMusicTheme.SurfaceActive : SwaetMusicTheme.Surface,
                     },
                 });
 
-                var number = SwaetTheme.Label((index + 1).ToString("00"), 9, SwaetTheme.TextFaint);
+                var number = SwaetTheme.Label((index + 1).ToString("00"), 9, SwaetMusicTheme.TextFaint);
                 number.Anchor = Anchor.CentreLeft;
                 number.Origin = Anchor.CentreLeft;
-                number.X = 10;
+                number.X = 12;
                 Add(number);
 
-                var title = SwaetTheme.Label(Short(entry.Track.DisplayTitle, 26), 11.5f, SwaetTheme.Text, FontWeight.SemiBold);
+                var title = SwaetTheme.Label(Short(entry.Track.DisplayTitle, 26), 11.5f, SwaetMusicTheme.Text, FontWeight.SemiBold);
                 title.Anchor = Anchor.TopLeft;
                 title.Origin = Anchor.TopLeft;
-                title.Position = new Vector2(34, 5);
+                title.Position = new Vector2(36, 6);
                 title.RelativeSizeAxes = Axes.X;
-                title.Width = 0.70f;
+                title.Width = 0.68f;
                 Add(title);
 
-                var artist = SwaetTheme.Label(Short(entry.Track.DisplayArtist, 30), 9, SwaetTheme.TextFaint);
+                var artist = SwaetTheme.Label(Short(entry.Track.DisplayArtist, 30), 9, SwaetMusicTheme.TextFaint);
                 artist.Anchor = Anchor.TopLeft;
                 artist.Origin = Anchor.TopLeft;
-                artist.Position = new Vector2(34, 23);
+                artist.Position = new Vector2(36, 25);
                 artist.RelativeSizeAxes = Axes.X;
-                artist.Width = 0.70f;
+                artist.Width = 0.68f;
                 Add(artist);
 
-                Add(new SwaetIconButton(OsuIcon.Cross, remove, 24)
+                Add(new SwaetIconButton(OsuIcon.Cross, remove, 24, corner: 12, glow: true)
                 {
                     Anchor = Anchor.CentreRight,
                     Origin = Anchor.CentreRight,
@@ -3142,7 +3297,7 @@ namespace SwaetPet
 
             protected override bool OnHover(HoverEvent e)
             {
-                background.FadeColour(SwaetTheme.CardHover, 130, Easing.OutQuint);
+                background.FadeColour(SwaetMusicTheme.RowHover, 130, Easing.OutQuint);
                 return true;
             }
 
@@ -3161,6 +3316,7 @@ namespace SwaetPet
             private readonly Action<SwaetMusicEntry, Vector2, SwaetMusicPlaylist?> context;
             private readonly SwaetMusicPlaylist? contextPlaylist;
             private readonly bool current;
+            private readonly SwaetIconButton menuButton;
 
             public SwaetTrackRow(SwaetMusicEntry entry, bool current, Action play,
                                  Action<SwaetMusicEntry, Vector2, SwaetMusicPlaylist?> context,
@@ -3173,12 +3329,12 @@ namespace SwaetPet
 
                 Action = play;
                 RelativeSizeAxes = Axes.X;
-                Height = 44;
+                Height = 46;
                 Masking = true;
-                CornerRadius = 6;
+                CornerRadius = 10;
                 BorderThickness = 1;
-                BorderColour = current ? new Color4(255, 145, 196, 128) : new Color4(255, 176, 211, 24);
-                Margin = new MarginPadding { Right = 2 };
+                BorderColour = current ? new Color4(255, 160, 200, 110) : SwaetMusicTheme.RowBorder;
+                Margin = new MarginPadding { Right = 2, Bottom = 1 };
 
                 Add(background = new Container
                 {
@@ -3186,50 +3342,59 @@ namespace SwaetPet
                     Child = new Box
                     {
                         RelativeSizeAxes = Axes.Both,
-                        Colour = current ? new Color4(255, 102, 170, 26) : new Color4(255, 240, 247, 8),
+                        Colour = current ? SwaetMusicTheme.SurfaceActive : SwaetMusicTheme.Surface,
                     },
                 });
 
-                Add(new Box
+                // 当前曲目：左侧一小段玫瑰色强调条。
+                Add(new Container
                 {
                     RelativeSizeAxes = Axes.Y,
-                    Width = 2,
+                    Width = 3,
                     Anchor = Anchor.CentreLeft,
                     Origin = Anchor.CentreLeft,
-                    Colour = SwaetTheme.Pink,
+                    Masking = true,
+                    CornerRadius = 1.5f,
                     Alpha = current ? 1 : 0,
+                    Child = new Box
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Colour = SwaetMusicTheme.Accent,
+                    },
                 });
 
-                var trackTitle = SwaetTheme.Label(Short(entry.Track.DisplayTitle, 34), 12.5f, SwaetTheme.Text, FontWeight.SemiBold);
+                var trackTitle = SwaetTheme.Label(Short(entry.Track.DisplayTitle, 34), 12.5f, SwaetMusicTheme.Text, FontWeight.SemiBold);
                 trackTitle.Anchor = Anchor.TopLeft;
                 trackTitle.Origin = Anchor.TopLeft;
-                trackTitle.Position = new Vector2(11, 6);
+                trackTitle.Position = new Vector2(14, 7);
                 trackTitle.RelativeSizeAxes = Axes.X;
-                trackTitle.Width = 0.78f;
+                trackTitle.Width = 0.76f;
                 Add(trackTitle);
 
                 string sub = $"{entry.Track.DisplayArtist} · {entry.Track.DifficultyName}";
-                var trackSub = SwaetTheme.Label(Short(sub, 42), 9.5f, SwaetTheme.TextFaint);
+                var trackSub = SwaetTheme.Label(Short(sub, 42), 9.5f, SwaetMusicTheme.TextFaint);
                 trackSub.Anchor = Anchor.TopLeft;
                 trackSub.Origin = Anchor.TopLeft;
-                trackSub.Position = new Vector2(11, 25);
+                trackSub.Position = new Vector2(14, 26);
                 trackSub.RelativeSizeAxes = Axes.X;
-                trackSub.Width = 0.78f;
+                trackSub.Width = 0.76f;
                 Add(trackSub);
 
-                var lengthLabel = SwaetTheme.Label(FormatTime(entry.Track.Length), 9.5f, SwaetTheme.TextFaint);
+                var lengthLabel = SwaetTheme.Label(FormatTime(entry.Track.Length), 9.5f, SwaetMusicTheme.TextFaint);
                 lengthLabel.Anchor = Anchor.CentreRight;
                 lengthLabel.Origin = Anchor.CentreRight;
-                lengthLabel.Position = new Vector2(-34, 0);
+                lengthLabel.Position = new Vector2(-36, 0);
                 Add(lengthLabel);
 
-                Add(new SwaetIconButton(OsuIcon.EllipsisHorizontal,
-                    () => this.context(entry, ToScreenSpace(new Vector2(DrawWidth - 18, DrawHeight / 2)), contextPlaylist), 24)
+                menuButton = new SwaetIconButton(OsuIcon.EllipsisHorizontal,
+                    () => this.context(entry, ToScreenSpace(new Vector2(DrawWidth - 18, DrawHeight / 2)), contextPlaylist), 24, corner: 12, glow: true)
                 {
                     Anchor = Anchor.CentreRight,
                     Origin = Anchor.CentreRight,
                     Position = new Vector2(-4, 0),
-                });
+                    Alpha = 0.45f,
+                };
+                Add(menuButton);
             }
 
             protected override bool OnMouseDown(MouseDownEvent e)
@@ -3245,13 +3410,15 @@ namespace SwaetPet
 
             protected override bool OnHover(HoverEvent e)
             {
-                background.FadeColour(current ? new Color4(255, 102, 170, 40) : SwaetTheme.CardHover, 130, Easing.OutQuint);
+                background.FadeColour(current ? new Color4(236, 136, 176, 60) : SwaetMusicTheme.RowHover, 130, Easing.OutQuint);
+                menuButton.FadeTo(1, 120, Easing.OutQuint);
                 return true;
             }
 
             protected override void OnHoverLost(HoverLostEvent e)
             {
                 background.FadeColour(Color4.White, 160, Easing.OutQuint);
+                menuButton.FadeTo(0.45f, 160, Easing.OutQuint);
                 base.OnHoverLost(e);
             }
         }
@@ -3264,11 +3431,11 @@ namespace SwaetPet
             {
                 Action = open;
                 RelativeSizeAxes = Axes.X;
-                Height = 48;
+                Height = 50;
                 Masking = true;
-                CornerRadius = 6;
+                CornerRadius = 10;
                 BorderThickness = 1;
-                BorderColour = new Color4(255, 176, 211, 30);
+                BorderColour = SwaetMusicTheme.RowBorder;
                 Margin = new MarginPadding { Right = 2 };
 
                 Add(background = new Container
@@ -3277,7 +3444,7 @@ namespace SwaetPet
                     Child = new Box
                     {
                         RelativeSizeAxes = Axes.Both,
-                        Colour = new Color4(255, 240, 247, 9),
+                        Colour = SwaetMusicTheme.Surface,
                     },
                 });
 
@@ -3287,25 +3454,25 @@ namespace SwaetPet
                     Size = new Vector2(13),
                     Anchor = Anchor.CentreLeft,
                     Origin = Anchor.CentreLeft,
-                    Position = new Vector2(13, 0),
-                    Colour = SwaetTheme.PinkSoft,
+                    Position = new Vector2(14, 0),
+                    Colour = SwaetMusicTheme.AccentLight,
                 });
 
-                var playlistName = SwaetTheme.Label(Short(playlist.DisplayName, 24), 12.5f, SwaetTheme.Text, FontWeight.SemiBold);
+                var playlistName = SwaetTheme.Label(Short(playlist.DisplayName, 24), 12.5f, SwaetMusicTheme.Text, FontWeight.SemiBold);
                 playlistName.Anchor = Anchor.TopLeft;
                 playlistName.Origin = Anchor.TopLeft;
-                playlistName.Position = new Vector2(34, 8);
+                playlistName.Position = new Vector2(36, 8);
                 playlistName.RelativeSizeAxes = Axes.X;
                 playlistName.Width = 0.62f;
                 Add(playlistName);
 
-                var playlistCount = SwaetTheme.Label($"{playlist.Tracks.Count} 首", 9.5f, SwaetTheme.TextFaint);
+                var playlistCount = SwaetTheme.Label($"{playlist.Tracks.Count} 首", 9.5f, SwaetMusicTheme.TextFaint);
                 playlistCount.Anchor = Anchor.TopLeft;
                 playlistCount.Origin = Anchor.TopLeft;
-                playlistCount.Position = new Vector2(34, 27);
+                playlistCount.Position = new Vector2(36, 28);
                 Add(playlistCount);
 
-                Add(new SwaetIconButton(OsuIcon.Play, play, 26)
+                Add(new SwaetIconButton(OsuIcon.Play, play, 26, corner: 13, glow: true)
                 {
                     Anchor = Anchor.CentreRight,
                     Origin = Anchor.CentreRight,
@@ -3316,7 +3483,7 @@ namespace SwaetPet
                 {
                     Text = "›",
                     Font = SwaetTheme.Ui(20, FontWeight.SemiBold),
-                    Colour = SwaetTheme.PinkSoft,
+                    Colour = SwaetMusicTheme.AccentLight,
                     Anchor = Anchor.CentreRight,
                     Origin = Anchor.CentreRight,
                     Position = new Vector2(-38, 0),
@@ -3325,7 +3492,7 @@ namespace SwaetPet
 
             protected override bool OnHover(HoverEvent e)
             {
-                background.FadeColour(SwaetTheme.CardHover, 130, Easing.OutQuint);
+                background.FadeColour(SwaetMusicTheme.RowHover, 130, Easing.OutQuint);
                 this.ScaleTo(1.006f, 130, Easing.OutQuint);
                 return true;
             }

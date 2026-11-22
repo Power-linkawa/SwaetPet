@@ -708,6 +708,13 @@ namespace SwaetPet
             if (t.Contains("一会儿", StringComparison.Ordinal) || t.Contains("一会", StringComparison.Ordinal))
                 return 600;
 
+            // ★ 2026-11-22：「以后别说话了」不是 10 分钟 —— 和别的「以后…」要求一样按 12 小时算。
+            foreach (string w in new[] { "以后", "今后", "每次", "一直", "永远", "从现在开始" })
+            {
+                if (t.Contains(w, StringComparison.Ordinal))
+                    return 43200;
+            }
+
             return 600;
         }
 

@@ -881,6 +881,10 @@ class TestMain
         Check("「以后别骂我」也按 12 小时算",
               SwaetRequest.Parse("以后别骂我") is { Kind: RequestKind.NoScold, Seconds: 43200 });
 
+        Check("「以后别说话了」安静也按 12 小时算（不是 10 分钟就自己开口）",
+              SwaetBrain.ParseCommand("以后别说话了", false) is { Kind: SwaetBrain.CommandKind.Quiet, Seconds: 43200 },
+              $"{SwaetBrain.ParseCommand("以后别说话了", false).Seconds}");
+
         Check("「别在打图的时候说话」同样只停评论",
               SwaetRequest.Parse("别在打图的时候说话") is { Kind: RequestKind.NoGameTalk });
 

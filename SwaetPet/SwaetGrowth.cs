@@ -476,6 +476,23 @@ namespace SwaetPet
                 sb.AppendLine();
             }
 
+            // 打图时她看见 / 说过的（不是聊天，是「经历」）—— 用户要求回顾里要有打图
+            var scenes = memory.History
+                               .Where(m => m.IsScene && !string.IsNullOrWhiteSpace(m.Content))
+                               .Where(m => state.LastReviewAtMs == 0 || m.AtMs > state.LastReviewAtMs)
+                               .TakeLast(12)
+                               .ToList();
+
+            if (scenes.Count > 0)
+            {
+                sb.AppendLine("【最近陪他打图时发生的事】");
+
+                foreach (var m in scenes)
+                    sb.AppendLine("- " + Clip(m.Content, 100));
+
+                sb.AppendLine();
+            }
+
             // 按天日记（她自己记的）
             if (memory.DayLog.Count > 0)
             {

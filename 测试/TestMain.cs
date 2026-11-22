@@ -3241,6 +3241,23 @@ class TestMain
 
         SwaetGrowth.Reset();
 
+        var materialMemory = new SwaetMemory();
+        materialMemory.History.Add(new ChatMessage
+        {
+            Role = "assistant", Content = "这段双押一串一串的，miss 全堆在这儿了", Kind = "scene",
+        });
+        materialMemory.History.Add(new ChatMessage
+        {
+            Role = "user", Content = "刚打完一张六星，尾杀又被搞死了", Kind = "chat",
+        });
+
+        string material = SwaetGrowth.BuildMaterial(materialMemory, new SwaetConfig());
+
+        Check("成长素材里既有聊天、也有打图经历（回顾不能只看聊天）",
+              material.Contains("他跟她最近说的话") && material.Contains("最近陪他打图时发生的事")
+              && material.Contains("双押一串一串") && material.Contains("尾杀又被搞死"),
+              $"{material.Length} 字");
+
         SwaetMind.UseDefaultRoll();
 
         Check("说她像 AI / 说商汤话的句子会被出口清掉（情绪价值 / 底层逻辑 / 我理解你）",

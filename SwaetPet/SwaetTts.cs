@@ -517,9 +517,13 @@ namespace SwaetPet
 
         /// <summary>
         /// 把「基础语气（设置里写的）」和「当前表情对应的语气」拼成一句 instruction。
-        /// 表情那句永远非空：没有表情时也默认轻声、软一点。
-        /// （2026-11-22 实测 instruction 改不动音色，只影响语气/语速；「夹」和「气声」分别在
-        ///   pitch 与 <see cref="SwaetVoiceFx"/> 里做，这里保持原样。）
+        ///
+        /// ★ 2026-11-28（用户：「语调超级奇怪，只有一个调，语速不合理」）：
+        ///   实测「用轻声、软一点的语气说，带一点气音」会把模型推进**耳语寄存器**：
+        ///   同一句、同 pitch 1.03，音高范围 216~263Hz（只有 47Hz），语速 3.9 字/秒；
+        ///   换成「说话轻一点，声音软一点，但别拖」后是 224~382Hz（158Hz）、4.5 字/秒。
+        ///   所以默认指令**不许出现「轻声 / 小声 / 气音」**——气声交给本地
+        ///   <see cref="SwaetVoiceFx"/>，不要再让模型小声念。
         /// </summary>
         public static string BuildInstruction(SwaetConfig config, string? emotion)
         {
@@ -539,10 +543,10 @@ namespace SwaetPet
             "angry" => "用生气、赌气的语气说，语速快一点。",
             "sad" => "用委屈、难过的语气说，声音低一点、慢一点。",
             "shock" => "用被吓到、惊讶的语气说。",
-            "shy" => "用害羞、小声、有点吞吐的语气说，带一点气声。",
+            "shy" => "用害羞、有点吞吐的语气说，声音软一点。",
             "sleep" => "用困倦、迷迷糊糊的语气说，慢一点。",
             "grabbed" => "用被突然抓住、慌张的语气说。",
-            _ => "用轻声、软一点的语气说，带一点气音。",
+            _ => "说话轻一点，声音软一点，但别拖。",
         };
 
         private static string Shorten(string s) => string.IsNullOrEmpty(s) || s.Length <= 200 ? s : s[..200] + "…";

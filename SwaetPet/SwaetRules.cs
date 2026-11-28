@@ -66,6 +66,14 @@ namespace SwaetPet
                 if (string.IsNullOrWhiteSpace(r.Id))
                     r.Id = NewId();
 
+                // ★ 2026-11-28：0.6.3 初版把「我的意思是，你以后看见叠图可以多关注一下 BPM」
+                //   这种聊天误判成行为规矩（句子里有「多」）。加载时把不像要求的清掉。
+                if (r.Kind == KindBehavior && !LooksImperative(r.Text))
+                {
+                    SwaetLog.Log($"[规矩] 丢掉一条不像要求的旧规矩：「{r.Text}」");
+                    continue;
+                }
+
                 rules.Add(r);
             }
         }
@@ -185,17 +193,37 @@ namespace SwaetPet
 
         private static bool LooksImperative(string t)
         {
+            // 「记住我不吃香菜」没有「别/要」，但它就是一句要他照做的话。
+            if (t.StartsWith("记住", StringComparison.Ordinal) || t.StartsWith("给我记住", StringComparison.Ordinal))
+                return true;
+
+            string s = t;
+
+            foreach (string p in new[]
+                     {
+                         "我的意思是", "我跟你说", "就是说", "以后", "今后", "从现在开始", "从现在起",
+                         "每次", "一直", "永远", "规矩是", "给我记住", "记住",
+                     })
+            {
+                s = s.Replace(p, "");
+            }
+
+            s = s.TrimStart('，', '。', '、', ' ', '：', ':', '\t');
+
+            // ⚠️ 只看**句首**：以前是「整句里含多/少/要」，于是
+            //   「可以多关注一下 BPM」这种聊天也会变成永久规矩（真机踩到）。
             foreach (string w in new[]
                      {
                          "别", "不要", "不许", "不准", "禁止", "不能", "记得", "必须", "给我",
                          "要", "先", "得", "少", "多",
                      })
             {
-                if (t.Contains(w, StringComparison.Ordinal))
+                if (s.StartsWith(w, StringComparison.Ordinal))
                     return true;
             }
 
-            return false;
+            // 「以后打图的时候，别说话」这种：要求跟在逗号后面
+            return Regex.IsMatch(s, @"[，,]\s*(别|不要|不许|不准|禁止|不能|记得|必须|要|先|少|多)");
         }
 
         private static bool IsRevoke(string t)

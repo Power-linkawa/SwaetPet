@@ -4981,7 +4981,20 @@ class TestMain
 
         Check("规矩解析：普通聊天不会被当成规矩",
               !SwaetRules.TryParse("你今天好安静", out _) && !SwaetRules.TryParse("这图好难", out _)
-              && !SwaetRules.TryParse("以后再说吧", out _) && !SwaetRules.TryParse("以后我请你吃饭", out _));
+              && !SwaetRules.TryParse("以后再说吧", out _) && !SwaetRules.TryParse("以后我请你吃饭", out _)
+              // ★ 真机踩到：这句里有「以后」和「多」，被旧逻辑当成永久规矩
+              && !SwaetRules.TryParse("我的意思是，你以后看见叠图可以多关注一下它的bpm，玩家都会关注叠图的bpm", out _));
+
+        Check("规矩解析：句首没有要求词的聊天不会入库（多/少只在句首算）",
+              !SwaetRules.TryParse("以后看见叠图可以多关注一下bpm", out _));
+
+        Check("规矩解析：「记住我不吃香菜」算行为规矩",
+              SwaetRules.TryParse("记住我不吃香菜", out var ruleRemember)
+              && ruleRemember!.Kind == SwaetRules.KindBehavior);
+
+        Check("规矩解析：「以后要早点睡」算行为规矩",
+              SwaetRules.TryParse("以后要早点睡", out var ruleSleep)
+              && ruleSleep!.Kind == SwaetRules.KindBehavior);
 
         Check("规矩：好感满 → 她答应",
               SwaetRules.TryHandle("以后别说「绝绝子」", ruleCfg, out _)
@@ -5021,6 +5034,15 @@ class TestMain
         SwaetRules.Initialize(ruleReload);
         Check("规矩：重启（重新 Initialize）后从 config 读回来",
               SwaetRules.All.Count == 1 && SwaetRules.Violation("他们说 X 很强") != null);
+
+        var dirtyRules = new SwaetConfig();
+        dirtyRules.Rules.Add(new SwaetRule
+        {
+            Text = "我的意思是，你以后看见叠图可以多关注一下它的bpm", Kind = SwaetRules.KindBehavior, Active = true,
+        });
+        SwaetRules.Initialize(dirtyRules);
+        Check("规矩：旧版本误判的行为规矩在加载时被清掉", SwaetRules.All.Count == 0,
+              SwaetRules.All.Count.ToString());
 
         Check("有点不高兴但不是气炸 → 嘟囔着答应（不情愿也照做）",
               SwaetRequest.Decide(new PlayerRequest { Kind = RequestKind.BeQuiet }, 300, 0.5, 0, 0, 0, 0, 0)
@@ -5441,9 +5463,11 @@ class TestMain
               SwaetTts.NormalizeForSpeech("好, 那就走?").Contains("好，")
               && SwaetTts.NormalizeForSpeech("好, 那就走?").Contains("？"));
 
-        Check("语气指令：没写基础语气 → 用表情那句（默认含气音）",
-              SwaetTts.BuildInstruction(voiceCfg, "shy").Contains("气声")
-              && SwaetTts.BuildInstruction(voiceCfg, null).Contains("气"));
+        Check("语气指令：没写基础语气 → 用表情那句（默认自然，不会把语调压平）",
+              SwaetTts.BuildInstruction(voiceCfg, "shy").Contains("害羞")
+              && SwaetTts.BuildInstruction(voiceCfg, null).Contains("轻一点")
+              && !SwaetTts.BuildInstruction(voiceCfg, null).Contains("轻声")
+              && !SwaetTts.BuildInstruction(voiceCfg, null).Contains("气音"));
 
         voiceCfg.TtsInstruction = "声音再甜一点。";
         Check("语气指令：写了基础语气 → 拼在表情语气前面",

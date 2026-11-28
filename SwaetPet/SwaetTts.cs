@@ -397,10 +397,19 @@ namespace SwaetPet
                 //   ⚠️ 只有 qwen-audio 支持这个参数；cosyvoice 收到 parameters 会 400，所以按模型名判断。
                 if (config.TtsModel.Contains("qwen-audio", StringComparison.OrdinalIgnoreCase))
                 {
-                    payload["parameters"] = new Dictionary<string, object?>
+                    string instruction = buildInstruction();
+
+                    // ★ 2026-11-28（用户：「语音强调位置不当」）：
+                    //   instruction 会覆盖模型自己按句法算的重音，指令一变，重音就跑到怪地方。
+                    //   平时（没有强情绪）**不发 instruction**，让模型用它自己的重音；
+                    //   只有笑 / 生气 / 难过这类明确情绪才发一句短的。
+                    if (instruction.Length > 0)
                     {
-                        ["instruction"] = buildInstruction(),
-                    };
+                        payload["parameters"] = new Dictionary<string, object?>
+                        {
+                            ["instruction"] = instruction,
+                        };
+                    }
                 }
 
                 using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
@@ -546,7 +555,7 @@ namespace SwaetPet
             "shy" => "用害羞、有点吞吐的语气说，声音软一点。",
             "sleep" => "用困倦、迷迷糊糊的语气说，慢一点。",
             "grabbed" => "用被突然抓住、慌张的语气说。",
-            _ => "说话轻一点，声音软一点，但别拖。",
+            _ => "",
         };
 
         private static string Shorten(string s) => string.IsNullOrEmpty(s) || s.Length <= 200 ? s : s[..200] + "…";

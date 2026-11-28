@@ -4359,6 +4359,25 @@ class TestMain
               !autoNo.Need && !autoStill.Need && !autoOpening.Need && !autoStyle.Need,
               $"没有呢={autoNo.Need} 还没过第二段={autoStill.Need} 开头配置={autoOpening.Need} AI味={autoStyle.Need}");
 
+        // ★ 2026-11-28（用户：「看最近的几条记录，可以发现搜索地方不当」）：
+        //   真机拿主人原话搜过「我的号不是我打的是谁打的 别说这种话」和「的，蠢」。
+        Check("搜索闸门：拿主人原话 / 情绪词当查询词 → 不是能搜的东西",
+              !SwaetWeb.LooksLikeSearchableQuery("我的号不是我打的是谁打的 别说这种话")
+              && !SwaetWeb.LooksLikeSearchableQuery("的，蠢")
+              && !SwaetWeb.LooksLikeSearchableQuery("为什么老是搜索")
+              && SwaetWeb.LooksLikeSearchableQuery("Junk - Sparkle of Moment"));
+
+        Check("真机那两句不会再触发自动搜索",
+              !SwaetWeb.AutoQuery("我的号不是我打的是谁打的，别说这种话").Need
+              && !SwaetWeb.AutoQuery("你为啥要搜？").Need
+              && !SwaetWeb.AutoQuery("没有呢").Need);
+
+        Check("正常外部查询不受影响（天气 / 世界第一 / 作品名）",
+              SwaetWeb.AutoQuery("今天南宁天气怎么样").Need
+              && SwaetWeb.AutoQuery("osu! 世界第一现在是谁").Need
+              && SwaetWeb.LooksLikeSearchableQuery("osu! 世界第一")
+              && SwaetWeb.LooksLikeSearchableQuery("Blue Archive 主题曲"));
+
         Check("查询词会剥掉口语（帮我 / 请问 / 吗呢吧）",
               SwaetWeb.CleanQuery("请问一下，明天南宁的天气怎么样呢") == "明天南宁的天气怎么样"
               && SwaetWeb.CleanQuery("帮我看看 osu! 世界第一是谁吗") == "osu! 世界第一是谁",
@@ -5463,11 +5482,10 @@ class TestMain
               SwaetTts.NormalizeForSpeech("好, 那就走?").Contains("好，")
               && SwaetTts.NormalizeForSpeech("好, 那就走?").Contains("？"));
 
-        Check("语气指令：没写基础语气 → 用表情那句（默认自然，不会把语调压平）",
-              SwaetTts.BuildInstruction(voiceCfg, "shy").Contains("害羞")
-              && SwaetTts.BuildInstruction(voiceCfg, null).Contains("轻一点")
-              && !SwaetTts.BuildInstruction(voiceCfg, null).Contains("轻声")
-              && !SwaetTts.BuildInstruction(voiceCfg, null).Contains("气音"));
+        Check("语气指令：没有强情绪时**不发** instruction（重音交还给模型）",
+              SwaetTts.BuildInstruction(voiceCfg, null) == ""
+              && SwaetTts.BuildInstruction(voiceCfg, "shy").Contains("害羞")
+              && !SwaetTts.BuildInstruction(voiceCfg, "shy").Contains("气音"));
 
         voiceCfg.TtsInstruction = "声音再甜一点。";
         Check("语气指令：写了基础语气 → 拼在表情语气前面",

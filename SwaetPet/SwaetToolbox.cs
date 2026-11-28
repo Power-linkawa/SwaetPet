@@ -70,6 +70,19 @@ namespace SwaetPet
 
             SwaetLog.Log($"[工具] 她自己决定联网查：{query}");
 
+            // ★ 2026-11-28（用户：「看最近的几条记录，可以发现搜索地方不当」）：
+            //   真机上她把主人原话直接当查询词发出去过 ——「我的号不是我打的是谁打的 别说这种话」、
+            //   「的，蠢」。这类不是资料，搜回来只会是无关内容。
+            //   他**明说**「搜一下」时不拦（他让查就查）；她自己决定的那种要过质量闸门。
+            bool explicitAsk = SwaetWeb.QueryFromUserText(question) != null;
+
+            if (!explicitAsk && !SwaetWeb.LooksLikeSearchableQuery(query))
+            {
+                SwaetLog.Log($"[工具] 拒绝这次搜索（不像能查到东西的查询词）：{query}");
+                return "（这句没有可查的外部资料 —— 别搜了，直接按你们刚才聊的、或者你手里的资料回答他。"
+                       + "也不许拿他刚说的话当查询词。）";
+            }
+
             // 同一个查询 3 分钟内不重复发请求（省时间也省 token）
             string? cached = SwaetWeb.Cached(query);
 

@@ -164,6 +164,11 @@ namespace SwaetPet
             else if (LooksLikeCommunity(t) && !q.Contains("osu", StringComparison.OrdinalIgnoreCase))
                 q = "osu! " + q;
 
+            // ★ 2026-11-28：标记表命中了也不代表查询词能用 ——「是谁」会命中
+            //   「我的号不是我打的是谁打的」，拼出来是整句口语。这里再按查询词质量拦一次。
+            if (!LooksLikeSearchableQuery(q))
+                return (false, "", "");
+
             return (true, q.Length > 120 ? q[..120] : q, hit);
         }
 
@@ -435,6 +440,49 @@ namespace SwaetPet
             }
 
             return k;
+        }
+
+        /// <summary>
+        /// 这个查询词**像不像真的能搜的东西**（2026-11-28 用户：「看最近的几条记录，可以发现搜索地方不当」）。
+        ///
+        /// 真机实锤：她拿主人的原话去搜 ——「我的号不是我打的是谁打的，别说这种话」
+        /// 和「的，蠢」都发出去过，搜回来一堆无关的词典/别的游戏。
+        /// 查询词必须像「名词短语」：不能是第一/二人称的口语、情绪词、或者半截句子。
+        /// </summary>
+        public static bool LooksLikeSearchableQuery(string? query)
+        {
+            if (string.IsNullOrWhiteSpace(query))
+                return false;
+
+            string s = query.Trim().Trim('。', '，', '！', '？', '!', '?', '…', '、', ',', '.');
+
+            if (s.Length < 2)
+                return false;
+
+            string core = Regex.Replace(s, @"[^\p{L}\p{N}]", "");
+
+            if (core.Length < 2)
+                return false;
+
+            // 他/她/你/我 的口语，不是查询词
+            if (Regex.IsMatch(s, @"(我|你|咱|俺)"))
+                return false;
+
+            // 情绪 / 评价 / 命令式的话
+            if (Regex.IsMatch(s,
+                    @"别说|不是|这种话|为什么|凭什么|凭什么|蠢|傻|烦|难受|难过|开心|喜欢|讨厌|爱我|恨我|闭嘴|安静"))
+                return false;
+
+            // 关于「搜索 / 聊天 / 记忆」本身的元话题
+            if (Regex.IsMatch(s, @"搜索|联网|上网查|查一下|搜一下|记忆|规矩|聊天记录"))
+                return false;
+
+            // 只剩疑问词 / 语气词的（「是谁」「怎么回事」）
+            string stripped = Regex.Replace(core,
+                @"(什么|怎么|为什么|哪|哪个|谁|多少|如何|是不是|有没有|可不可以|能不能|帮我|一下|现在|然后)", "");
+            stripped = stripped.Trim();
+
+            return stripped.Length >= 2;
         }
 
         /// <summary>外向信息标记 —— 只有这些才值得联网（问句形式另算）。</summary>

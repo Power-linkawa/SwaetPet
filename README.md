@@ -50,6 +50,7 @@
 
 - 遇到 bug 或有想法：开一个 [Issue](https://github.com/Power-linkawa/SwaetPet/issues)。
 - 更新看 [Releases](https://github.com/Power-linkawa/SwaetPet/releases)。
+- 维护随缘：Issue 会看，但不保证回复时间；急的话可以自己改（代码是 MIT）。
 
 ## 开发
 
@@ -59,3 +60,8 @@
 
 - 隐私说明见 [PRIVACY.md](PRIVACY.md)：API Key 只存本地，没有遥测。
 - 用到的开源项目和参考见 [CREDITS.md](CREDITS.md)。
+
+## License
+
+- 代码：[MIT](LICENSE)
+- 立绘 / 角色形象不在 MIT 范围内，转载或商用请先问作者。

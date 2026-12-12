@@ -3661,27 +3661,17 @@ public class SwaetSidebar : CompositeDrawable, IHandleGlobalKeyboardInput, ISour
 		{
 			((SpriteText)statusLine).Text = (LocalisableString)(text2);
 		}
-		// ★ 2026-12-12 用户：右边那个「好感」没用 → 改成她**当前的心情**（两个字，随程度变）
-		var (moodKind, moodName, moodScore) = SwaetMood.Dominant();
-		string text3 = "心情：" + moodName;
+		// ★ 2026-12-12：胶囊显示当前心情；下面这行保留原来的「好感度」数字（不再重复显示心情）
+		var (moodKind, moodName, _) = SwaetMood.Dominant();
+		string text3 = $"好感度 {config.Favor} / 1000";
 		if (((SpriteText)favorText).Text != (LocalisableString)(text3))
 		{
 			((SpriteText)favorText).Text = (LocalisableString)(text3);
 		}
 		if (favorFill != null)
 		{
-			((Drawable)favorFill).Width = Math.Clamp((float)moodScore, 0.04f, 1f);
-			favorFill.Colour = moodKind switch
-			{
-				"annoyed" => new Color4((byte)255, (byte)110, (byte)110, byte.MaxValue),
-				"down" => new Color4((byte)150, (byte)150, (byte)210, byte.MaxValue),
-				"tired" => new Color4((byte)170, (byte)160, (byte)140, byte.MaxValue),
-				"worried" => new Color4((byte)255, (byte)190, (byte)120, byte.MaxValue),
-				"happy" => new Color4((byte)255, (byte)170, (byte)210, byte.MaxValue),
-				"shy" => new Color4((byte)255, (byte)150, (byte)185, byte.MaxValue),
-				"eager" => new Color4((byte)255, (byte)160, (byte)200, byte.MaxValue),
-				_ => SwaetTheme.Pink,
-			};
+			((Drawable)favorFill).Width = Math.Clamp((float)config.Favor / 1000f, 0f, 1f);
+			favorFill.Colour = SwaetTheme.Pink;
 		}
 		if (moodPill != null)
 		{

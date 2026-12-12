@@ -63,34 +63,11 @@ namespace SwaetPet
 
         /// <summary>
         /// 把逻辑状态（stand/talk/shy/...）解析成嵌入资源名。
+        /// `poseId` 为空 = 默认叉腰；其它站姿见 <see cref="SwaetPoses"/>。
         /// </summary>
-        public static string ResolveTexture(string? outfitId, string state)
+        public static string ResolveTexture(string? outfitId, string state, string? poseId = null)
         {
-            string normalized = state switch
-            {
-                "plstand" => "stand",
-                "plstand_talk" => "talk",
-                "plshy" => "shy",
-                "plangry" => "angry",
-                "plsad" => "sad",
-                "pllaugh" => "laugh",
-                "plshock" => "shock",
-                "plsleep" => "sleep",
-                "plwatching" => "watching",
-                "plgrabbed" => "grabbed",
-                _ => state,
-            };
-
-            return normalized switch
-            {
-                "talk" => "plstand_talk",
-                "sleep" => "plsleep",
-                "sleepy" => "plsleep",
-                "stand" => "plstand",
-                "watching" => "plwatching",
-                "grabbed" => "plgrabbed",
-                _ => "pl" + normalized,
-            };
+            return SwaetPoses.Resolve(poseId, state);
         }
     }
 }

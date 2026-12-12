@@ -82,6 +82,21 @@ namespace SwaetPet
         /// <summary>当前装扮（default / night / sailor / cardigan / casual）。</summary>
         private string currentOutfitId = SwaetOutfits.Default;
 
+        /// <summary>
+        /// 当前站姿：hip = 一手叉腰原图；proud = 得意叉腰；coy = 装乖背手。
+        /// 用户 2026-12-12：只做站姿，表情不符合姿势时切回常态。
+        /// </summary>
+        private string currentPoseId = SwaetPoses.Hip;
+
+        /// <summary>上一套站姿（轮换时用来避免在两套之间来回弹）。</summary>
+        private string previousPoseId = SwaetPoses.Hip;
+
+        /// <summary>下一次检查「要不要换个站姿」的时间。</summary>
+        private double nextPoseCheck;
+
+        /// <summary>上次换站姿的时间（换太勤会抖）。</summary>
+        private double lastPoseChangeAt;
+
         /// <summary>下一次检查“是不是该换装”的时间。</summary>
         private double nextOutfitCheck;
 
@@ -92,6 +107,9 @@ namespace SwaetPet
         /// <summary>当前装扮 id（侧边栏 / 调试用）。</summary>
         public string CurrentOutfitId => currentOutfitId;
 
+        /// <summary>当前站姿 id（侧边栏摸身体时要用同一套判定区）。</summary>
+        public string CurrentPoseId => currentPoseId;
+
         /// <summary>
         /// 立绘纹理变了（说话 / 表情 / 表情结束回到站立）就通知订阅者。
         /// v0.5 的侧边栏头像用这个和自由立绘保持同一张脸，而不是各画各的。
@@ -99,11 +117,16 @@ namespace SwaetPet
         public event Action<string>? PortraitChanged;
 
         /// <summary>当前真正显示的立绘资源名（表情优先于说话 / 站立）。</summary>
-        public string CurrentTextureName => SwaetOutfits.ResolveTexture(
-            currentOutfitId,
+        public string CurrentTextureName => ResolvePortrait(
             emotionTexture != null && Time.Current < emotionEndTime
                 ? emotionSpriteName ?? currentSpriteName
                 : currentSpriteName);
+
+        /// <summary>按当前站姿解析资源名；姿势没画这个状态时退回默认叉腰。</summary>
+        private string ResolvePortrait(string state)
+        {
+            return SwaetOutfits.ResolveTexture(currentOutfitId, state, currentPoseId);
+        }
 
         private bool draggingPet;
         private bool draggingBubble;
@@ -246,7 +269,7 @@ namespace SwaetPet
                 ? emotionSpriteName
                 : currentSpriteName;
 
-            string resolved = SwaetOutfits.ResolveTexture(currentOutfitId, stateName);
+            string resolved = ResolvePortrait(stateName);
 
             if (resolved == hitMaskName && hitMask != null)
                 return hitMask;
@@ -357,6 +380,9 @@ namespace SwaetPet
             WantedVisible = false;
             Alpha = 0;
 
+            // 启动时允许按当前心情直接选一次站姿（只影响第一次，之后仍受 3 分钟冷却限制）
+            lastPoseChangeAt = Time.Current - 180_000;
+
             // 开了「立绘常驻」就一进游戏就显示（主菜单/选歌界面也能看到她并拖动）
             if (config.PetAlwaysOn)
                 SetVisible(true);
@@ -445,7 +471,7 @@ namespace SwaetPet
             if (config.PetFlipHorizontal)
                 u = 1 - u;
 
-            var zone = SwaetPetting.HitTest(u, v);
+            var zone = SwaetPetting.HitTest(u, v, currentPoseId);
 
             if (zone == null)
             {
@@ -601,8 +627,10 @@ namespace SwaetPet
 
             nextBlinkAt = Time.Current + 4200 + Random.Shared.Next(3000);
 
-            // 眨眼层只对齐了原始站姿的脸；其它装扮/表情的眼睛位置和形状不同，叠上去会错位。
-            if (currentOutfitId != SwaetOutfits.Default || currentSpriteName is not ("plstand" or "plstand_talk"))
+            // 眨眼层只对齐了原始站姿的脸；其它装扮/表情/站姿的眼睛位置和形状不同，叠上去会错位。
+            if (currentPoseId != SwaetPoses.Hip
+                || currentOutfitId != SwaetOutfits.Default
+                || currentSpriteName is not ("plstand" or "plstand_talk"))
                 return;
 
             blinkFace.Texture = blinkTexture;
@@ -942,7 +970,19 @@ namespace SwaetPet
                 _ => "plstand"
             };
 
-            emotionTexture = textures?.Get(SwaetOutfits.ResolveTexture(currentOutfitId, name));
+            string state = SwaetPoses.Normalize(name);
+
+            // ★ 用户 2026-12-12：这个姿势没画这个表情 / 情绪不符合姿势时，切回合适的站姿，
+            //   不硬套。比如得意叉腰没有「害羞」，摸头会切到装乖背手。
+            if (!SwaetPoses.Supports(currentPoseId, state))
+            {
+                string? pick = SwaetPoses.PickForEmotion(emotion);
+
+                if (pick != null && pick != currentPoseId)
+                    SetPose(pick);
+            }
+
+            emotionTexture = textures?.Get(ResolvePortrait(name));
             emotionSpriteName = name;
             emotionEndTime = Time.Current + seconds * 1000;
 
@@ -952,7 +992,39 @@ namespace SwaetPet
             if (emotionTexture != null)
                 petSprite.Texture = emotionTexture;
 
-            PortraitChanged?.Invoke(SwaetOutfits.ResolveTexture(currentOutfitId, name));
+            PortraitChanged?.Invoke(ResolvePortrait(name));
+        }
+
+        /// <summary>
+        /// 换站姿（叉腰 / 得意 / 装乖）。只在图真的存在时切；
+        /// 换之前清掉摸到一半的判定，避免判定区在手下突然挪位。
+        /// </summary>
+        public void SetPose(string? poseId)
+        {
+            if (!SwaetPoses.IsKnown(poseId) || poseId == currentPoseId)
+                return;
+
+            try
+            {
+                string old = currentPoseId;
+                previousPoseId = old;
+                currentPoseId = poseId!;
+                lastPoseChangeAt = Time.Current;
+                resetPetStroke();
+
+                // 旧表情跟旧姿势绑定；新姿势由外层 applyEmotion 重新给，
+                // 这里先清掉，避免 SetPose 反过来又调 applyEmotion 造成递归。
+                emotionTexture = null;
+                emotionSpriteName = null;
+
+                SwaetLog.Log($"站姿：{SwaetPoses.Get(old).Name} → {SwaetPoses.Get(currentPoseId).Name}");
+
+                setSprite(currentSpriteName, instant: false, force: true);
+            }
+            catch (Exception e)
+            {
+                SwaetLog.Error(e, "换站姿失败（已忽略）");
+            }
         }
 
         /// <summary>待切换的表情（先说话、过后再换脸）。</summary>
@@ -987,11 +1059,75 @@ namespace SwaetPet
 
                 // 说话时点的表情：到点了才换上去
                 updatePendingEmotion();
+
+                // 闲着的时候让站姿跟着心情换（叉腰 / 得意 / 装乖）
+                TickPose();
             }
             catch (Exception e)
             {
                 SwaetLog.Error(e, "推进表情状态失败（已忽略）");
             }
+        }
+
+        /// <summary>
+        /// 每两分钟看一眼：她这会儿闲着、没有表情、没有在说话、也没在打图时，换一次站姿。
+        ///
+        /// 用户 2026-12-12：「让她的三个姿势都能出现，现在只有一个姿势」——
+        /// 以前只按心情挑，心情长期停在害羞 / 平静就会一直卡在同一套。
+        /// 现在：心情有明显偏向就用心情那套；没有偏向、或偏向的正好是当前这套，
+        /// 就按「叉腰 → 得意 → 装乖」轮换，保证三套都能轮到。
+        /// </summary>
+        private void TickPose()
+        {
+            if (Time.Current < nextPoseCheck)
+                return;
+
+            nextPoseCheck = Time.Current + 1000;
+
+            // 侧边栏展开时自由立绘是隐藏的（WantedVisible=false），但侧边栏那张全身像
+            // 还在用同一套姿势 —— 所以这里不能按「自由立绘可见」来拦，否则开着侧边栏
+            // 就永远卡在同一个姿势（用户实测：「现在只有一个姿势」）。
+            if (petSprite?.Texture == null)
+                return;
+
+            if (emotionTexture != null && Time.Current < emotionEndTime)
+                return;
+
+            if (pendingEmotion != null || strokePart != null)
+                return;
+
+            if (currentSpriteName != "plstand")
+                return;
+
+            if (SwaetPlugin.Instance?.Watcher?.InGameplay == true)
+                return;
+
+            if (SwaetPlugin.Instance?.Brain?.Busy == true)
+                return;
+
+            if (Time.Current - lastPoseChangeAt < 120_000)
+                return;
+
+            string moodPick = SwaetPoses.PickForMood(
+                SwaetMood.ScoreOf("happy"),
+                SwaetMood.ScoreOf("shy"),
+                SwaetMood.ScoreOf("annoyed"),
+                SwaetMood.ScoreOf("down"),
+                SwaetMood.ScoreOf("tired"),
+                SwaetMood.ScoreOf("worried"),
+                SwaetMood.ScoreOf("eager"));
+
+            // 心情有偏向就用心情那套；但不能和当前 / 上一套重复，否则轮换，
+            // 保证三套都会出现（心情长期停在害羞时也不会只剩装乖）。
+            string pick = SwaetPoses.PickForIdle(currentPoseId, previousPoseId, moodPick);
+
+            if (pick == currentPoseId)
+                return;
+
+            if (Random.Shared.NextDouble() > 0.55)
+                return;
+
+            SetPose(pick);
         }
 
         /// <summary>
@@ -1081,8 +1217,17 @@ namespace SwaetPet
                 return;
 
             currentSpriteName = name;
-            string resolved = SwaetOutfits.ResolveTexture(currentOutfitId, name);
+            string resolved = ResolvePortrait(name);
             var tex = textures?.Get(resolved);
+
+            // 资源缺失（新姿势图还没画 / 名字写错）：退回默认姿势，别让立绘消失
+            if (tex == null && currentPoseId != SwaetPoses.Hip)
+            {
+                SwaetLog.Warn($"站姿图缺失：{resolved} → 退回默认叉腰");
+                currentPoseId = SwaetPoses.Hip;
+                resolved = ResolvePortrait(name);
+                tex = textures?.Get(resolved);
+            }
 
             if (tex == null)
                 return;

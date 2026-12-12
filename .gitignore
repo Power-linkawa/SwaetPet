@@ -47,3 +47,7 @@ memory.json
 Thumbs.db
 .DS_Store
 备份/
+
+# 本机导出的提示词 / 临时缓存
+她的提示词.md
+__pycache__/

@@ -1565,6 +1565,9 @@ public class SwaetSidebar : CompositeDrawable, IHandleGlobalKeyboardInput, ISour
 
 	private SwaetTextures textures;
 
+	/// <summary>侧边栏全身立绘当前纹理名（摸身体时用来查 alpha 命中网格）。</summary>
+	private string avatarTextureName = "";
+
 	private Container inputShield;
 
 	private Container panel;
@@ -2309,7 +2312,7 @@ public class SwaetSidebar : CompositeDrawable, IHandleGlobalKeyboardInput, ISour
 		((FillFlowContainer<Drawable>)(object)val7).Direction = (FillDirection)1;
 		((FillFlowContainer<Drawable>)(object)val7).Spacing = new Vector2(8f, 0f);
 		metaFlow = val7;
-		((Container<Drawable>)(object)metaFlow).Add((Drawable)new SwaetPill("v0.7.1"));
+		((Container<Drawable>)(object)metaFlow).Add((Drawable)new SwaetPill("v" + SwaetPanelFacts.Version));
 		SwaetDiscButton swaetDiscButton = new SwaetDiscButton(ToggleMusic);
 		((Drawable)swaetDiscButton).Anchor = (Anchor)10;
 		((Drawable)swaetDiscButton).Origin = (Anchor)10;
@@ -3708,6 +3711,7 @@ public class SwaetSidebar : CompositeDrawable, IHandleGlobalKeyboardInput, ISour
 			if (val != null)
 			{
 				petSprite.Texture = val;
+				avatarTextureName = textureName;
 			}
 		}
 	}
@@ -3793,7 +3797,15 @@ public class SwaetSidebar : CompositeDrawable, IHandleGlobalKeyboardInput, ISour
 		{
 			num = 1.0 - num;
 		}
-		SwaetPetZone swaetPetZone = SwaetPetting.HitTest(num, v);
+		// 和自由立绘一样只算人物像素：新站姿有透明的手肘内侧 / 两腿之间，不能摸到空气
+		SwaetHitMask swaetHitMask = string.IsNullOrEmpty(avatarTextureName) ? null : textures?.Mask(avatarTextureName);
+		if (swaetHitMask != null && !swaetHitMask.Hit(num, v))
+		{
+			resetAvatarStroke();
+			lastAvatarStrokeSample = position;
+			return;
+		}
+		SwaetPetZone swaetPetZone = SwaetPetting.HitTest(num, v, SwaetPlugin.Instance.PetOverlay?.CurrentPoseId);
 		if (swaetPetZone == null)
 		{
 			resetAvatarStroke();

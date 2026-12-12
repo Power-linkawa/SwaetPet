@@ -77,13 +77,24 @@ namespace SwaetPet
         /// <summary>
         /// 归一化坐标 → 部位。没有命中返回 null。
         ///
-        /// ⚠️ 判定区按 2048 贴图的归一化坐标写；头和身体是同一张图，改图后要重新对一遍。
+        /// ⚠️ 判定区按 2048 贴图的归一化坐标写；每个**站姿**的身体比例不同，
+        /// 所以 hip / proud / coy 各有一套坐标。改图后必须重新对一遍。
         /// </summary>
-        public static SwaetPetZone? HitTest(double u, double v)
+        public static SwaetPetZone? HitTest(double u, double v, string? poseId = null)
         {
             if (u < 0 || u > 1 || v < 0 || v > 1)
                 return null;
 
+            return poseId switch
+            {
+                SwaetPoses.Proud => HitProud(u, v),
+                SwaetPoses.Coy => HitCoy(u, v),
+                _ => HitHip(u, v),
+            };
+        }
+
+        private static SwaetPetZone? HitHip(double u, double v)
+        {
             // 脸：两颊（在头部之前判）
             if ((Ellipse(u, v, 0.445, 0.225, 0.075, 0.070)
                  || Ellipse(u, v, 0.555, 0.225, 0.075, 0.070))
@@ -126,6 +137,99 @@ namespace SwaetPet
 
             return null;
         }
+
+        /// <summary>
+        /// 得意叉腰：双手在腰侧、腿略分开。坐标来自 `plproud_stand.png` 的 alpha 边界。
+        /// </summary>
+        private static SwaetPetZone? HitProud(double u, double v)
+        {
+            if ((Ellipse(u, v, 0.455, 0.185, 0.050, 0.045)
+                 || Ellipse(u, v, 0.545, 0.185, 0.050, 0.045))
+                && v > 0.13)
+                return Get("cheek");
+
+            // 手：叉在腰侧的两只小手（在腰之前判）
+            if (Ellipse(u, v, 0.420, 0.450, 0.038, 0.045)
+                || Ellipse(u, v, 0.582, 0.455, 0.038, 0.045))
+                return Get("hand");
+
+            if (Ellipse(u, v, 0.500, 0.150, 0.105, 0.105))
+                return Get("head");
+
+            if (u >= 0.360 && u <= 0.640 && v >= 0.250 && v < 0.315)
+                return Get("shoulder");
+
+            if (((u >= 0.315 && u < 0.405) || (u > 0.595 && u <= 0.685))
+                && v >= 0.300 && v < 0.440)
+                return Get("arm");
+
+            if (u >= 0.385 && u <= 0.615 && v >= 0.365 && v < 0.445)
+                return Get("waist");
+
+            if (Band(u, 0.380, 0.495) || Band(u, 0.510, 0.625))
+            {
+                if (v >= 0.470 && v < 0.585)
+                    return Get("thigh");
+            }
+
+            if (v >= 0.845 && v <= 0.935)
+            {
+                if (Band(u, 0.355, 0.455) || Band(u, 0.545, 0.650))
+                    return Get("foot");
+            }
+
+            if (v >= 0.585 && v < 0.850)
+            {
+                if (Band(u, 0.365, 0.465) || Band(u, 0.535, 0.640))
+                    return Get("leg");
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// 装乖背手：双手在身后看不见，所以手部不判；身体窄、腿并着。
+        /// 坐标来自 `plcoy_stand.png`。
+        /// </summary>
+        private static SwaetPetZone? HitCoy(double u, double v)
+        {
+            if ((Ellipse(u, v, 0.462, 0.190, 0.048, 0.043)
+                 || Ellipse(u, v, 0.538, 0.190, 0.048, 0.043))
+                && v > 0.13)
+                return Get("cheek");
+
+            // 手在背后，前面看不到 —— 不判，避免摸到空气
+            if (Ellipse(u, v, 0.500, 0.150, 0.100, 0.100))
+                return Get("head");
+
+            if (u >= 0.405 && u <= 0.595 && v >= 0.245 && v < 0.315)
+                return Get("shoulder");
+
+            // 只剩袖子在身侧露出一点点
+            if (((u >= 0.385 && u < 0.430) || (u > 0.570 && u <= 0.615))
+                && v >= 0.300 && v < 0.430)
+                return Get("arm");
+
+            if (u >= 0.410 && u <= 0.590 && v >= 0.330 && v < 0.425)
+                return Get("waist");
+
+            if (u >= 0.425 && u <= 0.575 && v >= 0.425 && v < 0.525)
+                return Get("thigh");
+
+            if (v >= 0.845 && v <= 0.935)
+            {
+                if (Band(u, 0.435, 0.500) || Band(u, 0.500, 0.565))
+                    return Get("foot");
+            }
+
+            if (u >= 0.430 && u <= 0.570 && v >= 0.525 && v < 0.850)
+                return Get("leg");
+
+            return null;
+        }
+
+        private static bool Band(double value, double min, double max) => value >= min && value <= max;
+
 
         private static bool Ellipse(double u, double v, double cx, double cy, double rx, double ry)
         {

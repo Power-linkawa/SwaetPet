@@ -24,6 +24,10 @@
     <Compile Include="SimChat.cs" />
     <Compile Include="HumanChat.cs" />
     <Compile Include="AgentLive.cs" />
+    <Compile Include="MoodTests.cs" />
+    <Compile Include="ReflectTests.cs" />
+    <Compile Include="PoseTests.cs" />
+    <Compile Include="PanelTests.cs" />
     <ProjectReference Include="..\SwaetPet\SwaetPet.csproj" />
   </ItemGroup>
 </Project>

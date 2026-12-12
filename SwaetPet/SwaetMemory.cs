@@ -280,6 +280,17 @@ namespace SwaetPet
                 SwaetLog.Warn(e, "成长档初始化失败（这轮先不长）");
             }
 
+            // ★ 2026-12-12（用户第 2 条「定期思考整理」）：状态单独存 reflect.json（跟 growth.json 同目录），
+            //   **不塞进 memory.json** —— 它是她自己的节奏，跟对话记忆是两件事。
+            try
+            {
+                SwaetReflect.Initialize(memory.DataDirectory);
+            }
+            catch (Exception e)
+            {
+                SwaetLog.Warn(e, "思考整理状态初始化失败（这轮先不想）");
+            }
+
             return memory;
         }
 

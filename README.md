@@ -76,24 +76,12 @@ dotnet build .\测试\SwaetTest.csproj -c Debug
 .\测试\bin\Debug\net10.0\SwaetTest.exe
 ```
 
-当前基线：**780 / 780**。
+当前基线：**1039 / 1039**。
 
 无参数跑完整逻辑测试；也支持 `prompt` / `sim` / `human` / `quality` / `chat` / `agent` / `live` / `think` / `map` 等调试入口（见 `测试/TestMain.cs`）。`agent "问题"` 不启动游戏，直接用真实模型 + 真实搜索跑她自己的工具循环。
-
-## 安装
-
-1. **完全退出 osu!lazer**（DLL 被占用时无法替换）。
-2. 把 `osu.Game.Rulesets.SwaetPet.dll` 放进 lazer 数据目录的 `rulesets\`：
-   - 便携版 / 自定义安装：`<lazer 目录>\rulesets\`
-   - 默认安装：`%LOCALAPPDATA%\osulazer\current\rulesets\`（以实际安装为准）
-3. 启动游戏，按 `Ctrl+Shift+J`（或点右上角粉色标签 / 顶部爱心）打开侧边栏；
-   点底栏「设置」，在「智能」里填入自己的 AI API Key。
-4. 想摸她：在自由立绘或侧边栏右侧的全身立绘上，把鼠标放在头 / 脸 / 肩 / 手 / 腰 / 腿 / 脚等部位来回蹭；不是点一下，要同一个部位来回蹭够。
-配置由插件自动生成在 lazer 数据目录的 `swaet\config.json`，**不要提交到仓库**。
-原生 osu! 设置里没有 swaet 功能页；`设置 → 按键设置 → swaet` 只保留「打开 / 收起 swaet 侧边栏」这一条。
 
 ## 文档
 
 - [说明.md](说明.md)：安装、设置、排错。
-- [AGENTS.md](AGENTS.md)：给 AI / 维护者的仓库规则、构建测试命令、硬约束。
+- [AGENTS.md](AGENTS.md)：构建、测试与仓库规则、硬约束。
 - [docs/history/CHANGELOG.md](docs/history/CHANGELOG.md)：历史版本记录（按需查，默认不进上下文）。

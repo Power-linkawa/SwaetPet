@@ -463,6 +463,34 @@ namespace SwaetPet
         /// <summary>每隔几天梳理一次（1~30，默认 3 天；还要攒够对话才会真的开始）。</summary>
         public int GrowthIntervalDays { get; set; } = 3;
 
+        // ================== 定期思考整理（2026-12-12 用户第 2 条）==================
+        // 成长是「每几天回顾一次大事」，这里是「隔一两分钟自己发会儿呆」：
+        // 触发短、每天有硬上限、后台最多两次。⚠️ 这几个只写进配置，暂时不加 UI。
+
+        /// <summary>开不开定期思考整理（关掉就完全不发这类请求，也就完全不花 token）。</summary>
+        public bool ReflectEnabled { get; set; } = true;
+
+        /// <summary>前台每个本地自然日最多整理几次（硬上限）。</summary>
+        public int ReflectForegroundDailyCap { get; set; } = 8;
+
+        /// <summary>后台每个本地自然日最多整理几次（用户明确要求：后台最多两次）。</summary>
+        public int ReflectBackgroundDailyCap { get; set; } = 2;
+
+        /// <summary>两次整理之间的最小间隔（秒）：再急也不连着打接口。</summary>
+        public int ReflectMinGapSeconds { get; set; } = 90;
+
+        /// <summary>「安静这么久」算一次触发（秒）。</summary>
+        public int ReflectQuietGapSeconds { get; set; } = 180;
+
+        /// <summary>距上次整理又打了几局就触发（默认 2 局）。</summary>
+        public int ReflectFinishEvery { get; set; } = 2;
+
+        /// <summary>距上次整理又真聊了几句就触发（默认 6 句）。</summary>
+        public int ReflectChatEvery { get; set; } = 6;
+
+        /// <summary>距上次整理超过这么多分钟、且期间有材料就触发（默认 12 分钟）。</summary>
+        public int ReflectStaleMinutes { get; set; } = 12;
+
         // ================== 人格 ==================
         /// <summary>额外的人格补充（在基础设定之后追加）</summary>
         public string ExtraPersona { get; set; } = "";

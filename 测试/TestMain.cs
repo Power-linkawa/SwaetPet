@@ -4194,7 +4194,7 @@ class TestMain
         SwaetMood.DebugAdvance(SwaetMood.HalfLifeMs);
         SwaetMood.Decay();
         double moodAfter = SwaetMood.ScoreOf("happy");
-        Check("心情会按时效回落（半衰期 10 分钟 → 剩一半左右）",
+        Check("心情会按时效回落（半衰期 4 分钟 → 剩一半左右）",
               moodAfter > moodBefore * 0.4 && moodAfter < moodBefore * 0.6,
               $"{moodBefore:F2} → {moodAfter:F2}");
 
@@ -6267,6 +6267,22 @@ class TestMain
               && !v05Settings.Contains("重置气泡位置")
               && !v05Settings.Contains("连击里程碑"),
               "SwaetSettingsSidebar.cs");
+
+        var moodResult = SwaetTest.MoodTests.Run();
+        pass += moodResult.Pass;
+        fail += moodResult.Fail;
+
+        var reflectResult = SwaetTest.ReflectTests.Run();
+        pass += reflectResult.Pass;
+        fail += reflectResult.Fail;
+
+        var poseResult = SwaetTest.PoseTests.Run();
+        pass += poseResult.Pass;
+        fail += poseResult.Fail;
+
+        var panelResult = SwaetTest.PanelTests.Run();
+        pass += panelResult.Pass;
+        fail += panelResult.Fail;
 
         await RunAgentTests();
 

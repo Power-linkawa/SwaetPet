@@ -479,6 +479,13 @@ namespace SwaetPet
             if (state.Thoughts.Count > 0)
                 sb.AppendLine($"- 脑子里刚闪过：{string.Join("；", state.Thoughts)}。");
 
+            // ★ 2026-12-12（用户第 2 条）：定期思考整理攒下来的东西跟在念头后面 ——
+            //   上面是「刚闪过的」，这里是「她自己琢磨出来、记下来的」，两样不一样。
+            string reflected = SwaetReflect.BuildPromptBlock();
+
+            if (reflected.Length > 0)
+                sb.Append(reflected);
+
             sb.AppendLine($"- 想说话的劲：{AppetiteWord()}。");
             return sb.ToString();
         }
@@ -521,6 +528,14 @@ namespace SwaetPet
             while (state.Thoughts.Count > 3)
                 state.Thoughts.RemoveAt(0);
         }
+
+        /// <summary>
+        /// 她自己琢磨出来的一个念头（来自 <see cref="SwaetReflect"/> 的定期思考整理）。
+        ///
+        /// 跟 <see cref="Observe"/> 里那些走同一套规则：去重、最多留 3 条 ——
+        /// 所以整理出来的念头会**挤掉**最早的那条，而不是无限堆。
+        /// </summary>
+        public static void AddThought(string? thought) => Remember(thought);
 
         private static string? FinishThought(SwaetScene s)
         {

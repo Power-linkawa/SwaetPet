@@ -471,7 +471,9 @@ namespace SwaetPet
 
             // ★ 用户 2026-10-04 第 3 条：她经历的每件事也**实时改心情**
             //   （结算打好/打砸、miss、断连、残血、被摸头…）——心情又会写进下一次的 system。
-            SwaetMood.ApplyEvent(scene.Type, scene.Acc, scene.Miss, scene.FullCombo);
+            // ★ 2026-12-12 第 3 条：被摸要带**部位**（头/脸/腰/大腿…落在她身上是不同的事），
+            //   否则「被摸」永远只有一种反应。
+            SwaetMood.ApplyEvent(scene.Type, scene.Acc, scene.Miss, scene.FullCombo, scene.Part);
             SwaetEmotionState.ApplyEvent(scene.Type, scene.Acc, scene.Miss, scene.FullCombo);
             SwaetMood.Decay();
 
@@ -966,6 +968,11 @@ namespace SwaetPet
             // 心情 / 情绪是她“有性格”的一部分，不能一超预算就先丢 —— 丢了就变成客服腔。
             add("心情", mood, 93, false);
             add("情绪", emotionNow, 92, false);
+            // ★ 2026-12-12 第 3 条：她得知道自己面板上都有什么 —— 版本 / 在线胶囊 / 记录 / 设置 /
+            //   播放器 / 分区，他问起时不能只会说「不知道」。面板还没挂上时这块是空串，不会编。
+            //   只在真聊天里带（打图评论不需要，也别让评论突然提面板）。
+            if (!string.IsNullOrWhiteSpace(currentText))
+                add("你的面板", SwaetPanelFacts.BuildPromptBlock(currentText), 91, false);
             add("只依据这些", grounding, 85, false);
             // 账号数据很小、但被问到的概率不低；**不可丢**，且优先级高于所有旧事。
             add("主人账号", profile, 99, false);

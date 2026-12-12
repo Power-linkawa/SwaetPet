@@ -137,6 +137,12 @@ namespace SwaetPet
             {
                 "plstand", "plstand_talk", "plsleep", "plwatching", "plgrabbed",
                 "plshy", "plsad", "plangry", "pllaugh", "plshock", "plblink_face",
+
+                // 得意叉腰：双手叉腰、身体微前倾（只画适合这个姿势的情绪）
+                "plproud_stand", "plproud_talk", "plproud_angry", "plproud_laugh", "plproud_shock",
+
+                // 装乖背手：双手在身后、歪头（只画适合这个姿势的情绪）
+                "plcoy_stand", "plcoy_talk", "plcoy_shy", "plcoy_laugh",
             };
         }
     }

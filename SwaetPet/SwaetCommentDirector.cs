@@ -150,6 +150,9 @@ namespace SwaetPet
             if (scene.Combo > 0)
                 parts.Add($"现在 {scene.Combo:F0} 连");
 
+            if (scene.SegmentLine.Length > 0)
+                parts.Add(scene.SegmentLine);
+
             if (scene.DailyNote.Length > 0)
                 parts.Add(scene.DailyNote);
 
@@ -208,6 +211,13 @@ namespace SwaetPet
                     pool.Add(("顺口聊一句日常（别抢比赛评）", 0.45));
                     break;
 
+                case "pattern":
+                    pool.Add(("这一段具体的键型 / 手感（用「这一段」那行，别背段号）", 1.0));
+                    pool.Add(("这种键型最吃哪一样：手速 / 体力 / 读谱 / 准度", 0.9));
+                    pool.Add(("和前面那段比，这一段哪里更容易乱", 0.8));
+                    pool.Add(("顺口聊一句日常（别抢比赛评）", 0.4));
+                    break;
+
                 case "accrise":
                     pool.Add(("acc 刚回到哪、他稳回来了（夸一句，别分析）", 1.0));
                     pool.Add(("刚才那一段是不是特别难，现在扛过去了", 0.7));
@@ -228,8 +238,10 @@ namespace SwaetPet
 
                 case "select":
                     pool.Add(("这张图本身的一个具体点（难度 / 长条多不多 / 长度 / 曲风）", 1.0));
-                    pool.Add(("榜上的一条成绩，或者他和榜一差多少", 0.8));
-                    pool.Add(("他平时打不打得动这张图", 0.7));
+                    pool.Add(("这张图适不适合他现在打（热没热开 / 状态）", 0.8));
+                    pool.Add(("他平时打不打得动这张图", 0.6));
+                    // ★ 2026-12-12 用户：选歌界面上「自己一串排行榜」没意义 → 大幅弱化，只留一点背景
+                    pool.Add(("榜单只是背景：他没问就别提，更别一条条评价", 0.15));
                     pool.Add(("顺口聊一句日常（别抢选图）", 0.4));
                     break;
 

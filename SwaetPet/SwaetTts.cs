@@ -66,11 +66,22 @@ namespace SwaetPet
 
         public bool Ready => config.TtsEnabled && !string.IsNullOrWhiteSpace(config.TtsApiKey) && audio != null;
 
-        /// <summary>让她把这句话念出来（异步，不阻塞游戏）。</summary>
-        public void Speak(string text)
+        /// <summary>
+        /// 让她把这句话念出来（异步，不阻塞游戏）。
+        ///
+        /// <paramref name="emotion"/> 是**这一句**的情绪（laugh / angry / sad / shock / shy…）。
+        /// 传了就用它；没传才退回 <see cref="CurrentEmotion"/>。
+        /// ★ 2026-12-05：表情和语音原来是两条线 —— 回复的 <c>showEmotionFor</c> 在
+        ///   <c>Speak</c> 之后才跑，抚摸的 shy 又只停留 1.8 秒，等模型回来早过期了，
+        ///   所以 TTS 经常拿不到情绪。现在由调用方把这一句的情绪显式传进来。
+        /// </summary>
+        public void Speak(string text, string? emotion = null)
         {
             if (!Ready || string.IsNullOrWhiteSpace(text))
                 return;
+
+            // 在进后台线程前定住这一句的情绪，避免合成期间被下一句改掉。
+            string? voiceEmotion = string.IsNullOrWhiteSpace(emotion) ? CurrentEmotion : emotion;
 
             // ★ 2026-11-22（用户：「跳过说话中括号的部分，不 tts」+「停顿不合理」）：
             //   原来的 CleanForBubble 只去 [方括号] / 【】，（）里的动作描写会被念出来；
@@ -114,17 +125,17 @@ namespace SwaetPet
 
                 if (split)
                 {
-                    data = await SynthesizeMergedAsync(segments, token).ConfigureAwait(false);
+                    data = await SynthesizeMergedAsync(segments, token, voiceEmotion).ConfigureAwait(false);
 
                     // 并行 / 合并失败就退回整句一次（宁可慢，也不能没声音）
                     if (data == null && !token.IsCancellationRequested)
-                        data = await SynthesizeAsync(spoken, token, "wav", 24000).ConfigureAwait(false);
+                        data = await SynthesizeAsync(spoken, token, "wav", 24000, voiceEmotion).ConfigureAwait(false);
                 }
                 else
                 {
                     // ★ 2026-11-21（用户：「语调有些尖，且不够柔弱」）：
                     //   mp3 没法在内存里做滤波，统一改要 wav，合成完先过一遍暖声 EQ。
-                    data = await SynthesizeAsync(spoken, token, "wav", 24000).ConfigureAwait(false);
+                    data = await SynthesizeAsync(spoken, token, "wav", 24000, voiceEmotion).ConfigureAwait(false);
                 }
 
                 if (data == null || data.Length == 0 || token.IsCancellationRequested)
@@ -190,6 +201,13 @@ namespace SwaetPet
             if (t.Length == 0)
                 return "";
 
+            // ★ 2026-12-05（用户：「抚摸时 TTS 慢得很奇怪」）：
+            //   中文省略号会被接口读成一串长停顿；抚摸台词里几乎每句都有「……」，
+            //   去括号后经常还是「……你那手法……」，听起来就变成慢吞吞的怪语速。
+            //   统一压成逗号（短停顿），句首/句尾的标点在最后再去掉。
+            t = Regex.Replace(t, @"…+", "，");
+            t = Regex.Replace(t, @"[—–]{2,}", "，");
+
             // 专有名词 osu! 先单独处理（它是感叹号误判的最大来源）
             // ⚠️ 换成「osu + 空格」而不是「osu」：否则 osu!lazer 会粘成 osulazer。
             t = Regex.Replace(t, @"osu\s*!", "osu ", RegexOptions.IgnoreCase);
@@ -208,6 +226,10 @@ namespace SwaetPet
 
             // 中文标点旁边不留空格：「你好， 那就走」里的空格会被读成一次停顿
             t = Regex.Replace(t, @"\s*([，。！？；：…])\s*", "$1");
+
+            // 句首/句尾的标点只会变成一次没意义的停顿（「……都这么晚了」开头空半秒）
+            t = Regex.Replace(t, @"^[，。！？；：、\s]+", "");
+            t = Regex.Replace(t, @"[，、；：]+$", "");
 
             return t.Trim();
         }
@@ -269,11 +291,11 @@ namespace SwaetPet
         }
 
         /// <summary>并行合成每个分段（wav），全部成功才合并；任一段失败返回 null 交给整句回退。</summary>
-        private async Task<byte[]?> SynthesizeMergedAsync(IReadOnlyList<string> segments, CancellationToken token)
+        private async Task<byte[]?> SynthesizeMergedAsync(IReadOnlyList<string> segments, CancellationToken token, string? emotion)
         {
             try
             {
-                var tasks = segments.Select(s => SynthesizeAsync(s, token, "wav", 24000)).ToArray();
+                var tasks = segments.Select(s => SynthesizeAsync(s, token, "wav", 24000, emotion)).ToArray();
                 byte[]?[] results = await Task.WhenAll(tasks).ConfigureAwait(false);
 
                 if (results.Any(r => r == null || r.Length == 0))
@@ -372,7 +394,8 @@ namespace SwaetPet
         }
 
         private async Task<byte[]?> SynthesizeAsync(string text, CancellationToken token,
-                                                   string format = "mp3", int sampleRate = 22050)
+                                                   string format = "mp3", int sampleRate = 22050,
+                                                   string? emotion = null)
         {
             try
             {
@@ -397,7 +420,7 @@ namespace SwaetPet
                 //   ⚠️ 只有 qwen-audio 支持这个参数；cosyvoice 收到 parameters 会 400，所以按模型名判断。
                 if (config.TtsModel.Contains("qwen-audio", StringComparison.OrdinalIgnoreCase))
                 {
-                    string instruction = buildInstruction();
+                    string instruction = BuildInstruction(config, emotion);
 
                     // ★ 2026-11-28（用户：「语音强调位置不当」）：
                     //   instruction 会覆盖模型自己按句法算的重音，指令一变，重音就跑到怪地方。
@@ -522,8 +545,6 @@ namespace SwaetPet
             }
         }
 
-        private string buildInstruction() => BuildInstruction(config, CurrentEmotion);
-
         /// <summary>
         /// 把「基础语气（设置里写的）」和「当前表情对应的语气」拼成一句 instruction。
         ///
@@ -550,11 +571,14 @@ namespace SwaetPet
         {
             "laugh" => "用忍不住笑出来的语气说，语速轻快一点。",
             "angry" => "用生气、赌气的语气说，语速快一点。",
-            "sad" => "用委屈、难过的语气说，声音低一点、慢一点。",
-            "shock" => "用被吓到、惊讶的语气说。",
-            "shy" => "用害羞、有点吞吐的语气说，声音软一点。",
-            "sleep" => "用困倦、迷迷糊糊的语气说，慢一点。",
-            "grabbed" => "用被突然抓住、慌张的语气说。",
+            "sad" => "用委屈、难过的语气说，声音低一点，但语速正常，不要拖长音。",
+            "shock" => "用被吓到、惊讶的语气说，语速正常，不要拖长。",
+            // ★ 2026-12-05（用户：「抚摸时 TTS 慢得很奇怪」）：
+            //   原来的「有点吞吐 / 声音软一点」会把模型推进慢速耳语，抚摸一句能拖很久。
+            //   害羞只保留语气，语速交回正常；气声由本地 SwaetVoiceFx 负责。
+            "shy" => "用害羞、有点别扭的语气说，语速正常，句尾不要拖长。",
+            "sleep" => "用困倦、迷迷糊糊的语气说，语速稍慢一点，但不要拖长每个字。",
+            "grabbed" => "用被突然抓住、慌张的语气说，语速快一点，不要拖长。",
             _ => "",
         };
 

@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -15,9 +15,9 @@
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
-    <Version>0.6.5</Version>
-    <AssemblyVersion>0.6.5.0</AssemblyVersion>
-    <FileVersion>0.6.5.0</FileVersion>
+    <Version>0.7.1</Version>
+    <AssemblyVersion>0.7.1.0</AssemblyVersion>
+    <FileVersion>0.7.1.0</FileVersion>
     <!-- 不把本机 git 的旧 commit 拼进 ProductVersion（避免发布 DLL 显示 0.1.0+205d528） -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
@@ -44,6 +44,9 @@
   <ItemGroup>
     <!-- 立绘直接嵌进 DLL，安装时只需要拷一个文件 -->
     <EmbeddedResource Include="Assets\**\*.png" />
+    <!-- 所有人共用的说话规范（导出后随 DLL 发布，见 导出共同规范.ps1） -->
+    <EmbeddedResource Include="Defaults\voice.md" />
   </ItemGroup>
 
 </Project>
+

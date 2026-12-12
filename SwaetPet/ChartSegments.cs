@@ -74,6 +74,24 @@ namespace SwaetPet
             /// <summary>大白话键型（长条 / 双押 / 多押 / 纵连…）。日常背景、评论用。</summary>
             public string PatternPlain = "";
 
+            /// <summary>键型大类：切 / 叠 / 技 / 乱 / HB / 面 / 综合（用户 2026-12-12 的六类口径）。</summary>
+            public string Family = "";
+
+            /// <summary>键型细分：散点 / 轻切 / 中切 / 强切 / 算叠 / 碎切 / 小纵连 / 纵连 / 切叠 / 叠 / 交互…</summary>
+            public string Sub = "";
+
+            /// <summary>英文键型名（照抄 ManiaMapAnalyser 的 specific type，例如 Jumpstream / Handstream）。</summary>
+            public string English = "";
+
+            /// <summary>这一段具体难在哪（给她评价用的手感句，不是数字）。</summary>
+            public string Evaluation = "";
+
+            /// <summary>
+            /// 这一段单独的近似档位：整图档位按「段星 − 整图星」平移得到（不是拿段星直接查表）。
+            /// 面 / HB 段留空（不查米表）。
+            /// </summary>
+            public string DanLabel = "";
+
             /// <summary>不带数字的手感一句话。</summary>
             public string Feel = "";
 
@@ -136,6 +154,9 @@ namespace SwaetPet
                     sb.Append("第").Append(seg.Index).Append("段 ")
                       .Append(Clock(seg.StartSeconds)).Append('–').Append(Clock(seg.EndSeconds))
                       .Append("｜").Append(seg.Role).Append('｜').Append(seg.Pattern)
+                      .Append(seg.English.Length > 0 ? $"（{seg.English}）" : "")
+                      .Append(seg.DanLabel.Length > 0 ? "｜≈" + seg.DanLabel : "")
+                      .Append("｜").Append(seg.Evaluation)
                       .Append("｜rework ").Append(seg.Star.ToString("F3", CultureInfo.InvariantCulture))
                       .Append("（整图 ").Append(MapStar.ToString("F3", CultureInfo.InvariantCulture))
                       .Append("，").Append(DeltaText(seg.DeltaFromMap)).Append("）")
@@ -150,7 +171,9 @@ namespace SwaetPet
                     sb.Append("整体：").Append(Shape).Append('\n');
 
                 sb.Append("（段星数是每一段**单独**跑 rework 得到的，不等于整图星数；")
-                  .Append("只用来比较段与段、回答「哪一段更难」，不能当成「这张图多少星」报。）");
+                  .Append("只用来比较段与段、回答「哪一段更难」，不能当成「这张图多少星」报。")
+                  .Append("段位「≈…」是按**整图档位 + 段星差**平移出来的近似值（不是单独拿这段去测的官方档），")
+                  .Append("只用来比段与段；面 / HB 段不查米表。别把它和面板上那个 Azusa 档位混着说。）");
 
                 return sb.ToString();
             }
@@ -182,6 +205,8 @@ namespace SwaetPet
                     sb.Append("第").Append(seg.Index).Append("段 ")
                       .Append(Clock(seg.StartSeconds)).Append('–').Append(Clock(seg.EndSeconds))
                       .Append("｜").Append(seg.Role).Append('｜').Append(patternOf(seg))
+                      .Append(seg.DanLabel.Length > 0 ? "｜≈" + seg.DanLabel : "")
+                      .Append("｜").Append(seg.Evaluation)
                       .Append("｜rework ").Append(seg.Star.ToString("F2", CultureInfo.InvariantCulture))
                       .Append("｜NPS ").Append(seg.Nps.ToString("F1", CultureInfo.InvariantCulture))
                       .Append("｜LN ").Append((seg.LnRatio * 100).ToString("F0", CultureInfo.InvariantCulture)).Append('%')
@@ -222,15 +247,58 @@ namespace SwaetPet
                         continue;
 
                     if (!includeData)
-                        return $"（现在这段：{seg.PatternPlain}，{seg.Feel}）";
+                        return $"（现在这段：{seg.Pattern}，{seg.Evaluation}）";
 
-                    return $"（现在这段：{seg.Pattern}（{seg.PatternPlain}），{seg.Feel}；"
+                    return $"（现在这段：{seg.Pattern}（{seg.PatternPlain}），{seg.Evaluation}；"
+                           + (seg.DanLabel.Length > 0 ? $"单独定级 ≈ {seg.DanLabel}，" : "")
                            + $"段星 {seg.Star.ToString("F2", CultureInfo.InvariantCulture)}"
                            + $"（整图 {MapStar.ToString("F2", CultureInfo.InvariantCulture)}，{DeltaText(seg.DeltaFromMap)}）"
                            + "——只有他问这段难度/键型时才报这些数）";
                 }
 
                 return "";
+            }
+
+            /// <summary>当前毫秒落在哪一段（给打图事件用；找不到返回 null）。</summary>
+            public Segment? At(double timeMs)
+            {
+                if (Segments.Count == 0)
+                    return null;
+
+                foreach (var seg in Segments)
+                {
+                    if (timeMs >= seg.StartMs && timeMs <= seg.EndMs)
+                        return seg;
+                }
+
+                return timeMs < Segments[0].StartMs ? Segments[0] : Segments[^1];
+            }
+
+            /// <summary>
+            /// **「一段键型落下」那一刻**给她的一句材料（2026-12-12 用户要求）：
+            /// 现在进到第几段、这段是什么键型、具体难在哪、单独算什么档。
+            /// 不含 NPS/LN% 这类报表数字；段号只用于定位，出口不许背。
+            /// </summary>
+            public string DescribeArrival(double timeMs)
+            {
+                var seg = At(timeMs);
+
+                if (seg == null)
+                    return "";
+
+                var sb = new StringBuilder();
+                sb.Append($"第 {seg.Index}/{Segments.Count} 段（{Clock(seg.StartSeconds)} 起）：")
+                  .Append(seg.Pattern);
+
+                if (seg.English.Length > 0 && !seg.Pattern.Contains(seg.English, StringComparison.Ordinal))
+                    sb.Append("（").Append(seg.English).Append("）");
+
+                sb.Append("——").Append(seg.Evaluation);
+
+                if (seg.DanLabel.Length > 0)
+                    sb.Append("；这一段单独算 ≈ ").Append(seg.DanLabel);
+
+                return sb.ToString();
             }
 
             /// <summary>
@@ -490,13 +558,14 @@ namespace SwaetPet
 
         // ==================== 分段 ====================
 
-        private const int max_segments = 8;
-        private const double min_segment_seconds = 12;
-        private const double split_window_seconds = 8;
-        private const double split_threshold = 0.30;
+        private const int max_segments = 10;
+        private const double min_segment_seconds = 8;
+        private const double split_window_seconds = 6;
+        private const double split_threshold = 0.28;
 
         public static Result? Analyze(IReadOnlyList<SunnyDiff.Note> notes, int columns, double od,
-                                      double speedRate, double mapStar)
+                                      double speedRate, double mapStar, double? mapLengthFactor = null,
+                                      string mapRcLabel = "")
         {
             try
             {
@@ -513,6 +582,13 @@ namespace SwaetPet
                 if (duration < 24 || sorted.Count < 96)
                     return null;
 
+                // ★ 2026-12-12：段星数按**整图长度因子**换算（ManiaLiveDan 的 estimateRange
+                //   就是这么传的），这样每段单独算出来的星数和整图同一刻度，可以互相比较、
+                //   也能直接查 ManiaDan 区间表。以前用各段自己的长度因子，短段会被系统性压低。
+                double lengthFactor = mapLengthFactor is > 0 and <= 1
+                    ? mapLengthFactor.Value
+                    : SunnyDiff.LengthFactorOf(sorted);
+
                 var features = buildFeatures(sorted, columns, first, last, speedRate);
 
                 if (features == null)
@@ -521,8 +597,8 @@ namespace SwaetPet
                 var ranges = new List<(double Start, double End)>();
                 splitRecursive(features, 0, features.Seconds - 1, 0, ranges);
 
-                // 变化点不够明显时，也不能让半张图挤成一段：超过 60 秒的长段再按最强变化点切一刀。
-                // 这样「前面散点、中间长条、后面双押」这种图至少能分出前 / 中 / 后。
+                // 变化点不够明显时，也不能让半张图挤成一段：超过 32 秒的长段再按最强变化点切一刀
+                // （ManiaLiveDan 的 segmentMaxMs = 32000；这样「前面散点、中间长条、后面双押」至少能分开）。
                 ranges = enforceMaxLength(ranges, features);
 
                 if (ranges.Count == 0)
@@ -545,7 +621,8 @@ namespace SwaetPet
                     if (segNotes.Count < 16)
                         continue;
 
-                    var seg = summarize(segNotes, columns, od, speedRate, startMs, endMs, mapStar);
+                    var seg = summarize(segNotes, columns, od, speedRate, startMs, endMs, mapStar, lengthFactor,
+                                        mapRcLabel);
 
                     if (seg != null)
                         pending.Add(seg);
@@ -554,8 +631,9 @@ namespace SwaetPet
                 if (pending.Count == 0)
                     return null;
 
-                // 段太少/太碎时合并相邻段：不足 10 秒、或不足 24 个音符的段并到后一段。
-                pending = mergeTiny(pending, sorted, columns, od, speedRate, mapStar);
+                // 段太少/太碎时合并相邻段：不足 min_segment_seconds、或不足 24 个音符的段并到前一段。
+                pending = mergeTiny(pending, sorted, columns, od, speedRate, mapStar, lengthFactor, mapRcLabel);
+                pending = mergeSimilar(pending, sorted, columns, od, speedRate, mapStar, lengthFactor, mapRcLabel);
                 pending = pending.OrderBy(s => s.StartMs).ToList();
 
                 for (int i = 0; i < pending.Count; i++)
@@ -568,7 +646,9 @@ namespace SwaetPet
                 result.Shape = buildShape(pending);
 
                 SwaetLog.Log($"[分段] {pending.Count} 段：" + string.Join(" / ",
-                    pending.Select(s => $"{Clock(s.StartSeconds)} {s.Role} {s.Pattern} {s.Star:F2}")));
+                    pending.Select(s => $"{Clock(s.StartSeconds)} {s.Role} {s.Pattern}" +
+                                        (s.DanLabel.Length > 0 ? $" ≈{s.DanLabel}" : "") +
+                                        $" {s.Star:F2}")));
 
                 return result;
             }
@@ -847,11 +927,11 @@ namespace SwaetPet
             splitRecursive(f, bestSplit, end, depth + 1, output);
         }
 
-        /// <summary>把超过 60 秒的段再切一刀（最多 8 段）。切点仍选变化最大的位置，不拍脑袋取中点。</summary>
+        /// <summary>把超过 32 秒的段再切一刀（最多 10 段）。切点仍选变化最大的位置，不拍脑袋取中点。</summary>
         private static List<(double Start, double End)> enforceMaxLength(
             List<(double Start, double End)> ranges, Features f)
         {
-            const double max_seconds = 60;
+            const double max_seconds = 32;
 
             while (ranges.Count < max_segments)
             {
@@ -923,10 +1003,11 @@ namespace SwaetPet
         }
 
         private static Segment? summarize(List<SunnyDiff.Note> notes, int columns, double od, double speedRate,
-                                          double startMs, double endMs, double mapStar)
+                                          double startMs, double endMs, double mapStar, double lengthFactor,
+                                          string mapRcLabel)
         {
             double duration = Math.Max(0.1, (endMs - startMs) / 1000.0);
-            var star = SunnyDiff.Calculate(notes, columns, od, speedRate);
+            var star = SunnyDiff.Calculate(notes, columns, od, speedRate, lengthFactor);
             double segStar = star?.Star ?? mapStar;
 
             int chordNotes = 0;
@@ -1043,105 +1124,336 @@ namespace SwaetPet
                 DeltaFromMap = segStar - mapStar,
             };
 
-            assignPattern(seg);
+            assignPattern(seg, notes);
+
+            // 段位（2026-12-12）：不直接拿段星查表 —— 那会和整图面板的 Azusa 档位差好几档。
+            // 用「整图档位 + 段星与整图星的差」平移，保持同一套刻度；面 / HB 段不查米表。
+            if (seg.Family is not ("面" or "HB"))
+                seg.DanLabel = segmentDanLabel(seg.Star, mapStar, mapRcLabel);
+
             return seg;
         }
 
-        private static void assignPattern(Segment seg)
+        /// <summary>
+        /// 段位近似：整图档位（面板那个 RcLabel）按段星差平移。
+        /// 例：整图 Reform 4 low、这段比整图低 0.7 → Reform 3 mid/low。
+        /// ⚠️ 这是给「段与段比」的近似值，不是单独把这一段拿去测段的官方档位。
+        /// </summary>
+        private static string segmentDanLabel(double segStar, double mapStar, string mapRcLabel)
         {
-            // 1) 先给日常聊天用的大白话标签（长条 / 双押 / 多押 / 纵连 / 交互 / 碎拍）。
-            var plainTags = new List<(string Name, double Weight)>();
+            if (string.IsNullOrWhiteSpace(mapRcLabel)
+                || mapRcLabel.StartsWith("<", StringComparison.Ordinal)
+                || mapRcLabel.StartsWith(">", StringComparison.Ordinal))
+                return ManiaDan.Classify(false, segStar);
 
-            if (seg.LnCoverage >= 0.28 || seg.LnRatio >= 0.24)
-                plainTags.Add(("长条", 1.0 + seg.LnCoverage));
+            double mapNumeric = ManiaDan.LabelToNumeric(mapRcLabel, lnChart: false);
 
-            if (seg.JackRatio >= 0.20)
-                plainTags.Add(("纵连", 0.9 + seg.JackRatio));
+            if (double.IsNaN(mapNumeric) || !double.IsFinite(mapNumeric))
+                return ManiaDan.Classify(false, segStar);
 
-            // 行宽比音符占比更接近 tosu 的 Chordstream：0.25 = 全单键，0.5 = 双押为主。
-            if (seg.RowSize >= 0.62)
-                plainTags.Add(("多押", 0.95 + seg.RowSize));
-            else if (seg.RowSize >= 0.38)
-                plainTags.Add(("双押", 0.85 + seg.RowSize));
-            else if (seg.ChordRatio >= 0.38)
-                plainTags.Add(("多押", 0.75 + seg.ChordRatio));
-            else if (seg.ChordRatio >= 0.22)
-                plainTags.Add(("双押", 0.70 + seg.ChordRatio));
+            return ManiaDan.NumericToRcLabel(mapNumeric + (segStar - mapStar));
+        }
 
-            if (seg.RollRatio >= 0.62 && seg.RowSize < 0.42 && seg.LnCoverage < 0.35)
-                plainTags.Add(("交互", 0.55 + seg.RollRatio));
-
-            if (seg.Nps >= 7.5 && seg.RowSize < 0.36 && seg.LnCoverage < 0.28)
-                plainTags.Add(("散点", 0.7 + seg.Nps / 20));
-
-            if (seg.TechRatio >= 0.28)
-                plainTags.Add(("碎拍", 0.6 + seg.TechRatio));
-
-            string plain = joinTop(plainTags, "综合");
-
-            if (plain == "综合" && seg.Nps >= 5)
-                plain = "散点";
-
-            seg.PatternPlain = plain;
-
-            // 2) 再给社区术语（他问「这段什么键型」时用）。
-            //    例：双押为主 + 中高密度 = jumpstream，按社区说法分「轻切 / 中切」；
-            //    三押以上 = handstream「强切」；四押密集 = chordstream「胶囊」。
+        /// <summary>
+        /// 给一段定键型。
+        ///
+        /// 2026-12-12 用户要求：**不能只停在「开头 / 中段 / 尾杀」**，要能说出
+        /// 「这段是强切（handstream），三押连着来」这种具体的话。所以这里分三层：
+        ///   1. 把这一段单独合成一份 .osu 文本，丢给 <see cref="PatternDiff"/>（= ManiaMapAnalyser
+        ///      / ManiaLiveDan 同一套 patterns）拿 specific type（Jumpstream / Handstream / Chordjacks…）；
+        ///   2. 用段内比例兜底（长条覆盖、纵连、密度、切分度）；
+        ///   3. 映射成社区中文名 + 一句「这段难在哪」。
+        ///
+        /// ⚠️ PatternDiff 的 specific type 是**窗口计数比例**，不是时长占比；这里只用它判「主导键型」，
+        ///    不把百分比报给她。算不出来就退回比例法，绝不硬编一个名字。
+        /// </summary>
+        private static void assignPattern(Segment seg, List<SunnyDiff.Note> notes)
+        {
             double avgRow = seg.AvgRowNotes > 0
                 ? seg.AvgRowNotes
                 : seg.RowSize * Math.Max(1, seg.Columns);
 
-            var termTags = new List<(string Name, double Weight)>();
+            // 归一化到 4K 的密度（和 PatternAnalyzer.buildTags 同一口径）
+            double density4K = seg.Nps * 4.0 / Math.Max(1, seg.Columns);
 
-            if (seg.LnCoverage >= 0.28 || seg.LnRatio >= 0.24)
-                termTags.Add(("面", 1.0 + seg.LnCoverage));
+            bool lnDominant = seg.LnCoverage >= 0.45 || seg.LnRatio >= 0.38;
+            bool hb = !lnDominant && (seg.LnCoverage >= 0.16 || seg.LnRatio >= 0.155);
+            bool jack = seg.JackRatio >= 0.22;
+            bool tech = seg.TechRatio >= 0.30;
+            bool speed = seg.PeakNps >= Math.Max(9, seg.Nps * 1.55) && density4K >= 8;
 
-            if (seg.JackRatio >= 0.24)
-                termTags.Add(("叠", 0.95 + seg.JackRatio));
+            var rows = buildRows(notes);
+            double stair = stairRatio(rows);
+            double anchor = anchorStrength(notes, seg.Columns);
 
-            if (avgRow >= 3.2)
-                termTags.Add((seg.Nps >= 14 ? "胶囊" : "强切", 1.25));
-            else if (avgRow >= 2.35)
-                termTags.Add(("强切", 1.25));
-            else if (avgRow >= 1.65 || (seg.ChordRatio >= 0.35 && avgRow >= 1.30))
-                termTags.Add((seg.Nps >= 14 ? "中切" : "轻切", 1.20 + seg.ChordRatio * 0.2));
+            // ---- 1) 先问 ManiaMapAnalyser 那套 specific type ----
+            PatternNames.Info info = default;
+            bool got = false;
 
-            if (seg.Nps >= 8 && seg.ChordRatio < 0.28 && avgRow < 1.45)
-                termTags.Add(("散点", 1.0 + seg.Nps / 100));
-
-            if (seg.TechRatio >= 0.35)
-                termTags.Add(("技", 0.70 + seg.TechRatio));
-
-            if (seg.RollRatio >= 0.62 && avgRow < 1.8)
-                termTags.Add(("交互", 0.65 + seg.RollRatio));
-
-            string term = joinTop(termTags, "");
-
-            if (term.Length == 0)
-                term = seg.Nps >= 8 ? "散点" : "综合";
-
-            seg.Pattern = term;
-
-            seg.Feel = plain switch
+            try
             {
-                var p when p.Contains("长条", StringComparison.Ordinal) && p.Contains("双押", StringComparison.Ordinal)
-                    => "长条和双押混着，按住之后还要接着走",
-                var p when p.Contains("长条", StringComparison.Ordinal)
-                    => "按住之后还要接下一个",
-                var p when p.Contains("纵连", StringComparison.Ordinal)
-                    => "同列连着点，手指容易僵",
-                var p when p.Contains("多押", StringComparison.Ordinal)
-                    => "多押一片一片压过来",
-                var p when p.Contains("双押", StringComparison.Ordinal)
-                    => "双押跟着节奏走",
-                var p when p.Contains("交互", StringComparison.Ordinal)
-                    => "左右手来回滚，很容易打乱",
-                var p when p.Contains("碎拍", StringComparison.Ordinal)
-                    => "节奏碎，落点不好猜",
-                var p when p.Contains("散点", StringComparison.Ordinal)
-                    => "散点铺开，手要一直跟",
-                _ => "不算特别凶，能把节奏稳住",
-            };
+                string text = buildSegmentOsuText(notes, seg.Columns);
+                var diff = PatternDiff.Calculate(text);
+
+                if (diff != null)
+                {
+                    var top = diff.MergedClusters.OrderByDescending(c => c.Importance).FirstOrDefault();
+
+                    if (top != null)
+                    {
+                        string? specific = top.SpecificTypes
+                            .Where(kv => kv.Value > 0)
+                            .OrderByDescending(kv => kv.Value)
+                            .Select(kv => kv.Key)
+                            .FirstOrDefault();
+
+                        var found = PatternNames.FromSpecific(specific);
+
+                        if (found == null)
+                            found = PatternNames.FromCore(top.Pattern);
+
+                        // Jumpstream 的轻/中切按密度再分一次（代码里同一套阈值）
+                        if (found?.English == "Jumpstream")
+                            found = PatternNames.Jumpstream(density4K);
+
+                        if (found != null)
+                        {
+                            info = found.Value;
+                            got = true;
+                        }
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                // 段太短 / 合成文本有重复行时 PatternDiff 会抛；只记一条，继续用比例法
+                SwaetLog.Warn(e, "分段键型（PatternDiff）算失败，改用比例判断");
+            }
+
+            // ---- 2) 比例法兜底 / 修正 ----
+            //   ⚠️ PatternDiff 的 specific type 是**窗口计数**，有时会把双押段里的单键窗口
+            //      判成 Rolls / Trills（整图 Category 也会被带偏）。这里用段内实际行宽做一致性闸门：
+            //      单键型只在确实以单键为主时采信，和弦型只在确实有和弦时采信。
+            if (got && !lnDominant && !hb)
+            {
+                bool streamish = info.Sub is "对拍" or "交互" or "散点" or "双散" or "叠滚";
+                bool chordish = info.Sub is "轻切" or "中切" or "强切" or "算叠" or "叠" or "对切"
+                    or "分切" or "密叠" or "轻叠" or "括号";
+                bool jackish = info.Family == "叠";
+
+                if (streamish && avgRow >= 1.75)
+                    got = false;
+
+                if (chordish && avgRow < 1.35)
+                    got = false;
+
+                if (jackish && seg.JackRatio < 0.10)
+                    got = false;
+
+                if (info.Family == "面" && seg.LnCoverage < 0.10)
+                    got = false;
+            }
+
+            if (!got)
+            {
+                if (lnDominant)
+                {
+                    info = new PatternNames.Info("面", avgRow >= 2.4 ? "面纵" : "面", "LN",
+                        "长条堆着来", avgRow >= 2.4 ? "长条上还叠着别的键，松手时机很紧" : "按住长条还要接下一根，松早了就断");
+                }
+                else if (hb)
+                {
+                    info = new PatternNames.Info("HB", "HB", "HB", "面和米混着", "手型一直在面和米之间切");
+                }
+                else if (jack)
+                {
+                    if (avgRow >= 2.4 || seg.ChordRatio >= 0.45)
+                        info = new PatternNames.Info("叠", "叠", "Chordjacks", "多押上再连同一列", "多押上再叠同列，最容易乱");
+                    else if (avgRow >= 1.6)
+                        info = new PatternNames.Info("叠", "切叠", "Jumpjack", "双押上叠同一列", "双押上再叠同列，手型容易卡");
+                    else if (seg.JackRatio >= 0.32)
+                        info = new PatternNames.Info("叠", "纵连", "Longjacks", "同一列连着敲", "同列连着敲，手指会僵");
+                    else
+                        info = new PatternNames.Info("叠", "小纵连", "Minijacks", "同一列连两三下", "同列连几下，容易抢拍");
+                }
+                else if (tech)
+                {
+                    info = new PatternNames.Info("技", "技", "Tech", "节奏碎、落点不齐", "节奏碎，靠数拍容易崩");
+                }
+                else if (speed)
+                {
+                    info = new PatternNames.Info("乱", "乱", "Speed", "突然提速的连打", "速度突然提，前面稳后面容易抢");
+                }
+                else if (avgRow >= 3.2)
+                {
+                    info = new PatternNames.Info("叠", "算叠", "Quadstream", "四押连成串", "四押成串，体力掉得比准度快");
+                }
+                else if (avgRow >= 2.35)
+                {
+                    info = new PatternNames.Info("切", "强切", "Handstream", "三押连成一片的切", "三押连着来，一只手要同时管两列");
+                }
+                else if (avgRow >= 1.65 || (seg.ChordRatio >= 0.35 && avgRow >= 1.30))
+                {
+                    info = PatternNames.Jumpstream(density4K);
+                }
+                else if (seg.RollRatio >= 0.60)
+                {
+                    info = new PatternNames.Info("切", "对拍", "Rolls", "左右手来回滚的单点", "左右手来回滚，容易越打越快");
+                }
+                else if (density4K >= 7.5)
+                {
+                    info = new PatternNames.Info("切", "散点", "Stream", "单点连成一片", "单点铺开，手要一直跟");
+                }
+                else
+                {
+                    info = PatternNames.FromCore("Wildcard");
+                }
+            }
+
+            // ---- 3) 面 / HB 优先于 MMA（patterns 在 RC 图里不统计协调类，别被它带偏） ----
+            if (lnDominant)
+            {
+                info = new PatternNames.Info("面", avgRow >= 2.4 ? "面纵" : "面",
+                    info.English is "Shield" or "Inverse" or "Release" or "Column Lock" or "JS Density" or "HS Density" ? info.English : "LN",
+                    "长条堆着来",
+                    avgRow >= 2.4 ? "长条上还叠着别的键，松手时机很紧" : "按住长条还要接下一根，松早了就断");
+            }
+            else if (hb)
+            {
+                info = new PatternNames.Info("HB", "HB", "HB", "面和米混着", "手型一直在面和米之间切");
+            }
+            else if (jack && info.Family != "叠")
+            {
+                // 纵连比例很高时，别被「切」的窗口盖掉
+                info = new PatternNames.Info("叠", avgRow >= 2.4 ? "叠" : "纵连",
+                    avgRow >= 2.4 ? "Chordjacks" : "Longjacks",
+                    avgRow >= 2.4 ? "多押上再连同一列" : "同一列连着敲",
+                    avgRow >= 2.4 ? "多押上再叠同列，最容易乱" : "同列连着敲，手指会僵");
+            }
+
+            // 同一行反复按同两列（chordjack）比 long jack 准；MMA 的窗口有时只抓到 Longjacks
+            if (jack && avgRow >= 1.8 && info.Sub is "纵连" or "小纵连" or "乱纵")
+            {
+                info = new PatternNames.Info("叠", "叠", "Chordjacks",
+                    "多押上再连同一列", "多押上再叠同列，最容易乱");
+            }
+
+            // ---- 4) 楼梯 / 锚键：MMA 不输出这两个，只有特别明显时才补（高阈值防误判） ----
+            if (!lnDominant && !hb && !jack && info.Family == "切")
+            {
+                if (stair >= 0.34 && avgRow < 1.55 && density4K < 12)
+                {
+                    info = new PatternNames.Info("切", "楼梯", "Staircase", "一路往上或往下", "一路往上/下，眼睛要跟住");
+                }
+                else if (anchor >= 1.60 && avgRow < 1.45)
+                {
+                    info = new PatternNames.Info("切", "锚键", "Anchors", "有一列反复用", "有一列反复用，那根手指最累");
+                }
+            }
+
+            seg.Family = info.Family;
+            seg.Sub = info.Sub;
+            seg.English = info.English;
+            seg.Pattern = PatternNames.Label(info);
+            seg.PatternPlain = info.Plain;
+            seg.Evaluation = info.Eval;
+            seg.Feel = info.Eval;
+        }
+
+        /// <summary>把一段音符合成最小可解析的 .osu 文本，交给 PatternDiff（只用于键型判断）。</summary>
+        private static string buildSegmentOsuText(List<SunnyDiff.Note> notes, int columns)
+        {
+            var sb = new StringBuilder(notes.Count * 28);
+            sb.AppendLine("osu file format v14");
+            sb.AppendLine();
+            sb.AppendLine("[Difficulty]");
+            sb.Append("CircleSize:").AppendLine(columns.ToString());
+            sb.AppendLine();
+            sb.AppendLine("[HitObjects]");
+
+            foreach (var n in notes)
+            {
+                int x = (int)Math.Floor((n.Column + 0.5) * 512.0 / columns);
+                x = Math.Clamp(x, 0, 511);
+
+                long start = (long)Math.Floor(n.Start);
+
+                if (n.End > n.Start)
+                {
+                    long end = (long)Math.Floor(n.End);
+                    sb.Append(x).Append(",192,").Append(start).Append(",128,0,").Append(end).Append(":0:0:0:0:")
+                      .AppendLine();
+                }
+                else
+                {
+                    sb.Append(x).Append(",192,").Append(start).Append(",1,0,0:0:0:0:").AppendLine();
+                }
+            }
+
+            return sb.ToString();
+        }
+
+        /// <summary>连续 4 行「单键、每行只挪一列」的行占比（楼梯）。</summary>
+        private static double stairRatio(List<Row> rows)
+        {
+            if (rows.Count < 8)
+                return 0;
+
+            int stairRows = 0;
+            int direction = 0;
+            int run = 1;
+
+            for (int i = 1; i < rows.Count; i++)
+            {
+                if (rows[i].Columns.Count != 1 || rows[i - 1].Columns.Count != 1)
+                {
+                    direction = 0;
+                    run = 1;
+                    continue;
+                }
+
+                int d = rows[i].Columns.Min() - rows[i - 1].Columns.Min();
+
+                if (Math.Abs(d) != 1)
+                {
+                    direction = 0;
+                    run = 1;
+                    continue;
+                }
+
+                int sign = Math.Sign(d);
+
+                if (sign == direction)
+                    run++;
+                else
+                {
+                    direction = sign;
+                    run = 2;
+                }
+
+                if (run >= 4)
+                    stairRows++;
+            }
+
+            return (double)stairRows / rows.Count;
+        }
+
+        /// <summary>有一列被反复用（锚键）：最多那列占比 ÷ 平均每列占比。</summary>
+        private static double anchorStrength(List<SunnyDiff.Note> notes, int columns)
+        {
+            if (columns <= 0 || notes.Count < 32)
+                return 1;
+
+            var counts = new int[columns];
+
+            foreach (var n in notes)
+            {
+                if (n.Column >= 0 && n.Column < columns)
+                    counts[n.Column]++;
+            }
+
+            double average = notes.Count / (double)columns;
+            return average > 0 ? counts.Max() / average : 1;
         }
 
         private static string joinTop(List<(string Name, double Weight)> tags, string fallback)
@@ -1236,7 +1548,8 @@ namespace SwaetPet
         }
 
         private static List<Segment> mergeTiny(List<Segment> segments, List<SunnyDiff.Note> allNotes, int columns,
-                                               double od, double speedRate, double mapStar)
+                                               double od, double speedRate, double mapStar, double lengthFactor,
+                                               string mapRcLabel)
         {
             if (segments.Count <= 1)
                 return segments;
@@ -1249,12 +1562,58 @@ namespace SwaetPet
                 {
                     var prev = result[^1];
                     var mergedNotes = allNotes.Where(n => n.Start >= prev.StartMs - 1 && n.Start < seg.EndMs).ToList();
-                    var merged = summarize(mergedNotes, columns, od, speedRate, prev.StartMs, seg.EndMs, mapStar);
+                    var merged = summarize(mergedNotes, columns, od, speedRate, prev.StartMs, seg.EndMs, mapStar,
+                                           lengthFactor, mapRcLabel);
 
                     if (merged != null)
                     {
                         result[^1] = merged;
                         continue;
+                    }
+                }
+
+                result.Add(seg);
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// 相邻段键型相同、难度差很小、合起来不超过 45 秒 → 并成一段
+        /// （ManiaLiveDan 的 mergeSimilarSegments 也是这个思路；避免同一段切被切成两截，
+        /// 她会在两分钟内把同一句话说两遍）。
+        /// </summary>
+        private static List<Segment> mergeSimilar(List<Segment> segments, List<SunnyDiff.Note> allNotes, int columns,
+                                                  double od, double speedRate, double mapStar, double lengthFactor,
+                                                  string mapRcLabel)
+        {
+            if (segments.Count <= 1)
+                return segments;
+
+            var result = new List<Segment>();
+
+            foreach (var seg in segments.OrderBy(s => s.StartMs))
+            {
+                if (result.Count > 0)
+                {
+                    var prev = result[^1];
+                    double combined = (seg.EndMs - prev.StartMs) / 1000.0;
+                    bool sameKind = prev.Family == seg.Family && prev.Sub == seg.Sub;
+                    bool similarStar = Math.Abs(prev.Star - seg.Star) < 0.22;
+                    bool similarShape = Math.Abs(prev.RowSize - seg.RowSize) < 0.18
+                                        && Math.Abs(prev.LnCoverage - seg.LnCoverage) < 0.20;
+
+                    if (sameKind && similarStar && similarShape && combined <= 45)
+                    {
+                        var mergedNotes = allNotes.Where(n => n.Start >= prev.StartMs - 1 && n.Start < seg.EndMs).ToList();
+                        var merged = summarize(mergedNotes, columns, od, speedRate, prev.StartMs, seg.EndMs, mapStar,
+                                               lengthFactor, mapRcLabel);
+
+                        if (merged != null)
+                        {
+                            result[^1] = merged;
+                            continue;
+                        }
                     }
                 }
 

@@ -400,6 +400,22 @@ namespace SwaetPet
                 lastFinishAt = now;
             }
 
+            // ★ 2026-12-12 用户第 4 条：心情差到破罐破摔时，结算可以拒绝评价（难点触发：12% + 30 分钟冷却）
+            if (!interactive && !force && scene.Type == "finish" && SwaetMood.TryRefuse(out string refuseWhy))
+            {
+                string refusal = SwaetMood.RefusalLine(config.Favor);
+
+                SwaetLog.Log($"[心情] 这局拒绝评价（{refuseWhy}）：{refusal}");
+                overlay.Say(refusal);
+                SwaetPlugin.Instance.Memory?.AddSwaetScene(refusal);
+                SwaetMind.NoteSpoke("finish");
+
+                if (config.CommentVoice)
+                    overlay.Tts?.Speak(refusal, "sad");
+
+                return;
+            }
+
             if (!client.IsConfigured)
             {
                 // 没填 Key：第一次直接提醒去哪填，之后用本地台词垫场
@@ -482,7 +498,7 @@ namespace SwaetPet
             // ★ 2026-11-08：只有真正「在打图」的评论才喂打图短句；
             //   选歌 / 读图 / 摸头仍然用原来的按关系示例，别把「断连」那套贴到摸头上。
             bool gameplayComment = scene.Type is "start" or "finish" or "combo" or "break" or "miss"
-                or "accdrop" or "lowhp" or "section" or "accrise" or "daily";
+                or "accdrop" or "lowhp" or "section" or "accrise" or "daily" or "pattern";
 
             // ★ 2026-11-21（用户：抚摸时反复提选图）：摸头 / 抚摸是交互，不是「看屏幕」——
             //   这个场景下不把“此刻画面 / 本局数据 / 活动记录”塞进 system，否则她会把「还在选图」当话头。
@@ -492,6 +508,7 @@ namespace SwaetPet
                                                  BuildMemoryBlock(memory, proactive: !interactive,
                                                                   includeActivity: !interactiveScene,
                                                                   noScreen: interactiveScene),
+                                                 includeKeyTerms: scene.Type == "pattern",
                                                  commentMode: gameplayComment);
 
             // ★ 用户 2026-10-24 第 1/3 条：他刚要求「别骂我 / 别聊游戏」时，**打图评论也要遵守**；
@@ -524,7 +541,7 @@ namespace SwaetPet
             //   判断类（开局 / 段落 / 准度回升 / 结算）值得多想两秒，也允许输出长一点；
             //   事件类（断连 / miss / 掉准度 / 残血 / 日常）要快，仍然不开思考。
             //   以前一刀切 thinking:false + 120 token，结算是"看完了立刻说"，只能念成绩。
-            bool judgementComment = scene.Type is "start" or "finish" or "section" or "accrise";
+            bool judgementComment = scene.Type is "start" or "finish" or "section" or "accrise" or "pattern";
 
             // 评论本来就只要求几十个字：判断类给思考留额度（结算 600，其余 400），事件类 200。
             int commentMaxTokens = SwaetTokenBudget.Comment(scene.Type);
@@ -763,10 +780,16 @@ namespace SwaetPet
                     if (reply == null || string.IsNullOrWhiteSpace(reply.Text))
                     {
                         string fallback = Persona.FallbackLine(config.Favor, scene.Type, scene.Part);
+                        string? fallbackEmotion = !string.IsNullOrEmpty(scene.Emotion)
+                            ? scene.Emotion
+                            : SwaetPetting.FindByName(scene.Part)?.Emotion;
+
+                        if (!string.IsNullOrEmpty(fallbackEmotion))
+                            overlay.ShowEmotion(fallbackEmotion, 1.8, delayMs: 0);
 
                         // ⚠️ 只有真的说出来了才念语音（她不在画面上时 Say 会返回 false）
                         if (overlay.Say(fallback) && config.CommentVoice)
-                            overlay.Tts?.Speak(fallback);
+                            overlay.Tts?.Speak(fallback, fallbackEmotion);
 
                         // 生成/说出的兜底台词也要登记进短期记忆（用户要求每句都记录）
                         memory?.AddSwaetScene(fallback);
@@ -790,13 +813,17 @@ namespace SwaetPet
                     if (commentReview.Changed)
                         reply.Text = commentReview.Text;
 
+                    // ★ 2026-12-05：先把这一句的情绪定下来，再让 TTS 合成 ——
+                    //   原来是先 Speak、后 showEmotionFor，声音永远慢一张脸（抚摸时干脆拿到 null）。
+                    string? voiceEmotion = showEmotionFor(reply, overlay, scene);
+
                     bool spoken = overlay.Say(reply.Text);
 
                     if (spoken)
                         SwaetMind.NoteSpoke(scene.Type);
 
                     if (spoken && config.CommentVoice)
-                        overlay.Tts?.Speak(reply.Text);
+                        overlay.Tts?.Speak(reply.Text, voiceEmotion);
 
                     SwaetLog.Log($"她说：{reply.Text}");
 
@@ -808,8 +835,6 @@ namespace SwaetPet
 
                     if (!string.IsNullOrEmpty(reply.Remember))
                         memory?.Remember(reply.Remember!);
-
-                    showEmotionFor(reply, overlay);
 
                     applyFavor(reply.FavorDelta);
 
@@ -885,6 +910,10 @@ namespace SwaetPet
             //   第 3 条「心情变量实时变化、影响她说的话」→ 把当前心情的话风指引放进来。
             string grounding = SwaetMemory.GroundingBlock();
             string mood = SwaetMood.Describe();
+            string moodScale = SwaetMood.EvaluationScaleBlock();
+
+            if (moodScale.Length > 0)
+                mood = mood.Length > 0 ? mood + "\n" + moodScale : moodScale;
             string emotionNow = SwaetEmotionState.Describe();
 
             // ★ 用户 2026-10-24：「让她能实时获取和玩家看见听见一样的信息并为它所用」——
@@ -992,7 +1021,7 @@ namespace SwaetPet
         /// 所以桌面版的她表情换得很勤。模型经常忘记打 [[emotion:]] 标记，
         /// 只靠标记的话大部分时候都不会有表情。
         /// </summary>
-        private static void showEmotionFor(SwaetReply reply, PetOverlay overlay)
+        private static string? showEmotionFor(SwaetReply reply, PetOverlay overlay, SwaetScene? scene = null)
         {
             string? emotion = reply.Emotion;
             string source = "标记";
@@ -1017,6 +1046,14 @@ namespace SwaetPet
                 source = "从话里看出来的";
             }
 
+            if (string.IsNullOrEmpty(emotion) && scene != null && !string.IsNullOrEmpty(scene.Emotion))
+            {
+                // ★ 2026-12-05：抚摸场景自带 shy / angry。模型回来时视觉表情早已过期，
+                //   这句话的语音不能再靠「猜」——场景给的情绪优先于心情兜底。
+                emotion = scene.Emotion;
+                source = "场景带的情绪";
+            }
+
             if (string.IsNullOrEmpty(emotion))
             {
                 // 下一道：她给出的好感度增减其实就代表心情，而且每次都有
@@ -1034,7 +1071,7 @@ namespace SwaetPet
             }
 
             if (string.IsNullOrEmpty(emotion))
-                return;
+                return null;
 
             double seconds = SwaetEmotionState.Kind.Length > 0
                 ? SwaetEmotionState.ExpressionSeconds
@@ -1042,6 +1079,7 @@ namespace SwaetPet
 
             SwaetLog.Log($"表情：{emotion}（{source}，停留 {seconds:F1} 秒）");
             overlay.ShowEmotion(emotion, seconds);
+            return emotion;
         }
 
         /// <summary>好感度变动（带上设置里的成长倍率）。</summary>
@@ -3400,10 +3438,13 @@ namespace SwaetPet
                     if (chatReview.Changed)
                         reply.Text = chatReview.Text;
 
+                    // ★ 2026-12-05：和打图评论同一条顺序 —— 先定情绪，再合成。
+                    string? chatEmotion = showEmotionFor(reply, overlay);
+
                     bool chatSpoken = overlay.Say(reply.Text);
 
                     if (chatSpoken && config.ChatVoice)
-                        overlay.Tts?.Speak(reply.Text);
+                        overlay.Tts?.Speak(reply.Text, chatEmotion);
 
                     SwaetLog.Log($"她说：{reply.Text}");
 
@@ -3414,8 +3455,6 @@ namespace SwaetPet
 
                     if (!string.IsNullOrEmpty(reply.Remember))
                         memory?.Remember(reply.Remember!);
-
-                    showEmotionFor(reply, overlay);
 
                     applyFavor(reply.FavorDelta);
 

@@ -1620,6 +1620,7 @@ public class SwaetSidebar : CompositeDrawable, IHandleGlobalKeyboardInput, ISour
 	private OsuSpriteText favorText;
 
 	private SwaetPill onlinePill;
+	private SwaetPill moodPill;
 
 	private bool hasLastMessage;
 
@@ -2308,7 +2309,7 @@ public class SwaetSidebar : CompositeDrawable, IHandleGlobalKeyboardInput, ISour
 		((FillFlowContainer<Drawable>)(object)val7).Direction = (FillDirection)1;
 		((FillFlowContainer<Drawable>)(object)val7).Spacing = new Vector2(8f, 0f);
 		metaFlow = val7;
-		((Container<Drawable>)(object)metaFlow).Add((Drawable)new SwaetPill("v0.6.5"));
+		((Container<Drawable>)(object)metaFlow).Add((Drawable)new SwaetPill("v0.7.1"));
 		SwaetDiscButton swaetDiscButton = new SwaetDiscButton(ToggleMusic);
 		((Drawable)swaetDiscButton).Anchor = (Anchor)10;
 		((Drawable)swaetDiscButton).Origin = (Anchor)10;
@@ -2611,7 +2612,8 @@ public class SwaetSidebar : CompositeDrawable, IHandleGlobalKeyboardInput, ISour
 		FillFlowContainer val9 = val8;
 		onlinePill = new SwaetPill("ONLINE", new Color4((byte)120, byte.MaxValue, (byte)190, (byte)22), 9f, new Color4((byte)150, byte.MaxValue, (byte)196, byte.MaxValue));
 		((Container<Drawable>)(object)val9).Add((Drawable)onlinePill);
-		((Container<Drawable>)(object)val9).Add((Drawable)new SwaetPill("♡ 好感", SwaetTheme.PinkGhost));
+		moodPill = new SwaetPill("♡ " + SwaetMood.Label(), SwaetTheme.PinkGhost);
+		((Container<Drawable>)(object)val9).Add((Drawable)moodPill);
 		((Container<Drawable>)(object)val7).Add((Drawable)val9);
 		((Container<Drawable>)val).Add((Drawable)val7);
 		favorText = SwaetTheme.Label("", 10.5f, SwaetTheme.TextMuted, (FontWeight)500);
@@ -3659,14 +3661,37 @@ public class SwaetSidebar : CompositeDrawable, IHandleGlobalKeyboardInput, ISour
 		{
 			((SpriteText)statusLine).Text = (LocalisableString)(text2);
 		}
-		string text3 = $"好感度 {config.Favor} / 1000";
+		// ★ 2026-12-12 用户：右边那个「好感」没用 → 改成她**当前的心情**（两个字，随程度变）
+		var (moodKind, moodName, moodScore) = SwaetMood.Dominant();
+		string text3 = "心情：" + moodName;
 		if (((SpriteText)favorText).Text != (LocalisableString)(text3))
 		{
 			((SpriteText)favorText).Text = (LocalisableString)(text3);
 		}
 		if (favorFill != null)
 		{
-			((Drawable)favorFill).Width = Math.Clamp((float)config.Favor / 1000f, 0f, 1f);
+			((Drawable)favorFill).Width = Math.Clamp((float)moodScore, 0.04f, 1f);
+			favorFill.Colour = moodKind switch
+			{
+				"annoyed" => new Color4((byte)255, (byte)110, (byte)110, byte.MaxValue),
+				"down" => new Color4((byte)150, (byte)150, (byte)210, byte.MaxValue),
+				"tired" => new Color4((byte)170, (byte)160, (byte)140, byte.MaxValue),
+				"worried" => new Color4((byte)255, (byte)190, (byte)120, byte.MaxValue),
+				"happy" => new Color4((byte)255, (byte)170, (byte)210, byte.MaxValue),
+				"shy" => new Color4((byte)255, (byte)150, (byte)185, byte.MaxValue),
+				"eager" => new Color4((byte)255, (byte)160, (byte)200, byte.MaxValue),
+				_ => SwaetTheme.Pink,
+			};
+		}
+		if (moodPill != null)
+		{
+			moodPill.SetState("♡ " + moodName,
+				moodKind is "annoyed" or "down" or "tired"
+					? new Color4((byte)255, (byte)120, (byte)120, (byte)26)
+					: new Color4((byte)255, (byte)170, (byte)210, (byte)20),
+				moodKind is "annoyed" or "down" or "tired"
+					? new Color4((byte)255, (byte)160, (byte)160, byte.MaxValue)
+					: SwaetTheme.PinkSoft);
 		}
 		if (onlinePill != null)
 		{

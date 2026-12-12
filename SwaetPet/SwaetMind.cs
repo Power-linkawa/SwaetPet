@@ -95,6 +95,7 @@ namespace SwaetPet
             "miss" => 0.35,
             "accrise" => 0.30,
             "section" => 0.25,
+            "pattern" => 0.38,
             "combo" => 0.30,
             "select" => 0.28,
             "idle" => 0.18,
@@ -283,6 +284,7 @@ namespace SwaetPet
                     break;
 
                 case "section":
+                case "pattern":
                 case "accrise":
                 case "daily":
                     state.Doing = "看他打图";

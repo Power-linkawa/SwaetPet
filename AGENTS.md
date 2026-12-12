@@ -33,7 +33,7 @@ dotnet build .\测试\SwaetTest.csproj -c Debug
 .\测试\bin\Debug\net10.0\SwaetTest.exe
 ```
 
-- 无参数跑完整逻辑测试；当前基线 **819 / 819**。
+- 无参数跑完整逻辑测试；当前基线 **917 / 917**。
 - 也支持 `prompt` / `sim` / `human` / `quality` / `chat` / `agent` / `live` / `think` / `map` 等调试入口（见 `测试/TestMain.cs`）。
 - `agent "问题"` 不启动游戏，直接跑她自己的工具循环（真实模型 + 真实搜索 + 网页）。
 - 改行为/预算/提示词时，必须补或改对应 `Check(...)`，并跑完整测试。
@@ -66,6 +66,15 @@ AGENTS.md                 本文件
 - 信息检索是**她自己决定**的：`SwaetAgent` 工具循环（`search` / `fetch` / `info`），不要改回“插件先按关键词搜好、再把 canned 结果塞给她”。
 - 本地账号 / 谱库 / 当前图 / 曲库是**素材**，不是预先写好的答案；正常路径由模型读资料后自己组织，代码模板只做接口失败兜底。
 - 问难度/分段/键型时，数据必须来自 `MapDifficulty` / `ChartSegments` / `GameplayWatcher`，不许模型自己编。
+- 分段键型的**英文名 / 分支名**必须来自 `PatternDiff`（ManiaMapAnalyser/ManiaLiveDan 同一套）；
+  中文映射和「这段难在哪」在 `PatternNames`。不要手写一套新的分类法，也不要让模型自己判键型。
+- 段位：整图档位按「段星 − 整图星」平移（`ChartSegments.segmentDanLabel`），面 / HB 段不查米表；
+  不许拿段星直接查 4K 表，也不许把段位说成整图档位。
+- 一个键都没判定时 `ScoreProcessor` 会给 `acc 100 / 0 连`（假数据）：`SwaetScene.HasJudged` 为 false 时
+  **不许**把 acc / 连击写进 prompt、不许触发段落 / 键型段评论（`GameplayWatcher` / `Persona` 都有闸门）。
+- 热身（`SwaetWarmup`）只影响说话分寸；没热身完时，就算图低于他自报水平，也不许拿水平压他。
+- 心情名只能两个字（`SwaetMood.NameOf`：不悦/恼火/盛怒…）；侧边栏胶囊显示当前心情，不再显示好感数字。
+- 心情差可以更挑，极差时小概率拒绝评价结算（`SwaetMood.TryRefuse`，12% + 30 分钟冷却）；不许改数据。
 - 账号 pp/排名只来自本地登录账号的 `PlayerProfile`；不许说“只看得到屏幕/摸不着账号”。
 - 打图进度用 `GameplayClockContainer.CurrentTime`，**不要用 `player.Time`**（那是进程时间）。
 - 自动评论有每局预算；结算是例外，必须保留。

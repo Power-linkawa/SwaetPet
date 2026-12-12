@@ -30,8 +30,15 @@ namespace SwaetPet
         /// <summary>一个音符：列号、头时间（毫秒）、尾时间（&lt;0 表示普通键）。</summary>
         public readonly record struct Note(int Column, double Start, double End);
 
-        /// <summary>算法结果：rework 难度、长条占比、键数。</summary>
-        public readonly record struct Result(double Star, double LnRatio, int Columns);
+        /// <summary>
+        /// 算法结果：rework 难度、长条占比、键数、长度因子。
+        ///
+        /// <see cref="LengthFactor"/> 是 Sunny 最后那一步 <c>totalNotes/(totalNotes+60)</c> 的值
+        /// （2026-12-12：分段定级要按**整图长度因子**算，段星数才和整图同刻度 ——
+        /// ManiaLiveDan 的 <c>segment.js:estimateRange(lengthFactorOverride)</c> 就是这么做的）。
+        /// 旧调用方按三个参数构造仍然能编译。
+        /// </summary>
+        public readonly record struct Result(double Star, double LnRatio, int Columns, double LengthFactor = 0);
 
         // ==================== 参数（照抄 JS）====================
 
@@ -222,8 +229,12 @@ namespace SwaetPet
 
         /// <summary>
         /// 从音符算出 star / lnRatio / 键数。算不出来（键数非法、没音符）返回 null。
+        ///
+        /// <paramref name="lengthFactorOverride"/> 非空时用它替代本段自然长度因子
+        /// （分段评价时传整图因子，段星数就和整图同一刻度；见 <see cref="ChartSegments"/>）。
         /// </summary>
-        public static Result? Calculate(IReadOnlyList<Note> notes, int columns, double od, double speedRate = 1.0)
+        public static Result? Calculate(IReadOnlyList<Note> notes, int columns, double od, double speedRate = 1.0,
+                                       double? lengthFactorOverride = null)
         {
             try
             {
@@ -232,14 +243,42 @@ namespace SwaetPet
                 if (chart == null)
                     return null;
 
-                double star = computeStar(chart);
-                return new Result(star, chart.LnRatio, chart.K);
+                double star = computeStar(chart, lengthFactorOverride, out double lengthFactor);
+                return new Result(star, chart.LnRatio, chart.K, lengthFactor);
             }
             catch (Exception e)
             {
                 SwaetLog.Warn(e, "Sunny 难度计算失败（已忽略）");
                 return null;
             }
+        }
+
+        /// <summary>
+        /// 只算「长度因子」<c>totalNotes/(totalNotes+60)</c>，不跑整条难度算法（毫秒级）。
+        ///
+        /// 公式照抄 <see cref="computeStar"/> 尾部：丢掉最早一个音符后的音符数 +
+        /// 0.5 × Σmin(LN 长, 1000)/200。分段器用它把每段星数换算到整图刻度。
+        /// </summary>
+        public static double LengthFactorOf(IReadOnlyList<Note> notes)
+        {
+            if (notes == null || notes.Count == 0)
+                return 0;
+
+            // preprocess 会按 (Start, Column) 排序后 shift 掉最早那个音符
+            var sorted = notes.OrderBy(n => n.Start).ThenBy(n => n.Column).ToList();
+            sorted.RemoveAt(0);
+
+            int count = sorted.Count;
+            double lnLengthTerm = 0;
+
+            foreach (var n in sorted)
+            {
+                if (n.End >= 0)
+                    lnLengthTerm += Math.Min(n.End - n.Start, 1000) / 200.0;
+            }
+
+            double totalNotes = count + 0.5 * lnLengthTerm;
+            return totalNotes / (totalNotes + 60);
         }
 
         /// <summary>
@@ -990,7 +1029,7 @@ namespace SwaetPet
 
         // ==================== 主计算（对应 calculate）====================
 
-        private static double computeStar(Chart c)
+        private static double computeStar(Chart c, double? lengthFactorOverride, out double lengthFactor)
         {
             var (allCorners, baseCorners, aCorners) = getCorners(c);
             var keyUsage = getKeyUsage(c, baseCorners);
@@ -1114,7 +1153,8 @@ namespace SwaetPet
 
             double totalNotes = c.NoteSeq.Count + 0.5 * lnLengthTerm;
 
-            sr *= totalNotes / (totalNotes + 60);
+            lengthFactor = totalNotes / (totalNotes + 60);
+            sr *= lengthFactorOverride ?? lengthFactor;
             sr = rescaleHigh(sr);
             sr *= 0.975;
 

@@ -351,6 +351,12 @@ namespace SwaetPet
                 sb.Append("\n（⚠️ 说**事实**，不用比喻、不当教练：手慢了就说手慢了，按早了就说按早了；"
                           + "不许用「连得挺顺 / 跟节拍 / 手散了 / 白攒了 / 没热开」这类说法。"
                           + "一句话只留**一个主要信息 + 你的态度**，其余都别说。）");
+
+                // ★ 2026-12-12：他还坐着冷板凳时，就算这张图低于他的水平，也不许拿水平压他
+                string warmGuard = SwaetWarmup.LevelGuard();
+
+                if (warmGuard.Length > 0)
+                    sb.Append('\n').Append(warmGuard);
             }
             else
             {

@@ -57,7 +57,7 @@ namespace SwaetPet
             if (sceneType == "finish")
                 return 600;
 
-            if (sceneType is "start" or "section" or "accrise")
+            if (sceneType is "start" or "section" or "accrise" or "pattern")
                 return 400;
 
             return 200;

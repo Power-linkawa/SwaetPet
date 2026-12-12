@@ -188,16 +188,30 @@ namespace SwaetPet
                 scene.MaxCombo = Math.Max(maxComboSeen, combo);
                 scene.Progress = progressNow();
                 scene.Section = sectionName(scene.Progress);
+                scene.HasJudged = Judged;
                 scene.DensityNow = currentNps();
-                scene.AccTrend = scene.Acc > 0 && lastAcc > 0
+                scene.AccTrend = scene.HasJudged
                     ? (scene.Acc - lastAcc > 0.15 ? "在回升" : scene.Acc - lastAcc < -0.15 ? "在往下掉" : "还算稳")
-                    : "还算稳";
+                    : "";
 
-                if (pattern != null)
+                if (pattern != null && scene.Type != "pattern")
                 {
                     try
                     {
                         scene.PatternNow = pattern.DescribeCurrent(LivePlaySeconds * 1000.0);
+                    }
+                    catch
+                    {
+                        // 忽略
+                    }
+                }
+
+                if (scene.Type == "pattern")
+                {
+                    try
+                    {
+                        scene.PatternNow = "";
+                        scene.SegmentLine = report?.Segments?.DescribeArrival(LivePlaySeconds * 1000.0) ?? scene.SegmentLine;
                     }
                     catch
                     {
@@ -236,7 +250,7 @@ namespace SwaetPet
 
         /// <summary>只有打图中的实时事件才需要刷新；结算 / 摸头 / 选歌不属于这一类。</summary>
         private static bool NeedsLiveRefresh(string type)
-            => type is "break" or "miss" or "accdrop" or "accrise" or "lowhp" or "section" or "daily";
+            => type is "break" or "miss" or "accdrop" or "accrise" or "lowhp" or "section" or "daily" or "pattern";
 
         /// <summary>
         /// 给聊天 / 评论的「当前实时数据」块。它排在活动记录之后，明确告诉模型：
@@ -245,6 +259,10 @@ namespace SwaetPet
         public string DescribeLiveForPrompt()
         {
             if (!inGameplay || score == null || LastPollAgeMs < 0 || LastPollAgeMs > 1500)
+                return "";
+
+            // ★ 2026-12-12：一个键都没判定时，ScoreProcessor 给的是 acc 100 / combo 0 —— 假数据，别给
+            if (!Judged)
                 return "";
 
             try
@@ -331,10 +349,14 @@ namespace SwaetPet
 
                 try
                 {
-                    if (score != null)
+                    if (score != null && Judged)
                     {
                         sb.AppendLine($"他打到第 {now / 1000:F0} 秒，现在 {score.Combo.Value} 连，" +
                                       $"acc {normaliseAcc(score.Accuracy.Value):F2}%。");
+                    }
+                    else if (score != null)
+                    {
+                        sb.AppendLine($"他打到第 {now / 1000:F0} 秒，这局还没落下几个键（acc / 连击都还不算数）。");
                     }
                 }
                 catch
@@ -578,6 +600,17 @@ namespace SwaetPet
         private long lastAccRiseComment;
         private long lastDailyComment;
         private long lastDailyTry;
+
+        // ★ 2026-12-12：这一局到底有没有物件被判定过（开局 acc=100 / combo=0 是假数据）
+        private bool judgedSeen;
+        private int lastSegmentIndex = -1;
+        private bool segmentSynced;
+        private long lastPatternComment;
+        private string lastPatternFamily = "";
+        private string lastPatternSub = "";
+
+        /// <summary>这一局有没有真的判定过音符（没落键前不许评价 acc / combo）。</summary>
+        public bool Judged => judgedSeen || maxComboSeen > 0 || lastMiss > 0;
 
         private SwaetConfig config => SwaetPlugin.Instance.Config!;
 
@@ -1013,6 +1046,12 @@ namespace SwaetPet
             lastAccRiseComment = 0;
             lastDailyComment = 0;
             lastDailyTry = 0;
+            judgedSeen = false;
+            lastSegmentIndex = -1;
+            segmentSynced = false;
+            lastPatternComment = 0;
+            lastPatternFamily = "";
+            lastPatternSub = "";
             SwaetCommentDirector.Reset();
             difficultyTried = false;
             report = null;
@@ -1024,6 +1063,10 @@ namespace SwaetPet
             PlayStartedAtMs = DateTimeOffset.Now.ToUnixTimeMilliseconds();
             CurrentPlayToken++;
             nextPollTime = Time.Current + 1000;
+
+            // ★ 2026-12-12：热身 / 游玩密度（只影响说话分寸，不改数据）
+            SwaetWarmup.BeginPlay(report?.SunnyStar ?? beatmapInfo?.StarRating ?? 0, (int)Math.Round(beatmapKeys),
+                                  MapLengthSeconds);
 
             // 新的一局：把「本局已评论次数」清零（配合设置里的每局上限）
             SwaetPlugin.Instance.Brain?.ResetPlayCounter();
@@ -1061,6 +1104,21 @@ namespace SwaetPet
 
         private void detach(bool finished, bool keepVisible = false)
         {
+            // ★ 2026-12-12：这一把（含中途退出）计进热身曲线（EndPlay 自己防重复）
+            if (!automatedPlay && inGameplay)
+            {
+                try
+                {
+                    SwaetWarmup.EndPlay(LivePlaySeconds, report?.SunnyStar ?? sunnyStar ?? 0,
+                                        score != null ? (long)(score.Combo.Value + countMisses()) : 0,
+                                        score != null ? normaliseAcc(score.Accuracy.Value) : 0, Judged);
+                }
+                catch
+                {
+                    // 热身统计失败不影响正常离开
+                }
+            }
+
             if (finished && inGameplay && !automatedPlay && config.CommentOnFinish)
             {
                 // 不在这里直接评：先把这一局的成绩快照存下来，
@@ -1281,6 +1339,13 @@ namespace SwaetPet
             if (combo > maxComboSeen)
                 maxComboSeen = combo;
 
+            if (combo > 0 || miss > 0)
+                judgedSeen = true;
+
+            // 热身 / 游玩密度（只用于说话分寸）
+            SwaetWarmup.Tick(LivePlaySeconds, sunnyStar ?? 0,
+                             score != null ? (long)(combo + miss) : 0, acc, judgedSeen);
+
             var brain = SwaetPlugin.Instance.Brain;
 
             // ★ 用户 2026-10-03：「不该公式地在某处跳出」——
@@ -1338,7 +1403,9 @@ namespace SwaetPet
                               && !SwaetRules.SilencesGameplayComments;
 
             // 段落评论：换段时优先；同一段超过一分钟也允许再挑一次（45 秒频控 + 概率）。
-            bool sectionDue = section >= 0
+            // ★ 2026-12-12：**一个键都没判定过**时不许发段落评论 —— 那时候 acc 是 100、连击是 0，
+            //   全是假数据，她会照着念「acc 满分、连击挂零」。
+            bool sectionDue = judgedSeen && section >= 0
                               && (section != lastSection || nowTick - lastSectionComment > 60_000);
 
             if (canComment && sectionDue && nowTick - lastSectionTry > 45_000)
@@ -1351,6 +1418,47 @@ namespace SwaetPet
                     lastSectionComment = nowTick;
                     brain?.Consider(buildScene("section", combo: combo, acc: acc, miss: miss));
                 }
+            }
+
+            // ★ 2026-12-12：一段具体键型「落下来」时，让她有机会评价**这一段本身**
+            //   （不只是「开头 / 中段 / 尾杀」）。只在键型真的换了时触发，且有 20 秒频控；
+            //   分析报告是异步到的，第一次到的时候只同步位置、不补评之前那段。
+            try
+            {
+                var currentSegment = report?.Segments?.At(LivePlaySeconds * 1000.0);
+
+                if (currentSegment != null)
+                {
+                    if (!segmentSynced)
+                    {
+                        segmentSynced = true;
+                        lastSegmentIndex = currentSegment.Index;
+                        lastPatternFamily = currentSegment.Family;
+                        lastPatternSub = currentSegment.Sub;
+                    }
+                    else if (currentSegment.Index != lastSegmentIndex)
+                    {
+                        lastSegmentIndex = currentSegment.Index;
+
+                        bool changed = currentSegment.Family != lastPatternFamily
+                                       || currentSegment.Sub != lastPatternSub;
+
+                        if (changed && judgedSeen && canComment
+                            && nowTick - lastPatternComment > 20_000
+                            && chance(0.55))
+                        {
+                            lastPatternComment = nowTick;
+                            brain?.Consider(buildScene("pattern", combo: combo, acc: acc, miss: miss));
+                        }
+
+                        lastPatternFamily = currentSegment.Family;
+                        lastPatternSub = currentSegment.Sub;
+                    }
+                }
+            }
+            catch
+            {
+                // 分段报告还没到 / 换图 → 下一轮再同步
             }
 
             if (canComment && acc - lastAcc >= 0.35 && acc >= 97 && lastAcc < 99
@@ -1441,6 +1549,7 @@ namespace SwaetPet
                 ValueBefore = valueBefore,
                 Mode = player?.Ruleset.Value?.ShortName ?? "",
                 Bpm = beatmapBpm,
+                HasJudged = Judged,
             };
 
             if (beatmapInfo != null)
@@ -1538,6 +1647,14 @@ namespace SwaetPet
                 {
                     // 忽略
                 }
+
+                // ★ 2026-12-12：键型段落「落下」事件 —— 只给这一段的具体材料，
+                //   不再叠一份「现在这段」给模型，避免同一句说两遍。
+                if (type == "pattern")
+                {
+                    scene.SegmentLine = report?.Segments?.DescribeArrival(LivePlaySeconds * 1000.0) ?? "";
+                    scene.PatternNow = "";
+                }
             }
 
             // ★ 他自报的水平 + 这张图对他难不难 + 这局成绩在他水平里算什么。
@@ -1551,7 +1668,8 @@ namespace SwaetPet
             scene.DensityNow = currentNps();
 
             double delta = scene.Acc > 0 && lastAcc > 0 ? scene.Acc - lastAcc : 0;
-            scene.AccTrend = delta > 0.15 ? "在回升"
+            scene.AccTrend = !scene.HasJudged ? ""
+                             : delta > 0.15 ? "在回升"
                              : delta < -0.15 ? "在往下掉"
                              : "还算稳";
 
@@ -1585,8 +1703,13 @@ namespace SwaetPet
                         SwaetLog.Log($"[水平] {log}");
                 }
 
-                return PlayerLevel.DescribeForComment(report, self, scene.Acc, scene.Miss,
-                                                      (int)Math.Round(scene.Combo), scene.OnResults);
+                string note = PlayerLevel.DescribeForComment(report, self, scene.Acc, scene.Miss,
+                                                            (int)Math.Round(scene.Combo), scene.OnResults);
+
+                // ★ 2026-12-12：他这轮热没热开（只影响说话分寸；还没热开时不许拿水平压他）
+                string warm = SwaetWarmup.DescribeForPrompt();
+
+                return warm.Length > 0 ? note + "\n" + warm : note;
             }
             catch (Exception e)
             {

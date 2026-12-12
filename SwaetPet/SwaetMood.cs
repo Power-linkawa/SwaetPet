@@ -29,12 +29,44 @@ namespace SwaetPet
             ["happy"] = "开心",
             ["shy"] = "害羞",
             ["worried"] = "担心",
-            ["annoyed"] = "有点不高兴",
+            ["annoyed"] = "不悦",
             ["down"] = "低落",
-            ["tired"] = "累",
-            ["eager"] = "想凑近",
+            ["tired"] = "疲惫",
+            ["eager"] = "亲近",
             ["calm"] = "平静",
         };
+
+        /// <summary>
+        /// 每种心情的三个程度（全部**两个字**，用户 2026-12-12 明确要求）：
+        /// 轻 / 中 / 重。侧边栏和 prompt 都用这一套，不再出现「有点不高兴」这种五个字的。
+        /// </summary>
+        private static readonly Dictionary<string, string[]> degreeNames = new()
+        {
+            ["happy"] = new[] { "愉快", "开心", "雀跃" },
+            ["shy"] = new[] { "害羞", "脸红", "羞怯" },
+            ["worried"] = new[] { "挂心", "担心", "焦虑" },
+            ["annoyed"] = new[] { "不悦", "恼火", "盛怒" },
+            ["down"] = new[] { "失落", "低落", "消沉" },
+            ["tired"] = new[] { "乏力", "疲惫", "困倦" },
+            ["eager"] = new[] { "亲近", "黏人", "依恋" },
+            ["calm"] = new[] { "平静", "从容", "安宁" },
+        };
+
+        /// <summary>程度词（给 prompt 用；不是心情名）。</summary>
+        private static string Degree(double v) => v >= 0.72 ? "很" : v >= 0.48 ? "挺" : "有点";
+
+        /// <summary>按分值取这个心情的**两字名**。</summary>
+        public static string NameOf(string kind, double value)
+        {
+            if (!degreeNames.TryGetValue(kind, out string[]? names))
+                return cn.TryGetValue(kind, out string? fallback) ? fallback : "平静";
+
+            // 平静的底噪是 0.5：别一上来就显示「从容」，先叫「平静」
+            if (kind == "calm")
+                return value >= 0.85 ? names[2] : value >= 0.62 ? names[1] : names[0];
+
+            return value >= 0.72 ? names[2] : value >= 0.42 ? names[1] : names[0];
+        }
 
         private static readonly Dictionary<string, double> scores = new();
         private static long lastAt;
@@ -50,6 +82,7 @@ namespace SwaetPet
             scores.Clear();
             scores["calm"] = 0.5;
             lastAt = Environment.TickCount64;
+            lastRefusalMs = 0;
         }
 
         /// <summary>按时间自然回落（每次用之前先调它）。</summary>
@@ -225,7 +258,7 @@ namespace SwaetPet
                 double v = ScoreOf(k);
 
                 if (v >= SpeakThreshold)
-                    parts.Add(cn[k] + Strength(v));
+                    parts.Add("（" + Degree(v) + "）" + NameOf(k, v));
             }
 
             if (parts.Count == 0)
@@ -235,12 +268,81 @@ namespace SwaetPet
             sb.Append("【你现在的心情】（这是**你此刻真实的感受**，可以有不止一样：")
               .Append(string.Join("、", parts))
               .Append("）\n");
-            sb.Append("⚠️ 按这个决定语气：担心 → 多问一句、别闹；累 → 话短一点、软一点；")
-              .Append("开心 → 可以闹、可以损他一句；害羞 → 嘴硬但语气软；有点不高兴 → 嘴上不饶人但别真伤人；")
-              .Append("低落 → 安静陪着；想凑近 → 主动搭话。\n");
+            sb.Append("⚠️ 按这个决定语气：挂心 → 多问一句、别闹；乏力 → 话短一点、软一点；")
+              .Append("愉快 → 可以闹、可以损他一句；害羞 → 嘴硬但语气软；不悦 → 嘴上不饶人但别真伤人；")
+              .Append("失落 → 安静陪着；亲近 → 主动搭话。\n");
+            sb.Append("⚠️ **心情也会影响你评价他的尺度**：心情差（不悦/恼火/低落/疲惫）时更挑、更没耐心、")
+              .Append("更容易嫌他打得难看；心情好（开心/害羞/亲近）时更宽容、更愿意给台阶。")
+              .Append("但**数据只能照实**，心情不可以改数字，也不可以编不存在的成绩。\n");
             sb.Append("⚠️ **不许**说出「心情值 / 变量 / 几分」这种话，也不许报任何数字 —— 这只是你现在的感觉。");
 
             return sb.ToString();
+        }
+
+        /// <summary>
+        /// 当前最主导的心情（给侧边栏用）。返回的两字名**一定是两个字**。
+        /// </summary>
+        public static (string Kind, string Name, double Score) Dominant()
+        {
+            Decay();
+
+            string bestKind = "calm";
+            double best = -1;
+
+            foreach (string k in Kinds)
+            {
+                double v = ScoreOf(k);
+
+                // 平静是底噪：只有它明显高于其它、或者其它都很低时才让它当主导
+                if (k == "calm")
+                    v *= 0.85;
+
+                if (v > best)
+                {
+                    best = v;
+                    bestKind = k;
+                }
+            }
+
+            double raw = ScoreOf(bestKind);
+            return (bestKind, NameOf(bestKind, raw), raw);
+        }
+
+        /// <summary>侧边栏胶囊上的两字心情名。</summary>
+        public static string Label() => Dominant().Name;
+
+        /// <summary>主导心情的强度 0~1（给心情条用）。</summary>
+        public static double DominantScore() => Math.Clamp(Dominant().Score, 0, 1);
+
+        /// <summary>
+        /// 心情对她的评价尺度：负 = 更严 / 更没耐心，正 = 更宽容。
+        /// 只用于 prompt 的分寸，不参与任何数据计算。
+        /// </summary>
+        public static double Strictness()
+        {
+            Decay();
+
+            double strict = 0.55 * ScoreOf("annoyed")
+                            + 0.30 * ScoreOf("down")
+                            + 0.22 * ScoreOf("tired")
+                            - 0.35 * ScoreOf("happy")
+                            - 0.20 * ScoreOf("shy")
+                            - 0.10 * ScoreOf("eager");
+
+            return Math.Clamp(strict, -1, 1);
+        }
+
+        /// <summary>给 prompt 的一句「你现在评价人的尺度」。</summary>
+        public static string EvaluationScaleBlock()
+        {
+            double s = Strictness();
+
+            string tone = s >= 0.35 ? "你现在心情不好，评价会更挑、更没耐心：他掉 acc / 断连时更容易嫌他，"
+                       : s <= -0.30 ? "你现在心情不错，评价会宽容一点：他掉一点也愿意给台阶，别硬挑刺。"
+                       : "你现在心情还算平，评价就按平时的尺度来。";
+
+            return "【你此刻评价他的尺度】" + tone
+                   + "（只影响语气和挑不挑刺；**数据必须照实**，心情不能改数字，也不能编成绩。）";
         }
 
         /// <summary>
@@ -314,8 +416,66 @@ namespace SwaetPet
         /// <summary>测试用：把"上次更新时间"往前推（模拟过了这么久），好验证半衰期回落。</summary>
         public static void DebugAdvance(double ms) => lastAt -= (long)ms;
 
-        private static string Strength(double v) =>
-            v >= 0.75 ? "（很）" : v >= 0.5 ? "（挺）" : "（有点）";
+        /// <summary>
+        /// 心情差到「破罐破摔」时，结算可以不评 —— 但必须**很难触发**：
+        /// 恼火很高 + 低落/困倦也高，掷到 12% 才中，而且 30 分钟最多一次。
+        ///
+        /// 用户 2026-12-12 第 4 条：「心情过糟糕时可以破罐破摔式地拒绝评价图，但这个要难点触发」。
+        /// 这里只做**门槛判断**（纯函数，测试可传固定 roll）；真正说哪句在 <see cref="RefusalLine"/>。
+        /// </summary>
+        public static bool WouldRefuse(double roll, out string why)
+        {
+            Decay();
+
+            double annoyed = ScoreOf("annoyed");
+            double down = ScoreOf("down");
+            double tired = ScoreOf("tired");
+
+            bool moodBad = annoyed >= 0.72 && (down >= 0.35 || tired >= 0.62);
+
+            if (!moodBad)
+            {
+                why = $"心情没差到那份上（恼火 {annoyed:F2} / 低落 {down:F2} / 疲惫 {tired:F2}）";
+                return false;
+            }
+
+            bool hit = roll < 0.12;
+            why = $"心情很差（恼火 {annoyed:F2} / 低落 {down:F2} / 疲惫 {tired:F2}），掷到 {roll:F2} → "
+                  + (hit ? "这次不想评" : "还是评一句");
+            return hit;
+        }
+
+        private static long lastRefusalMs;
+
+        /// <summary>真正出口前的闸门：心情 + 随机 + 30 分钟冷却。</summary>
+        public static bool TryRefuse(out string why)
+        {
+            long now = Environment.TickCount64;
+
+            if (lastRefusalMs > 0 && now - lastRefusalMs < 30 * 60 * 1000)
+            {
+                why = "刚破罐破摔过一次（30 分钟内不再来）";
+                return false;
+            }
+
+            if (!WouldRefuse(Random.Shared.NextDouble(), out why))
+                return false;
+
+            lastRefusalMs = now;
+            return true;
+        }
+
+        /// <summary>「不想评」的那一句（按关系略有差别；不报任何数字）。</summary>
+        public static string RefusalLine(int favor)
+        {
+            if (favor >= 600)
+                return "……今天不想评。你别问了，我就想安静一会儿。";
+
+            if (favor >= 200)
+                return "不评。这局打成这样，我现在没心情看成绩。";
+
+            return "……不想说。别问了。";
+        }
 
         private static bool Hits(string text, params string[] words)
         {

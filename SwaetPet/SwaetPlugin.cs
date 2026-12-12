@@ -815,6 +815,8 @@ namespace SwaetPet
                     Type = accepted ? "pet" : "pet_refuse",
                     Part = zone.Name,
                     Count = petPartCount,
+                    // 抚摸的 TTS 不该等模型回来再猜情绪：场景本身就知道该是 shy / angry。
+                    Emotion = accepted ? zone.Emotion : "angry",
                 }, force: true, interactive: true);
 
                 return;
@@ -824,7 +826,7 @@ namespace SwaetPet
             string line = SwaetPetting.Line(zone, accepted, Config.Favor, DateTime.Now, overlay.CurrentOutfitId);
 
             if (overlay.Say(line) && Config.ChatVoice)
-                overlay.Tts?.Speak(line);
+                overlay.Tts?.Speak(line, accepted ? zone.Emotion : "angry");
 
             Memory?.AddScene(Persona.BuildSceneRecord(new SwaetScene
             {

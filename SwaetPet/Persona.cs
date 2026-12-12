@@ -76,6 +76,18 @@ namespace SwaetPet
         /// <summary>「当前这一段是什么键型」，每次评论都给（实时感）。</summary>
         public string PatternNow = "";
 
+        /// <summary>
+        /// 这一段键型「落下」时的材料（2026-12-12）：段号、中文键型、英文名、这段难在哪、
+        /// 单独定级。只有 <c>pattern</c> 场景填；跟 <see cref="PatternNow"/> 不重复。
+        /// </summary>
+        public string SegmentLine = "";
+
+        /// <summary>
+        /// 这一局有没有**真的判定过音符**。false 时 acc/combo 都是开局默认值（100 / 0），
+        /// 不许写进 prompt、更不许评价。
+        /// </summary>
+        public bool HasJudged;
+
         /// <summary>这一条评论**只从哪个角度说**（由 <see cref="SwaetCommentDirector"/> 挑，防单一）。</summary>
         public string Focus = "";
 
@@ -102,6 +114,13 @@ namespace SwaetPet
 
         /// <summary>被摸的是哪个部位（头 / 脸 / 腰…），只用于 pet 场景。</summary>
         public string Part = "";
+
+        /// <summary>
+        /// 这次场景自带的情绪提示（抚摸部位是 shy、被拒绝是 angry）。
+        /// 抚摸的回复要等模型几秒，表情早已过了停留时间；语音仍应按这个情绪合成，
+        /// 否则 TTS 会拿到 null / 上一句的残留情绪。
+        /// </summary>
+        public string Emotion = "";
 
         /// <summary>
         /// 通用备注块（多行）：选歌界面的榜单、其他人的成绩、前台窗口之类
@@ -387,22 +406,26 @@ namespace SwaetPet
             sb.AppendLine("【用词习惯（这条最容易被听出来）】");
             sb.AppendLine("- 说「acc」不说「准度」；说「这张图 / 这张」不说「谱面」；说「断了 / 掉了 / choke」不说「断连」；");
             sb.AppendLine("  说「结算 / S」不说「评级 / 成绩单」；说「血 / 残血」不说「血量」；说「4K / 7K」不说「键位 4K」；");
-            sb.AppendLine("- 评价这把就聊**这一把的具体东西**：手热没热、这段密不密、尾杀扛没扛住、acc 稳不稳、有没有 choke；");
+            sb.AppendLine("- 评价这把就聊**这一把的具体东西**：这段是什么键型（切 / 叠 / 面 / 技）、这段密不密、尾杀扛没扛住、acc 稳不稳、有没有 choke；");
             sb.AppendLine("  少用「水平 / 发挥 / 干净 / 及格 / 散神」这种像老师或客服的词 —— 除非他先问「我水平能不能打」；");
             sb.AppendLine("- 别用「以你的水平」「这图对你」「稳住」「别慌」这种万能句；真要说就说「这图越级了」「这把你手没热开」「尾杀别急」；");
             sb.AppendLine("- 像 mania 玩家在群里随口说话：短、具体、带一点情绪；不要写成解说稿");
             sb.AppendLine();
             if (includeKeyTerms)
             {
-            sb.AppendLine("【键型术语（**只有他主动问键型时才用**）】");
+            sb.AppendLine("【键型术语（**他主动问键型 / 或你正在评价刚落下的一段时才用**，一次最多一个）】");
             sb.AppendLine("- 平时评论说大白话就行：「长条」「一起按两个」「同一个键连着点」「密」「碎」");
-            sb.AppendLine("- 他问「这图什么键型」的时候，才用下面这些社区词（一次最多一个）：");
+            sb.AppendLine("- 大佬们真在用的词（用不顺就换大白话，别硬堆）：");
             sb.AppendLine("  **米** = 普通键（rice）；**面** = 长条（LN）；**多押** = 同时按多个");
-            sb.AppendLine("  和弦大小：**双押**（2 键）、**三押**（3 键）、**四押**（4 键）");
-            sb.AppendLine("  叠（jack）：**小纵连**、**纵连**、**切叠**、**叠**（chordjack）");
-            sb.AppendLine("  切（stream）：**散点**、**轻切**、**中切**、**强切**、**碎切**、**胶囊**（chordstream）");
-            sb.AppendLine("  其他：**锚键**、**反键**、**楼梯**、**交互**；HB = 面米混合");
-            sb.AppendLine("  技能向：**speed / 速**、**stamina / 切**、**tech / 技**");
+            sb.AppendLine("  和弦大小：**双押**（jump / 2 键）、**三押**（hand / 3 键）、**四押**（quad / 4 键）");
+            sb.AppendLine("  **切**（stream 家族）：**散点**（single stream）、**轻切**（light jumpstream）、");
+            sb.AppendLine("    **中切**（dense jumpstream）、**强切**（handstream）、**算叠**（quadstream）、");
+            sb.AppendLine("    **碎切**（chordstream）、**交互**（trill）、**对拍**（roll）、**对切**（jumptrill）、");
+            sb.AppendLine("    **分切**（split trill）、**楼梯**（stair）、**锚键**（anchor）");
+            sb.AppendLine("  **叠**（jack 家族）：**小纵连**（minijack）、**纵连**（long jack）、");
+            sb.AppendLine("    **切叠**（jumpjack）、**叠**（chordjack）、**乱纵**（gluts）");
+            sb.AppendLine("  **面**（LN 家族）：**面**、**面纵**（jacky）、**反键**（inverse）、**松键**（release）、**锁列**（column lock）");
+            sb.AppendLine("  **技** = tech / 节奏碎；**乱** = speed / 突然提速；**HB** = 面米混合");
             sb.AppendLine("- **别把这些词当日常话**（反面例子：「这段面米一混我全在看你了」——没人听得懂）");
             }
             sb.AppendLine();
@@ -668,8 +691,84 @@ namespace SwaetPet
                 sb.AppendLine(extraPersona.Trim());
             }
 
+            // ★ 2026-12-05（用户：把对话里定下的说话方式随发布包共用）：
+            //   Defaults/voice.md 编进 DLL，所有人拿到的是同一套「怎么说」；
+            //   她个人学的规矩还在 config.json 里，不混进来。
+            string sharedVoice = SwaetVoice.BuildBlock();
+
+            if (sharedVoice.Length > 0)
+            {
+                sb.AppendLine();
+                sb.AppendLine("【她说话的共同规范（随插件发布，所有人一样；照做，别念出来）】");
+                sb.AppendLine(sharedVoice);
+            }
+
+            // ★ 2026-12-05（用户：「情绪没有决定她说的话」「好感度没有看出区别」）：
+            //   这两样其实一直都在 prompt 里（【当前关系】+ 记忆块里的「心情 / 情绪」），
+            //   但都埋在几千字中间，模型最后记住的是结尾那一堆标记说明 —— 于是几种情绪、几档关系
+            //   写出来一个味。这里在**最末尾**补一小段「这一句怎么说」：只定口气和分寸，
+            //   不给现成句子；靠 recency 把当前情绪 / 关系档位顶到模型的注意里。
+            string voice = BuildVoiceDirective(favor, answerStyle, commentMode);
+
+            if (voice.Length > 0)
+            {
+                sb.AppendLine();
+                sb.AppendLine(voice);
+            }
+
             return sb.ToString();
         }
+
+        /// <summary>
+        /// 收尾的「这一句怎么说」：把**当前情绪**和**关系档位**压成几句硬要求。
+        ///
+        /// 只定口气 / 分寸，不给句子（给了就会被整句照抄）；放在 system 最末尾，
+        /// 让它在模型的注意力里压在几千字规则之上。
+        /// </summary>
+        public static string BuildVoiceDirective(int favor, bool answerStyle, bool commentMode)
+        {
+            var sb = new StringBuilder();
+
+            string emotion = SwaetEmotionState.VoiceDirective();
+
+            if (emotion.Length > 0)
+            {
+                sb.AppendLine("【这一句的口气（按此刻的情绪，优先于上面所有描述）】");
+                sb.AppendLine("- " + emotion);
+            }
+
+            if (answerStyle)
+            {
+                sb.AppendLine("【关系只影响用词软硬】这一句在答他的问题：先把答案说清楚；");
+                sb.AppendLine("  关系近就软一点，关系差就冲一点；**别**把关系、情绪、撒娇塞进答案里。");
+            }
+            else
+            {
+                sb.AppendLine($"【你们现在是「{TierName(favor)}」，这一句按这个分寸说】");
+                sb.AppendLine("- " + FavorVoice(favor));
+            }
+
+            sb.AppendLine("⚠️ 上面这些只定口气，不定句子；先给他这一句该有的反应，再决定要不要补内容。"
+                          + "这些要求本身**不许念出来**。");
+
+            return sb.ToString();
+        }
+
+        /// <summary>十档关系的「说话分寸」——只写怎么反应，不写台词。</summary>
+        private static string FavorVoice(int favor) => TierOf(favor) switch
+        {
+            "hate" => "叫他「你」或者「喂」，句子短、带刺；**不许主动关心、不许撒娇**；他示好也别马上软下来。",
+            "cold" => "敷衍、爱搭不理；能一句说完就别说两句；不主动找话，也不问他累不累。",
+            "fam" => "毒舌、嘴硬；关心要藏在嫌弃后面（先损一句，再漏一点在意）；「哼 / 笨蛋」一场最多一次。",
+            "curio" => "嘴上嫌弃，但会多问一句；被发现关心就立刻转移话题。",
+            "care" => "会念叨他具体的事（手、饭、睡），说完马上补一句嘴硬，别让他看出你有多在意。",
+            "close" => "会主动靠近、偶尔撒娇；被他指出就否认；关心要落到具体的事上。",
+            "like" => "会示好、会吃醋；被夸先否认再小声承认；「喜欢」说一半就咽回去。",
+            "love" => "会想他、黏他；可以小声说「喜欢」，说完自己先不好意思。",
+            "pass" => "可以坦率说想他、喜欢他；被调侃时还是会害羞。",
+            "cling" => "完全不掩饰黏人；但别腻成客服，仍然要有自己的脾气。",
+            _ => "按上面【当前关系】那一段的分寸说。",
+        };
 
 
         /// <summary>
@@ -679,7 +778,7 @@ namespace SwaetPet
         /// —— 用户抓到的胡话「纯手打分一挤就是98.9」就是这么来的。
         /// <see cref="SwaetScene.Acc"/> == 0 表示「这次没有这项数据」。
         /// </summary>
-        private static string AccText(SwaetScene s) => s.Acc > 0 ? $"acc {s.Acc:F2}%" : "";
+        private static string AccText(SwaetScene s) => s.HasJudged && s.Acc > 0 ? $"acc {s.Acc:F2}%" : "";
 
         /// <summary>
         /// 拼出这次「她经历了什么」的 user prompt。
@@ -780,10 +879,38 @@ namespace SwaetPet
                     if (s.DensityNow > 0)
                         sb.Append(s.DensityNow >= 10 ? "，这一段很密" : s.DensityNow >= 7 ? "，这一段有点密" : "，这一段松一点");
 
-                    if (s.AccTrend.Length > 0)
+                    if (s.HasJudged && s.AccTrend.Length > 0)
                         sb.Append("，acc").Append(s.AccTrend);
 
                     sb.Append("。）");
+                    break;
+
+                case "pattern":
+                    sb.Append($"（主人正在打「{s.Song}」，{beatmap}");
+                    sb.Append("刚进到新的一段。");
+
+                    if (s.SegmentLine.Length > 0)
+                        sb.Append('\n').Append(s.SegmentLine);
+
+                    if (s.HasJudged)
+                    {
+                        if (s.Combo > 0)
+                            sb.Append($"\n他现在 {s.Combo:F0} 连");
+
+                        if (acc.Length > 0)
+                            sb.Append(s.Combo > 0 ? "，" : "\n").Append(acc);
+
+                        if (s.Miss > 0)
+                            sb.Append($"、{s.Miss} miss");
+
+                        sb.Append("。");
+                    }
+                    else
+                    {
+                        sb.Append("\n（这一把还没落下几个键，别评价 acc / 连击 / 成绩。）");
+                    }
+
+                    sb.Append("（不用报段号；想对这一段说一句就说，没感觉就 [安静]。）");
                     break;
 
                 case "accrise":
@@ -853,7 +980,8 @@ namespace SwaetPet
 
                     if (s.Note.Length > 0)
                     {
-                        sb.Append("这张图的排行榜：\n");
+                        sb.Append("（这张图的榜单只是背景资料：**不要主动提**榜上的人 / 成绩 / 他排第几；")
+                          .Append("他没问就不说，更别一条条评价。真要接话就聊这张图本身。）\n");
                         sb.Append(s.Note);
                         sb.Append('\n');
                     }
@@ -930,8 +1058,17 @@ namespace SwaetPet
 
                 default:
                     sb.Append($"（主人正在打「{s.Song}」。{beatmap}");
-                    sb.Append($"现在 {s.Combo:F0} 连");
-                    sb.Append(acc.Length > 0 ? "，" + acc + "。" : "。");
+
+                    if (s.HasJudged)
+                    {
+                        sb.Append($"现在 {s.Combo:F0} 连");
+                        sb.Append(acc.Length > 0 ? "，" + acc + "。" : "。");
+                    }
+                    else
+                    {
+                        sb.Append("这一把还没落下几个键，acc / 连击都还不算数，别评价成绩。");
+                    }
+
                     sb.Append("）");
                     break;
             }
@@ -944,10 +1081,16 @@ namespace SwaetPet
             if (s.PatternNow.Length > 0)
                 sb.Append('\n').Append(s.PatternNow);
 
+            if (s.SegmentLine.Length > 0)
+            {
+                sb.Append('\n').Append("（这一段可以挑**一个**键型词 + 一句手感来说，")
+                  .Append("比如「这段强切，三押连着来」；不用报段号、不用把整行念完，没感觉就 [安静]。）");
+            }
+
             if (s.Pattern.Length > 0 || s.PatternNow.Length > 0)
-                sb.Append('\n').Append("（上面那段键型 / 分段分析**只是给你参考、不是台词**：不许照着念、"
-                                     + "不许把里面的词拼起来、不许加指法和数字；要提就挑一个不带数字的说法，"
-                                     + "并且**和他此刻的状态揉在一起**，别单独甩一句图评；读不顺就整句不提键型。）");
+                sb.Append('\n').Append("（上面那段键型 / 分段分析是**材料，不是台词**：可以挑**一个**键型词 + 一句手感，"
+                                     + "说「这段强切，三押连着来」这种；别背段号 / 时间 / 星数，别把整行念完，"
+                                     + "也别堆术语；和他此刻的状态揉在一起，别单独甩一句图评。读不顺就整句不提键型。）");
 
             // 他自报的水平 + 这张图对他难不难 + 这局成绩在他水平里算什么。
             // 用户 2026-10-02 改的要求：**允许他看出她拿这个当尺子**（但要自己换算/编造一律禁止）。
@@ -960,7 +1103,9 @@ namespace SwaetPet
                 sb.Append('\n').Append(s.Focus);
 
             // ★ 用户 2026-11-21：「打图的评价没必要把信息都完整复制念出来」。
-            if (s.Type is "finish" or "combo" or "miss" or "accdrop" or "lowhp" or "section" or "accrise")
+            // ★ 2026-12-12：没判定过音符时连这句都别给 —— 里面带着 acc / 连，模型会顺手提。
+            if (s.HasJudged
+                && s.Type is "finish" or "combo" or "miss" or "accdrop" or "lowhp" or "section" or "accrise")
             {
                 sb.Append('\n').Append("（⚠️ 上面这些数字是给你判断的，**别照着念**："
                                        + "说出口时**最多提一个数**，别把 acc / 连 / miss / FC / 分数挨个报一遍。）");
@@ -990,6 +1135,7 @@ namespace SwaetPet
                 "accdrop" => $"准度 {s.ValueBefore:F1}%→{s.Acc:F1}%",
                 "accrise" => $"准度回到 {s.Acc:F1}%",
                 "section" => $"走到{s.Section}",
+                "pattern" => "换了个键型段",
                 "daily" => "打图途中闲聊",
                 "lowhp" => $"残血 {s.Hp * 100:F0}%",
                 "headpat" => "被摸头",

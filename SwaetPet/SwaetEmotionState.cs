@@ -196,6 +196,52 @@ namespace SwaetPet
             return null;
         }
 
+        /// <summary>
+        /// 收尾用的「这一句的口气」（平静时为空）。
+        ///
+        /// ★ 2026-12-05（用户：「情绪没有决定她说的话，检查情绪参数的作用」）：
+        ///   <see cref="Describe"/> 只写「语气跟着情绪走」，对模型来说太抽象，
+        ///   实际生成时它还是按人设的通用规则写，听起来几种情绪一个味。
+        ///   这里给**具体怎么做**：句子长短、要不要怼、能不能撒娇、笑不笑 ——
+        ///   仍然不给现成台词（给了就会被照抄）。情绪按 <see cref="durationMs"/> 自己到期，
+        ///   所以「短情绪」只在它那几十秒里压着后面几句，过期就回平静。
+        /// </summary>
+        public static string VoiceDirective()
+        {
+            Decay();
+
+            if (kind.Length == 0 || intensity < 0.35)
+                return "";
+
+            string cn = kind switch
+            {
+                "laugh" => "开心",
+                "angry" => "生气",
+                "sad" => "难过",
+                "shock" => "惊讶",
+                "shy" => "害羞",
+                _ => "",
+            };
+
+            string strength = intensity >= 0.75 ? "很" : intensity >= 0.55 ? "挺" : "有点";
+
+            string shape = kind switch
+            {
+                "laugh" => "句子松、语气上扬，可以笑出声；别解释自己为什么笑，也别每句都笑。",
+                "angry" => "句子短、带刺，先顶一句再说事；不许撒娇、不许「嘛 / 呀」这种软尾音，也别马上道歉。",
+                "sad" => "气压低、话少，说一半停住也行；不接玩笑、不笑、不劝他，也别写成诉苦长句。",
+                "shock" => "先给一个短反应（一个字或半句），再补一句；别分析、别长篇解释。",
+                "shy" => "会结巴、改口、把话咽回去；被夸先否认再小声承认；括号动作最多一个。",
+                _ => "",
+            };
+
+            if (shape.Length == 0)
+                return "";
+
+            return $"现在是「{strength}{cn}」，{shape}"
+                   + "（这条只管口气，说什么仍按他这句话和记忆现想；别把情绪说成标签、也别念出这条要求。）";
+        }
+
         /// <summary>给 prompt 的一句话；平静时不出现。</summary>
         public static string Describe()
         {

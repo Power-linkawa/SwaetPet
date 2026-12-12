@@ -241,25 +241,6 @@ namespace SwaetPet
                 report.SunnyLnRatio = sunny.Value.LnRatio;
                 report.ModeTag = modeTag(report.SunnyLnRatio);
 
-                // ---- 1.5) 按键型变化分段，再逐段跑 rework（2026-11-07）----
-                //   用户要求：一张图里散点 / 长条 / 双押 / 纵连混着时，不能只给整图一个平均星数。
-                //   ⚠️ 段星数是每段**单独**跑 Sunny 得到的，只用于比较段与段；
-                //      整图难度仍然以 report.SunnyStar 为准（见 ChartSegments 的注释）。
-                try
-                {
-                    report.Segments = ChartSegments.Analyze(notes, keys, odForCalc, speedRate, report.SunnyStar);
-
-                    if (report.Segments != null)
-                    {
-                        SwaetLog.Log($"[分段] {mapName} → {report.Segments.Segments.Count} 段；"
-                                     + $"整体走向：{report.Segments.Shape}");
-                    }
-                }
-                catch (Exception e)
-                {
-                    SwaetLog.Warn(e, "分段失败（整图难度照常给，只是没有分段）");
-                }
-
                 // ---- 2) LN 窗口：面档位 + LN 段落占比 + RC/LN/HB/Mix 占比 ----                if (!string.IsNullOrWhiteSpace(osuText))
                 {
                     // ★ mod 一路传给 LN 窗口（JS：calculateLN(osuText, speedRate, odFlag, …)）
@@ -336,6 +317,26 @@ namespace SwaetPet
 
                     if (report.Columns == 4 && isLnBranch)
                         report.RcNote = "面板这一支用的是另一套模型（Companella），档位会差半档到一档";
+                }
+
+                // ---- 3.5) 按键型变化分段，再逐段跑 rework（2026-11-07 / 12-12 改）----
+                //   必须放在 RcLabel 之后：段位要用「整图档位 + 段星差」平移，整图档位这时才定下来。
+                //   ⚠️ 段星数每段单独跑 Sunny，但用整图长度因子，和整图同刻度；
+                //      整图难度仍然以 report.SunnyStar 为准（见 ChartSegments 的注释）。
+                try
+                {
+                    report.Segments = ChartSegments.Analyze(notes, keys, odForCalc, speedRate, report.SunnyStar,
+                                                            sunny.Value.LengthFactor, report.RcLabel);
+
+                    if (report.Segments != null)
+                    {
+                        SwaetLog.Log($"[分段] {mapName} → {report.Segments.Segments.Count} 段；"
+                                     + $"整体走向：{report.Segments.Shape}");
+                    }
+                }
+                catch (Exception e)
+                {
+                    SwaetLog.Warn(e, "分段失败（整图难度照常给，只是没有分段）");
                 }
 
                 report.LogLine = buildLogLine(report);
@@ -642,7 +643,7 @@ namespace SwaetPet
             return r.Segments.DescribeDetailed()
                    + "\n（⚠️ 他问「各个部分 / 什么配置 / 分段」时：**按段号逐段报键型 + 段难度**，"
                    + "至少把前 4 段说清楚，别只概括成一句「长条加多押」；"
-                   + "社区术语（轻切 / 中切 / 强切 / 胶囊 / 叠 / 面 / 散点）照抄，不要改写成大白话。"
+                   + "社区术语（散点 / 轻切 / 中切 / 强切 / 算叠 / 碎切 / 小纵连 / 纵连 / 切叠 / 叠 / 交互 / 面 / 面纵…）照抄，不要改写成大白话。"
                    + "他点名第几段就只答那一段；他问「这段」时只答当前正在打的那一段。）";
         }
 

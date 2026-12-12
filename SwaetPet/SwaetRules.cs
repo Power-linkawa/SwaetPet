@@ -147,7 +147,25 @@ namespace SwaetPet
                 return true;
             }
 
-            // 2) 什么词不该说（带引号最准）
+            // 2) 说话方式（语气 / 长短 / 称呼 / 口癖 / 比喻…）—— 管「怎么说」，不是禁某个具体词。
+            // ★ 2026-12-05（用户：想通过对话规范她的说话方式，并随发布包共用）：
+            //   「以后说话短一点」「以后别用比喻」这类句子既不是禁词也不是沉默，
+            //   以前会被 LooksImperative 挡掉（句首没有 别/要/少/多），这里单独接住。
+            //   ⚠️ 带引号点名的**具体词**（「以后别用『草』」）仍然走禁词，别抢。
+            if (LooksLikeStyle(t) && !(q.Success && forbidVerb && !IsAbstractStyleTerm(q.Groups[1].Value)))
+            {
+                rule = new SwaetRule
+                {
+                    Kind = KindBehavior,
+                    Text = t,
+                    Situation = SituationOf(t),
+                    Action = t,
+                };
+
+                return true;
+            }
+
+            // 3) 什么词不该说（带引号最准）
             if (q.Success && forbidVerb && !t.Contains("叫我"))
             {
                 rule = new SwaetRule
@@ -190,6 +208,23 @@ namespace SwaetPet
 
             return true;
         }
+
+        /// <summary>
+        /// 「说话方式」的标记词。命中就算 style，不走禁词解析（「别用比喻」不是禁「比喻」这两个字）。
+        /// </summary>
+        private static readonly string[] style_phrases =
+        {
+            "说话", "语气", "句子", "字数", "称呼", "口癖", "叫我", "别叫",
+            "简短", "短一点", "长一点", "别太长", "别太甜", "别撒娇", "少撒娇",
+            "比喻", "成语", "括号", "网络词", "术语",
+        };
+
+        private static bool LooksLikeStyle(string t)
+            => style_phrases.Any(w => t.Contains(w, StringComparison.Ordinal));
+
+        /// <summary>带引号但点的是「比喻 / 成语」这类抽象东西 → 仍然算 style，不算禁词。</summary>
+        private static bool IsAbstractStyleTerm(string w)
+            => w is "比喻" or "成语" or "括号" or "网络词" or "术语" or "语气词" or "口癖";
 
         private static bool LooksImperative(string t)
         {

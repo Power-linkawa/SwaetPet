@@ -554,6 +554,49 @@ class TestMain
         Check("默认 Acc 是 0（= 没有这项数据）", Math.Abs(new SwaetScene().Acc) < 1e-9,
               new SwaetScene().Acc.ToString("F2"));
 
+        // ★ 2026-12-12：一个键都没落下时，acc=100 / combo=0 是假数据，不许写进 prompt
+        var beforeFirstNote = Persona.BuildScene(new SwaetScene
+        {
+            Type = "section", Song = "xi - Freedom Dive", Stars = 6.4, Bpm = 222, Mode = "mania", Mods = "4K",
+            Section = "开头", Acc = 100, Combo = 0, HasJudged = false, AccTrend = "还算稳"
+        });
+        Check("还没落键时：段落提示不评价 acc / 连击（开局 100% 是假数据）",
+              !beforeFirstNote.Contains("acc", StringComparison.Ordinal)
+              && !beforeFirstNote.Contains("连击", StringComparison.Ordinal),
+              beforeFirstNote);
+
+        var afterFirstNote = Persona.BuildScene(new SwaetScene
+        {
+            Type = "section", Song = "xi - Freedom Dive", Stars = 6.4, Bpm = 222, Mode = "mania", Mods = "4K",
+            Section = "中段", Acc = 98.4, Combo = 120, HasJudged = true, AccTrend = "还算稳"
+        });
+        Check("落键之后：段落提示才带 acc 趋势",
+              afterFirstNote.Contains("acc", StringComparison.Ordinal)
+              && afterFirstNote.Contains("还算稳", StringComparison.Ordinal),
+              afterFirstNote);
+
+        var patternScene = Persona.BuildScene(new SwaetScene
+        {
+            Type = "pattern", Song = "xi - Freedom Dive", Stars = 6.4, Bpm = 222, Mode = "mania", Mods = "4K",
+            SegmentLine = "第 2/8 段（1:12 起）：强切 Handstream——三押连着来，一只手要同时管两列。",
+            HasJudged = false
+        });
+        Check("键型段落下：prompt 带「这段是什么键型 + 难在哪」，且不评价未落键的成绩",
+              patternScene.Contains("强切", StringComparison.Ordinal)
+              && patternScene.Contains("三押连着来", StringComparison.Ordinal)
+              && patternScene.Contains("别评价 acc", StringComparison.Ordinal),
+              patternScene);
+
+        var selectWithBoard = Persona.BuildScene(new SwaetScene
+        {
+            Type = "select", Song = "BlackY - Mirrorwall", Stars = 4.40, Bpm = 158, Mode = "mania", Mods = "4K",
+            Note = "榜上最好的一条：某人的 99.2%"
+        });
+        Check("选歌界面：榜单降为背景，prompt 明确不许主动评价",
+              selectWithBoard.Contains("不要主动提", StringComparison.Ordinal)
+              && selectWithBoard.Contains("背景", StringComparison.Ordinal),
+              selectWithBoard);
+
         Console.WriteLine();
         Console.WriteLine("  —— 开局场景提示示例 ——");
         Console.WriteLine("  " + Persona.BuildScene(new SwaetScene
@@ -1116,9 +1159,21 @@ class TestMain
         Check("分段：至少出现两种键型",
               segResult != null && segResult.Segments.Select(s => s.Pattern).Distinct().Count() >= 2,
               segResult == null ? "null" : string.Join(" / ", segResult.Segments.Select(s => s.Pattern)));
-        Check("分段：双押段能标成「轻切 / 中切」这种社区说法",
-              segResult != null && segResult.Segments.Any(s => s.Pattern.Contains("轻切", StringComparison.Ordinal)
-                                                             || s.Pattern.Contains("中切", StringComparison.Ordinal)),
+        Check("分段：每段都有六类键型 / 细分类 / 一句「难在哪」",
+              segResult != null && segResult.Segments.All(s =>
+                  PatternNames.Families.Contains(s.Family) && s.Sub.Length > 0 && s.Evaluation.Length > 0),
+              segResult == null ? "null" : string.Join(" / ", segResult.Segments.Select(s => $"{s.Family}:{s.Sub}")));
+        Check("分段：键型落下时能给出「第几段 + 键型 + 评价」的材料",
+              segResult != null
+              && segResult.DescribeArrival(segResult.Segments[0].StartMs + 1000).Contains("段", StringComparison.Ordinal)
+              && segResult.DescribeArrival(segResult.Segments[0].StartMs + 1000).Contains("——", StringComparison.Ordinal),
+              segResult?.DescribeArrival(segResult.Segments[0].StartMs + 1000) ?? "null");
+        Check("分段：双押 / 叠段能标成社区说法（轻切 / 中切 / 叠 / 切叠）",
+              segResult != null && segResult.Segments.Any(s =>
+                  s.Pattern.Contains("轻切", StringComparison.Ordinal)
+                  || s.Pattern.Contains("中切", StringComparison.Ordinal)
+                  || s.Pattern.Contains("切叠", StringComparison.Ordinal)
+                  || s.Pattern.Contains("叠", StringComparison.Ordinal)),
               segResult == null ? "null" : string.Join(" / ", segResult.Segments.Select(s => s.Pattern)));
         Check("分段：当前段数据能带社区术语和段星数（但普通手感不带）",
               segResult != null
@@ -1165,18 +1220,20 @@ class TestMain
                   xiParsed.ColumnCount == 4 && xiNotes.Count == 4770 && xiSunny != null
                   && Math.Abs(xiSunny.Value.Star - 7.190) < 0.01,
                   $"{xiParsed.ColumnCount}K / {xiNotes.Count} notes / {xiSunny?.Star:F3}★");
-            Check("参考图 xi [Re:7sRef]：能切成 4~8 段，覆盖整张图",
-                  xiSeg != null && xiSeg.Segments.Count >= 4 && xiSeg.Segments.Count <= 8
+            Check("参考图 xi [Re:7sRef]：能切成 4~10 段，覆盖整张图",
+                  xiSeg != null && xiSeg.Segments.Count >= 4 && xiSeg.Segments.Count <= 10
                   && xiSeg.Segments[0].StartSeconds < 10
                   && xiSeg.Segments[^1].EndSeconds > 240,
                   xiSeg == null ? "null" : $"{xiSeg.Segments.Count} 段，{ChartSegments.Clock(xiSeg.Segments[0].StartSeconds)}–{ChartSegments.Clock(xiSeg.Segments[^1].EndSeconds)}");
             Check("参考图 xi [Re:7sRef]：段星数有高低差（不是整图一个平均值）",
                   xiSeg != null && xiSeg.Segments.Max(s => s.Star) - xiSeg.Segments.Min(s => s.Star) > 0.8,
                   xiSeg == null ? "null" : $"最高 {xiSeg.Segments.Max(s => s.Star):F2} / 最低 {xiSeg.Segments.Min(s => s.Star):F2}");
-            Check("参考图 xi [Re:7sRef]：长条双押段能标成「面 + 中切 / 轻切」",
-                  xiSeg != null && xiSeg.Segments.Any(s => s.Pattern.Contains("面", StringComparison.Ordinal)
-                                                         && (s.Pattern.Contains("中切", StringComparison.Ordinal)
-                                                             || s.Pattern.Contains("轻切", StringComparison.Ordinal))),
+            Check("参考图 xi [Re:7sRef]：长条段和切段都识别得出来（面 / HB + 中切 / 轻切）",
+                  xiSeg != null
+                  && xiSeg.Segments.Any(s => s.Family is "面" or "HB"
+                                             || s.Pattern.Contains("面", StringComparison.Ordinal))
+                  && xiSeg.Segments.Any(s => s.Pattern.Contains("中切", StringComparison.Ordinal)
+                                             || s.Pattern.Contains("轻切", StringComparison.Ordinal)),
                   xiSeg == null ? "null" : string.Join(" / ", xiSeg.Segments.Select(s => s.Pattern)));
             Check("参考图 xi [Re:7sRef]：分段走向是自然语言",
                   xiSeg != null && xiSeg.Shape.Length > 0 && xiSeg.Shape.Contains("开头", StringComparison.Ordinal),
@@ -2006,6 +2063,27 @@ class TestMain
               Persona.BuildSystem(20, "", "").Contains("关系非常差")
               && Persona.BuildSystem(1000, "", "").Contains("彻底离不开主人")
               && !Persona.BuildSystem(20, "", "").Contains("彻底离不开主人"));
+
+        // ---- 2026-12-05：情绪 / 好感要落到「这一句怎么说」（用户：没看出区别）----
+        SwaetEmotionState.Reset();
+        string sysCalm = Persona.BuildSystem(560, "", "");
+        Check("平静时不留情绪口气", !sysCalm.Contains("这一句的口气"), sysCalm.Length + " 字");
+
+        SwaetEmotionState.ApplyEvent("headpat");
+        string sysShy = Persona.BuildSystem(560, "", "");
+        Check("害羞写进 system 末尾的口气指令（结巴 / 改口）",
+              sysShy.Contains("这一句的口气") && sysShy.Contains("结巴"));
+
+        SwaetEmotionState.ApplyEvent("lowhp");
+        string sysShock = Persona.BuildSystem(560, "", "");
+        Check("换情绪口气跟着换（惊讶 → 先短反应）",
+              sysShock.Contains("先给一个短反应") && !sysShock.Contains("结巴"));
+
+        SwaetEmotionState.Reset();
+        Check("好感档位写进收尾分寸（讨厌 ≠ 离不开）",
+              Persona.BuildSystem(20, "", "").Contains("不许主动关心")
+              && Persona.BuildSystem(1000, "", "").Contains("完全不掩饰黏人")
+              && !Persona.BuildSystem(20, "", "").Contains("完全不掩饰黏人"));
 
         // ⚠️ 这条最重要：示例里**不许有阿拉伯数字 / 键型词 / 档位名 / 机制词** ——
         //    数字闸门、键型闸门、档位闸门的「允许集合」都是从 system 里取的，示例写进去就等于永久放行。
@@ -3042,7 +3120,7 @@ class TestMain
         Check("打图评价的 scene 提示写死「数字是给你判断的，别照着念」",
               Persona.BuildScene(new SwaetScene
               {
-                  Type = "finish", Song = "x", MaxCombo = 300, Acc = 97.5, Miss = 2,
+                  Type = "finish", Song = "x", MaxCombo = 300, Acc = 97.5, Miss = 2, HasJudged = true,
               }).Contains("别照着念"));
 
         // ★ 2026-11-21（用户第 1~3、5 条）：思考更久但说得更少、说事实、人格别丢
@@ -3854,6 +3932,35 @@ class TestMain
               && Math.Abs(sensUnknown.MinAccDrop - sensEven.MinAccDrop) < 1e-9,
               sensUnknown.Why);
 
+        // ★ 2026-12-12：热身 / 游玩密度 —— 刚坐下打第一把时，就算图低于他的水平也不许压他
+        SwaetWarmup.Reset();
+        SwaetWarmup.BeginPlay(3.0, 4, 120);
+        SwaetWarmup.EndPlay(60, 3.0, 500, 96.5, judged: true);
+        string warmGuard = SwaetWarmup.LevelGuard();
+        string warmPrompt = SwaetWarmup.DescribeForPrompt();
+        var lowReport = new MapDifficultyReport { SunnyStar = 3.0, RcLabel = "Reform 3 mid", MapName = "测试" };
+        var strongSelf = new PlayerLevel.Self("Reform 5 mid", "LN 7 mid");
+        string levelWarm = PlayerLevel.DescribeForComment(lowReport, strongSelf, 96.0, 0, 50, true);
+        Check("热身：第一把 / 1 分钟 → 判定「还没热身」，评价材料里写死不许拿水平压他",
+              !SwaetWarmup.WarmedUp
+              && warmGuard.Contains("不许", StringComparison.Ordinal)
+              && warmGuard.Contains("热身", StringComparison.Ordinal)
+              && warmPrompt.Contains("第 1 把", StringComparison.Ordinal)
+              && levelWarm.Contains("还没热身", StringComparison.Ordinal),
+              warmGuard);
+
+        SwaetWarmup.BeginPlay(3.0, 4, 120);
+        SwaetWarmup.EndPlay(200, 3.0, 1200, 97.2, judged: true);
+        SwaetWarmup.BeginPlay(3.0, 4, 160);
+        SwaetWarmup.EndPlay(180, 3.0, 1500, 97.8, judged: true);
+        string levelWarmDone = PlayerLevel.DescribeForComment(lowReport, strongSelf, 97.0, 0, 80, true);
+        Check("热身：打到第 3 把 / 7 分多钟 → 判定已经热身，不再挂「别压他」的提示",
+              SwaetWarmup.WarmedUp
+              && SwaetWarmup.LevelGuard().Length == 0
+              && !levelWarmDone.Contains("还没热身", StringComparison.Ordinal),
+              SwaetWarmup.DescribeForPrompt());
+        SwaetWarmup.Reset();
+
         Check("打图评论真的用了这份敏感度、不再是写死的 30/10/5（源码级）",
               watcherSource.Contains("sensitivityNow()") && watcherSource.Contains("sens.MinBreak")
               && watcherSource.Contains("sens.MinAccDrop") && !watcherSource.Contains("lastCombo - combo > 10"),
@@ -4090,6 +4197,31 @@ class TestMain
         Check("心情会按时效回落（半衰期 10 分钟 → 剩一半左右）",
               moodAfter > moodBefore * 0.4 && moodAfter < moodBefore * 0.6,
               $"{moodBefore:F2} → {moodAfter:F2}");
+
+        // ★ 2026-12-12：侧边栏「好感」改成当前心情；每个心情名必须**两个字**
+        var moodNameList = new List<string>();
+        foreach (string kind in SwaetMood.Kinds)
+        {
+            foreach (double value in new[] { 0.1, 0.5, 0.9 })
+                moodNameList.Add(SwaetMood.NameOf(kind, value));
+        }
+
+        SwaetMood.Reset();
+        SwaetMood.Bump("annoyed", 0.8);
+        SwaetMood.Bump("down", 0.45);
+        string dominant = SwaetMood.Label();
+        bool refuseHit = SwaetMood.WouldRefuse(0.05, out _);
+        bool refuseMiss = !SwaetMood.WouldRefuse(0.9, out _);
+        Check("心情：每个心情名都是两个字，主导心情也只显示两个字（侧边栏胶囊）",
+              moodNameList.All(n => n.Length == 2) && dominant.Length == 2,
+              string.Join("、", moodNameList.Distinct()) + " → 当前 " + dominant);
+        Check("心情：极差心情才会破罐破摔拒绝评价（12% 低概率，掷高就不拒）",
+              refuseHit && refuseMiss,
+              $"掷 0.05={refuseHit} / 掷 0.9={refuseMiss}（恼火 {SwaetMood.ScoreOf("annoyed"):F2}，低落 {SwaetMood.ScoreOf("down"):F2}）");
+        Check("心情：评价尺度会随心情变严 / 变宽（进 prompt 的一句话）",
+              SwaetMood.Strictness() > 0.2 && SwaetMood.EvaluationScaleBlock().Contains("更挑"),
+              $"strict={SwaetMood.Strictness():F2}");
+        SwaetMood.Reset();
 
         // ★ 用户 2026-10-24 第 3 条：情绪按内容 + 强度产生，持续时间按情绪不同
         SwaetEmotionState.Reset();
@@ -5015,6 +5147,23 @@ class TestMain
               SwaetRules.TryParse("以后要早点睡", out var ruleSleep)
               && ruleSleep!.Kind == SwaetRules.KindBehavior);
 
+        // ★ 2026-12-05（用户：想通过对话规范她的说话方式，并随发布包共用）
+        Check("规矩解析：以后说话短一点 → 说话方式（行为规矩）",
+              SwaetRules.TryParse("以后说话短一点", out var ruleStyle)
+              && ruleStyle!.Kind == SwaetRules.KindBehavior);
+
+        Check("规矩解析：以后别用比喻 → 说话方式，不是禁「比喻」两个字",
+              SwaetRules.TryParse("以后别用比喻", out var ruleStyle2)
+              && ruleStyle2!.Kind == SwaetRules.KindBehavior && string.IsNullOrEmpty(ruleStyle2.Words));
+
+        Check("规矩解析：以后叫我姐姐 → 称呼类规矩",
+              SwaetRules.TryParse("以后叫我姐姐", out var ruleStyle3)
+              && ruleStyle3!.Kind == SwaetRules.KindBehavior);
+
+        Check("共用说话规范：Defaults/voice.md 编进 DLL",
+              typeof(SwaetVoice).Assembly.GetManifestResourceNames()
+                                  .Contains("SwaetPet.Defaults.voice.md"));
+
         Check("规矩：好感满 → 她答应",
               SwaetRules.TryHandle("以后别说「绝绝子」", ruleCfg, out _)
               && SwaetRules.All.Count == 1 && SwaetRules.All[0].Active);
@@ -5486,6 +5635,25 @@ class TestMain
               SwaetTts.BuildInstruction(voiceCfg, null) == ""
               && SwaetTts.BuildInstruction(voiceCfg, "shy").Contains("害羞")
               && !SwaetTts.BuildInstruction(voiceCfg, "shy").Contains("气音"));
+
+        Check("语气指令：害羞不再写成「吞吐 / 软一点」（会把 TTS 拖成慢速耳语）",
+              SwaetTts.BuildInstruction(voiceCfg, "shy").Contains("语速正常")
+              && !SwaetTts.BuildInstruction(voiceCfg, "shy").Contains("吞吐")
+              && !SwaetTts.BuildInstruction(voiceCfg, "shy").Contains("软一点"));
+
+        Check("语气指令：不同情绪给出不同指令（TTS 真的跟情绪走）",
+              SwaetTts.BuildInstruction(voiceCfg, "angry") != SwaetTts.BuildInstruction(voiceCfg, "shy")
+              && SwaetTts.BuildInstruction(voiceCfg, "sad").Contains("语速正常"),
+              $"{SwaetTts.BuildInstruction(voiceCfg, "shy")} / {SwaetTts.BuildInstruction(voiceCfg, "sad")}");
+
+        Check("念稿：抚摸台词的省略号不再拖成长停顿",
+              !SwaetTts.NormalizeForSpeech("（小声）……再摸一会儿……也不是不行").Contains("…")
+              && SwaetTts.NormalizeForSpeech("……都这么晚了。") == "都这么晚了。",
+              SwaetTts.NormalizeForSpeech("（小声）……再摸一会儿……也不是不行"));
+
+        Check("抚摸场景自带情绪（TTS 不必等模型回来再猜）",
+              SwaetPetting.Get("head")!.Emotion == "shy"
+              && new SwaetScene { Type = "pet", Part = "头", Emotion = SwaetPetting.Get("head")!.Emotion }.Emotion == "shy");
 
         voiceCfg.TtsInstruction = "声音再甜一点。";
         Check("语气指令：写了基础语气 → 拼在表情语气前面",

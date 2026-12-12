@@ -611,7 +611,11 @@ class TestMain
         string key = ReadKeyFromOcPy();
         if (string.IsNullOrWhiteSpace(key))
         {
-            Check("从 oc.py 读取 API Key", false, "没读到");
+            // CI 上没有本机的 oc.py；本地缺 Key 仍然要报出来。
+            if (Environment.GetEnvironmentVariable("CI") == "true")
+                Console.WriteLine("  [SKIP] CI 上没有本机 oc.py，跳过真实接口调用");
+            else
+                Check("从 oc.py 读取 API Key", false, "没读到");
         }
         else
         {

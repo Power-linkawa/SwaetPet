@@ -1,0 +1,44 @@
+name: Bug report
+description: 哪里坏了 / 哪里不对
+title: "[bug] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        贴日志前先删掉 API Key、账号名、本机路径这些内容。
+
+  - type: input
+    id: version
+    attributes:
+      label: 插件版本
+      placeholder: 0.7.2
+
+  - type: input
+    id: osu
+    attributes:
+      label: osu!lazer 版本
+      placeholder: 2026.916.0
+
+  - type: textarea
+    id: what
+    attributes:
+      label: 发生了什么
+      description: 实际看到的现象，和你想的不一样在哪。
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 怎么复现
+      description: 操作顺序；能稳定复现最好。
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志 / 截图
+      description: osu! 的 runtime.log 里搜 `[swaet]`；截图请遮掉账号、API Key。
+      render: text

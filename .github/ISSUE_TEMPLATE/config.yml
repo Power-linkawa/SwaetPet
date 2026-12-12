@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 使用说明
+    url: https://github.com/Power-linkawa/SwaetPet/blob/main/说明.md
+    about: 安装、设置、排错先看这里。

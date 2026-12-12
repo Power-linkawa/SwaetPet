@@ -1,0 +1,24 @@
+name: build
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build plugin
+        run: dotnet build .\SwaetPet\SwaetPet.csproj -c Release
+
+      - name: Build tests
+        run: dotnet build .\测试\SwaetTest.csproj -c Debug
+
+      - name: Run logic tests
+        run: .\测试\bin\Debug\net10.0\SwaetTest.exe

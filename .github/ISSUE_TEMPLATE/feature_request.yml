@@ -1,0 +1,18 @@
+name: Feature request
+description: 想要她多做点什么 / 少做点什么
+title: "[feature] "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: 你想要什么
+      description: 一句话说清；有具体场景更好。
+    validations:
+      required: true
+
+  - type: textarea
+    id: why
+    attributes:
+      label: 为什么
+      description: 现在哪里不方便 / 哪个场景缺了它。

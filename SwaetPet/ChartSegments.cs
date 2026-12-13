@@ -123,8 +123,9 @@ namespace SwaetPet
             /// <summary>这张图有没有休息段（没有很正常）。</summary>
             public bool HasRest => Segments.Exists(s => s.IsRest);
 
-            /// <summary>当前毫秒是不是落在休息段里。</summary>
-            public bool IsRestAt(double timeMs) => At(timeMs)?.IsRest == true;
+            /// <summary>当前毫秒是不是落在休息段里（边界外不算，别把开头/收尾外推段当休息）。</summary>
+            public bool IsRestAt(double timeMs) =>
+                Segments.Any(s => s.IsRest && timeMs >= s.StartMs && timeMs <= s.EndMs);
 
             /// <summary>整张图的走向（不带数字）。</summary>
             public string Shape = "";

@@ -38,7 +38,8 @@ namespace SwaetTest
                 Index = 1, StartMs = 0, EndMs = 20_000, Role = "开场常规",
                 Pattern = "轻切 Jumpstream", PatternPlain = "双押夹在单点里的切",
                 Family = "切", Sub = "轻切", English = "Jumpstream",
-                Evaluation = "双押夹在单点里，手要提前抬", Feel = "双押夹在单点里，手要提前抬",
+                Evaluation = "双押夹在单点里，手要提前抬", Demand = "换手要快",
+                Feel = "双押夹在单点里，手要提前抬",
                 Star = 4.7, DeltaFromMap = -0.5, Nps = 7.8, LnRatio = 0.05, ChordRatio = 0.42,
             });
 
@@ -47,7 +48,8 @@ namespace SwaetTest
                 Index = 2, StartMs = 20_000, EndMs = 45_000, Role = "中段偏难",
                 Pattern = "强切 Handstream", PatternPlain = "三押连成一片的切",
                 Family = "切", Sub = "强切", English = "Handstream",
-                Evaluation = "三押连着来，一只手要同时管两列", Feel = "三押连着来，一只手要同时管两列",
+                Evaluation = "三押连着来，一只手要同时管两列", Demand = "手型容易卡",
+                Feel = "三押连着来，一只手要同时管两列",
                 Star = 5.6, DeltaFromMap = 0.4, Nps = 9.4, LnRatio = 0.08, ChordRatio = 0.71,
             });
 
@@ -56,7 +58,8 @@ namespace SwaetTest
                 Index = 3, StartMs = 45_000, EndMs = 70_000, Role = "收尾高压",
                 Pattern = "纵连 Longjacks", PatternPlain = "同一列连着敲",
                 Family = "叠", Sub = "纵连", English = "Longjacks",
-                Evaluation = "同列连着敲，手指会僵", Feel = "同列连着敲，手指会僵",
+                Evaluation = "同列连着敲，手指会僵", Demand = "手指耐力吃紧",
+                Feel = "同列连着敲，手指会僵",
                 Star = 6.1, DeltaFromMap = 0.9, Nps = 10.2, LnRatio = 0.02, ChordRatio = 0.55,
             });
 
@@ -156,15 +159,17 @@ namespace SwaetTest
                   all ?? "(null)");
 
             // 5) 区域材料：现在这段 / 接下来这段。
-            Check("现在这段：给的是区域 + 键型 + 难在哪",
+            Check("现在这段：给的是区域 + 键型 + 一句判断（不解释键型）",
                   result.DescribeNow(12_000).Contains("现在这段")
-                  && result.DescribeNow(12_000).Contains("双押夹在单点里"),
+                  && result.DescribeNow(12_000).Contains("换手要快")
+                  && !result.DescribeNow(12_000).Contains("双押夹在单点里"),
                   result.DescribeNow(12_000));
 
             Check("接下来这段：预读下一段的键型（不是泛泛的双押）",
                   result.DescribeUpcoming(12_000).Contains("接下来这段")
                   && result.DescribeUpcoming(12_000).Contains("强切 Handstream")
-                  && result.DescribeUpcoming(12_000).Contains("一只手要同时管两列"),
+                  && result.DescribeUpcoming(12_000).Contains("手型容易卡")
+                  && !result.DescribeUpcoming(12_000).Contains("一只手要同时管两列"),
                   result.DescribeUpcoming(12_000));
 
             Check("接下来这段：离太远就先不给（避免整局都在预告）",
@@ -188,6 +193,31 @@ namespace SwaetTest
                   && !SwaetRemarkGate.AsksPatternOnly("分段 rework 呢"),
                   "AsksPatternOnly");
 
+            // 评论里只准说「吃手型 / 耐力」，不准再把键型拆开解释（用户 2026-12-13）。
+            string hsDemand = PatternNames.DemandOf(new PatternNames.Info("切", "强切", "Handstream",
+                                                                          "三押连成一片的切",
+                                                                          "三押连着来，一只手要同时管两列"));
+            string ljDemand = PatternNames.DemandOf(new PatternNames.Info("叠", "纵连", "Longjacks",
+                                                                          "同一列连着敲",
+                                                                          "同列连着敲，手指会僵"));
+
+            Check("键型判断：只说吃手型 / 耐力，不解释键型是什么",
+                  hsDemand.Contains("手型") && ljDemand.Contains("耐力")
+                  && !hsDemand.Contains("三押") && !hsDemand.Contains("一只手")
+                  && !ljDemand.Contains("同列连着敲"),
+                  $"{hsDemand} / {ljDemand}");
+
+            string wholeMapPattern = MapDifficulty.SpeakPatternSummary(new MapDifficultyReport
+            {
+                MapName = "测试曲", PatternTags = "LN（面） + tech（技）", PatternDetail = "Jumpstream 53.5%",
+            });
+
+            Check("整图键型：代码兜底也只报键型，不报难度",
+                  wholeMapPattern.Contains("LN（面） + tech（技）")
+                  && !wholeMapPattern.Contains("rework", StringComparison.OrdinalIgnoreCase)
+                  && !wholeMapPattern.Contains('%'),
+                  wholeMapPattern);
+
             Check("闸门：问键型时念 rework / 段星 / 百分比要能被认出来",
                   SwaetRemarkGate.DumpsNumbers("这段 rework 5.737")
                   && SwaetRemarkGate.DumpsNumbers("段星 5.6，NPS 9.4")
@@ -210,8 +240,8 @@ namespace SwaetTest
             {
                 Type = "aim", Song = "测试曲", Difficulty = "Insane", Stars = 5.2,
                 Combo = 320, Acc = 99.12, Miss = 0, HasJudged = true,
-                SegmentLine = "现在这段：强切 Handstream——三押连着来，一只手要同时管两列",
-                UpcomingLine = "接下来这段：纵连 Longjacks——同列连着敲，手指会僵",
+                SegmentLine = "现在这段：强切 Handstream，手型容易卡",
+                UpcomingLine = "接下来这段：纵连 Longjacks，手指耐力吃紧",
             });
 
             Check("抓准：场景里明确「这局在抓准」+ 接下来这段的键型",
@@ -247,10 +277,27 @@ namespace SwaetTest
                       && brain.Contains("SwaetRemarkGate.DumpsNumbers(reply?.Text)"),
                       "SwaetBrain.Chat");
 
+                Check("聊天：问整图键型也不带难度（不要求命中「分段」）",
+                      brain.Contains("bool asksPatternOnly = SwaetRemarkGate.AsksPatternOnly(text);")
+                      && !brain.Contains("asksSegments && SwaetRemarkGate.AsksPatternOnly"),
+                      "SwaetBrain.Chat");
+
+                Check("场景：refresh / buildScene 共用同一份键型材料",
+                      watcher.Contains("private void applyPatternMaterial")
+                      && watcher.Split("applyPatternMaterial(scene)").Length - 1 >= 2,
+                      "GameplayWatcher.applyPatternMaterial");
+
                 Check("聊天：分段材料分「键型 / 数字」两种口径",
                       map.Contains("DescribeSegmentsForData(MapDifficultyReport r, bool includeNumbers")
                       && map.Contains("ChartSegments.AsksCurrentSegment(userText)"),
                       "MapDifficulty.DescribeSegmentsForData");
+
+                string idle = File.ReadAllText(Path.Combine(src, "SwaetIdle.cs"));
+
+                Check("选歌：问键型时不再把整行难度数据摆给她",
+                      idle.Contains("DescribeSelectedMap(bool includeDifficulty")
+                      && brain.Contains("DescribeSelectedMap(includeDifficulty: !asksPatternOnly"),
+                      "SwaetIdle.DescribeSelectedMap");
             }
 
             return (pass, fail);

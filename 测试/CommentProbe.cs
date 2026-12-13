@@ -75,8 +75,8 @@ namespace SwaetTest
                         Acc = 99.12,
                         Miss = 0,
                         HasJudged = true,
-                        SegmentLine = "现在这段：强切 Handstream——三押连着来，一只手要同时管两列",
-                        UpcomingLine = "接下来这段：纵连 Longjacks——同列连着敲，手指会僵",
+                        SegmentLine = "现在这段：强切 Handstream，手型容易卡",
+                        UpcomingLine = "接下来这段：纵连 Longjacks，手指耐力吃紧",
                     },
                     _ => new SwaetScene
                     {

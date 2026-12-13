@@ -861,7 +861,11 @@ namespace SwaetPet
         /// 在选歌界面问「这张图的数据」，她手上什么都没有，只能打岔或瞎编。
         /// 这里把「当前选中的谱面信息 + 榜单 + 键型（算好了才有）」拼成一段给她。
         /// </summary>
-        public string DescribeSelectedMap()
+        /// <param name="includeDifficulty">
+        /// 要不要把整行难度数据（rework / 米档 / 面档 / 占比 / 键型）一起给她。
+        /// 他只问「这张图什么键型」时传 false —— 有那行她就会顺手念，答非所问。
+        /// </param>
+        public string DescribeSelectedMap(bool includeDifficulty = true)
         {
             try
             {
@@ -885,9 +889,9 @@ namespace SwaetPet
 
                 // ⚠️ 难度行必须和「现在这张图」对得上才给她：`report` 就是带粘性缓存踩过的那处
                 //    （真机 2026-10-02 15:20），这里再核一次指纹 —— 宁可少给一行，也不许给旧图的数。
-                if (difficultyText.Length > 0 && CurrentDifficulty != null)
+                if (includeDifficulty && difficultyText.Length > 0 && CurrentDifficulty != null)
                     sb.Append('\n').Append(difficultyText);
-                else if (difficultyText.Length > 0)
+                else if (includeDifficulty && difficultyText.Length > 0)
                     SwaetLog.Warn("[键型] 手里的难度行不是现在这张图的 → 这次不给她（免得她拿旧数据答）");
 
                 return sb.ToString();

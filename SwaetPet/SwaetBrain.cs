@@ -1385,6 +1385,7 @@ namespace SwaetPet
                 bool missed = !string.IsNullOrEmpty(rawUserText)
                               && SwaetRemarkGate.AsksForDifficulty(rawUserText)
                               && !SwaetRemarkGate.AsksAboutSegments(rawUserText)
+                              && !SwaetRemarkGate.AsksPatternOnly(rawUserText)
                               && !SwaetRemarkGate.RecitesData(reply?.Text);
 
                 // ★ 「他问的是**能不能打**，她却无脑念了一遍 rework 数据」（用户 2026-10-03 截图）。
@@ -1584,6 +1585,7 @@ namespace SwaetPet
                 bool missedAgain = !string.IsNullOrEmpty(rawUserText)
                                    && SwaetRemarkGate.AsksForDifficulty(rawUserText)
                                    && !SwaetRemarkGate.AsksAboutSegments(rawUserText)
+                                   && !SwaetRemarkGate.AsksPatternOnly(rawUserText)
                                    && !SwaetRemarkGate.RecitesData(retry?.Text);
                 bool dumpedOnJudgementAgain = judgement && report != null
                                               && MapDifficulty.MissingItems(retry?.Text, report).Count <= 2;
@@ -2289,7 +2291,8 @@ namespace SwaetPet
             // ★ 2026-12-13：问「这段什么键型」时**只给键型**，不给难度数字。
             //   以前这里一问分段就把带段星/NPS/LN% 的详细表塞进去，还写死「逐段报键型 + 段难度」，
             //   她自然把整份 rework 数据念出来（用户实锤）。
-            bool asksPatternOnly = asksSegments && SwaetRemarkGate.AsksPatternOnly(text);
+            //   ⚠️ 不要求同时命中 `AsksAboutSegments`：他问「这张图什么键型」时也不能把难度行摆出来。
+            bool asksPatternOnly = SwaetRemarkGate.AsksPatternOnly(text);
 
             string context = includeMapContext
                 ? SwaetPlugin.Instance.Watcher?.DescribeCurrentContext(includeKeyTerms: true,
@@ -2348,7 +2351,7 @@ namespace SwaetPet
             // ★ 2026-12-13：打图时**不要**再叠一份「选中的这张图」——那份带整行难度数据，
             //   问「这段什么键型」时会把 rework 数字又塞回上下文里。
             string selected = includeMapContext && SwaetPlugin.Instance.Watcher?.InGameplay != true
-                ? SwaetPlugin.Instance.Idle?.DescribeSelectedMap() ?? ""
+                ? SwaetPlugin.Instance.Idle?.DescribeSelectedMap(includeDifficulty: !asksPatternOnly) ?? ""
                 : "";
 
             if (selected.Length > 0)

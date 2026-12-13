@@ -33,7 +33,7 @@ dotnet build .\测试\SwaetTest.csproj -c Debug
 .\测试\bin\Debug\net10.0\SwaetTest.exe
 ```
 
-- 无参数跑完整逻辑测试；当前基线 **1058 / 1058**。
+- 无参数跑完整逻辑测试；当前基线 **1063 / 1063**。
 - 调试入口：`prompt` / `sim` / `human` / `quality` / `chat` / `agent` / `live` / `think` / `map`（见 `测试/TestMain.cs`）。
 - `agent "问题"` 不启动游戏，直接跑她自己的工具循环（真实模型 + 真实搜索 + 网页）。
 - 改行为 / 预算 / 提示词时，必须补或改对应 `Check(...)`，并跑完整测试。
@@ -69,8 +69,9 @@ AGENTS.md                 本文件
 - 检索由她自己决定：`SwaetAgent` 工具循环（`search` / `fetch` / `info`），不要改回“插件先按关键词搜好、再塞 canned 结果”。
 - 本地账号 / 谱库 / 当前图 / 曲库是素材，不是预先写好的答案；代码模板只做接口失败兜底。
 - 问难度 / 分段 / 键型时，数据必须来自 `MapDifficulty` / `ChartSegments` / `GameplayWatcher`，不许模型自己编。
-- 问「这段什么键型」只给**这一段**的键型 + 手感（`DescribeNow`），不给 rework / 段星 / NPS / 百分比；
-  数字只在明确问难度 / 星数时走 `DescribeDetailed`。出口由 `SwaetRemarkGate.DumpsNumbers` 兜底。
+- 问「这段什么键型」只给**这一段**的键型 + 一句判断（`DescribeNow` / `PatternNames.DemandOf`），
+  不解释键型是什么、不报 rework / 段星 / NPS / 百分比；数字只在明确问难度 / 星数时走 `DescribeDetailed`。
+  出口由 `SwaetRemarkGate.DumpsNumbers` 兜底。
 - 干净局（miss ≤ 1 / acc 高）走 `aim`「抓准」场景：评的是**下一段区域键型**（`DescribeUpcoming`），
   不是「双押 / 三押 / 纵连」这种没指向的词；`SwaetMind.Salience("aim")` 比普通 `pattern` 高。
 - 分段键型的英文名 / 分支名必须来自 `PatternDiff`；中文映射和“这段难在哪”在 `PatternNames`，不要手写新分类法。

@@ -208,23 +208,7 @@ namespace SwaetPet
 
                 if (scene.Type is "pattern" or "aim")
                 {
-                    try
-                    {
-                        double nowMs = LivePlaySeconds * 1000.0;
-                        scene.PatternNow = "";
-
-                        if (scene.Type == "pattern")
-                            scene.SegmentLine = report?.Segments?.DescribeArrival(nowMs) ?? scene.SegmentLine;
-                        else
-                        {
-                            scene.SegmentLine = report?.Segments?.DescribeNow(nowMs) ?? scene.SegmentLine;
-                            scene.UpcomingLine = report?.Segments?.DescribeUpcoming(nowMs) ?? scene.UpcomingLine;
-                        }
-                    }
-                    catch
-                    {
-                        // 忽略
-                    }
+                    applyPatternMaterial(scene);
                 }
 
                 scene.LevelNote = buildLevelNote(scene);
@@ -1574,6 +1558,59 @@ namespace SwaetPet
         /// </summary>
         private static double normaliseAcc(double acc) => acc <= 1.0001 ? acc * 100 : acc;
 
+        /// <summary>
+        /// 把键型材料装进场景（整图标签 / 当前区域键型 / 换段材料）。
+        ///
+        /// 2026-12-13 收成一处：以前 `refresh` 和 `buildScene` 各写一遍，
+        /// 结果一边改了另一边忘（aim 的「接下来这段」就漏过）；现在两边都调这里。
+        /// 评论里**只给区域键型 + 一句判断**，不再塞「双押多 / 纵连多」这种整图标签。
+        /// </summary>
+        private void applyPatternMaterial(SwaetScene scene)
+        {
+            try
+            {
+                double nowMs = LivePlaySeconds * 1000.0;
+
+                if (pattern != null)
+                {
+                    scene.Pattern = pattern.Describe();
+
+                    // 整张图的分段走向（不带数字）：只当背景，不许背表。
+                    string shape = report?.Segments?.DescribeForComment() ?? "";
+
+                    if (shape.Length > 0)
+                        scene.Pattern = scene.Pattern.Length > 0 ? scene.Pattern + "\n" + shape : shape;
+                }
+
+                scene.PatternNow = "";
+
+                if (scene.Type == "pattern")
+                {
+                    scene.SegmentLine = report?.Segments?.DescribeArrival(nowMs) ?? "";
+                }
+                else if (scene.Type == "aim")
+                {
+                    scene.SegmentLine = report?.Segments?.DescribeNow(nowMs) ?? "";
+                    scene.UpcomingLine = report?.Segments?.DescribeUpcoming(nowMs) ?? "";
+                }
+                else
+                {
+                    // 其它评论（section / accrise / daily…）也给当前区域键型；
+                    // 没有分段数据时才退回整图的「现在很密 / 双押多」。
+                    string segmentNow = report?.Segments?.DescribeNow(nowMs) ?? "";
+
+                    if (segmentNow.Length > 0)
+                        scene.PatternNow = "（" + segmentNow + "）";
+                    else if (pattern != null)
+                        scene.PatternNow = pattern.DescribeCurrent(nowMs);
+                }
+            }
+            catch
+            {
+                // 分段还没算好 / 换图 → 这一条就当没有键型材料
+            }
+        }
+
         private SwaetScene buildScene(string type, int milestone = 0, int combo = 0, double acc = 0,
                                       int miss = 0, double hp = 1, double valueBefore = 0)
         {
@@ -1665,58 +1702,8 @@ namespace SwaetPet
                 // 忽略
             }
 
-            // ---- 键型（jack / speed / stamina / LN / technical / HB…）----
-            if (pattern != null)
-            {
-                scene.Pattern = pattern.Describe();
-
-                try
-                {
-                    scene.PatternNow = pattern.DescribeCurrent(LivePlaySeconds * 1000.0);
-                }
-                catch
-                {
-                    // 忽略
-                }
-
-                // ★ 整张图的分段走向（不带数字）：主动评论可以自然提一句，但不许背分段表。
-                string segmentShape = report?.Segments?.DescribeForComment() ?? "";
-
-                if (segmentShape.Length > 0)
-                    scene.Pattern = scene.Pattern.Length > 0 ? scene.Pattern + "\n" + segmentShape : segmentShape;
-
-                try
-                {
-                    string segmentNow = report?.Segments?.DescribeAt(LivePlaySeconds * 1000.0) ?? "";
-
-                    if (segmentNow.Length > 0)
-                        scene.PatternNow = scene.PatternNow.Length > 0
-                            ? scene.PatternNow + "\n" + segmentNow
-                            : segmentNow;
-                }
-                catch
-                {
-                    // 忽略
-                }
-
-                // ★ 2026-12-12：键型段落「落下」事件 —— 只给这一段的具体材料，
-                //   不再叠一份「现在这段」给模型，避免同一句说两遍。
-                if (type == "pattern")
-                {
-                    scene.SegmentLine = report?.Segments?.DescribeArrival(LivePlaySeconds * 1000.0) ?? "";
-                    scene.PatternNow = "";
-                }
-
-                // ★ 2026-12-13：抓准局 —— 给「现在这段」+「接下来这段」的键型和难点，
-                //   她照着说这一局具体难在哪，而不是泛泛一句「双押多」。
-                if (type == "aim")
-                {
-                    double nowMs = LivePlaySeconds * 1000.0;
-                    scene.SegmentLine = report?.Segments?.DescribeNow(nowMs) ?? "";
-                    scene.UpcomingLine = report?.Segments?.DescribeUpcoming(nowMs) ?? "";
-                    scene.PatternNow = "";
-                }
-            }
+            // ---- 键型材料（整图标签 / 当前区域键型 / 换段材料）----
+            applyPatternMaterial(scene);
 
             // ★ 他自报的水平 + 这张图对他难不难 + 这局成绩在他水平里算什么。
             //   用户 2026-10-02 改要求：**允许他看出她拿这个当尺子**（以前是"不许让他看出来"）。

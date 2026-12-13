@@ -87,6 +87,12 @@ namespace SwaetPet
             public string Evaluation = "";
 
             /// <summary>
+            /// 这一段**吃玩家什么**（手型 / 耐力 / 换手 / 读谱）。评论只准用这个，
+            /// 不用 <see cref="Evaluation"/> 那种键型解释（用户 2026-12-13）。
+            /// </summary>
+            public string Demand = "";
+
+            /// <summary>
             /// 这一段单独的近似档位：整图档位按「段星 − 整图星」平移得到（不是拿段星直接查表）。
             /// 面 / HB 段留空（不查米表）。
             /// </summary>
@@ -125,7 +131,7 @@ namespace SwaetPet
 
                 foreach (var seg in Segments)
                     sb.Append("- 第").Append(seg.Index).Append("段（").Append(Clock(seg.StartSeconds))
-                      .Append(" 左右）：").Append(seg.PatternPlain).Append('，')
+                      .Append(" 左右）：").Append(patternName(seg)).Append('，')
                       .Append(backgroundFeel(seg)).Append('\n');
 
                 if (Shape.Length > 0)
@@ -153,10 +159,9 @@ namespace SwaetPet
                 {
                     sb.Append("第").Append(seg.Index).Append("段 ")
                       .Append(Clock(seg.StartSeconds)).Append('–').Append(Clock(seg.EndSeconds))
-                      .Append("｜").Append(seg.Role).Append('｜').Append(seg.Pattern)
-                      .Append(seg.English.Length > 0 ? $"（{seg.English}）" : "")
+                      .Append("｜").Append(seg.Role).Append('｜').Append(patternName(seg))
                       .Append(seg.DanLabel.Length > 0 ? "｜≈" + seg.DanLabel : "")
-                      .Append("｜").Append(seg.Evaluation)
+                      .Append("｜").Append(demandOf(seg))
                       .Append("｜rework ").Append(seg.Star.ToString("F3", CultureInfo.InvariantCulture))
                       .Append("（整图 ").Append(MapStar.ToString("F3", CultureInfo.InvariantCulture))
                       .Append("，").Append(DeltaText(seg.DeltaFromMap)).Append("）")
@@ -186,7 +191,7 @@ namespace SwaetPet
             /// 只有命中特定问法才进上下文，看起来就像「接收到特定问题才产生特定回答」。
             ///
             /// 所以这份表**只要当前有谱面报告就进聊天上下文**：
-            ///   • 每段只有「段号 + 时间 + 角色 + 键型 + 这段难在哪」；
+            ///   • 每段只有「段号 + 时间 + 角色 + 键型 + 一句判断」；
             ///   • **不带**段星数 / NPS / LN% / 档位 —— 他问的是「这段什么键型」，
             ///     以前把这些数字一起塞进来，她就整段 rework 数据照念（2026-12-13 实锤）；
             ///   • 数字另走 <see cref="DescribeDetailed"/>，只在他明确问难度/星数时才给；
@@ -206,8 +211,8 @@ namespace SwaetPet
                 {
                     sb.Append("第").Append(seg.Index).Append("段 ")
                       .Append(Clock(seg.StartSeconds)).Append('–').Append(Clock(seg.EndSeconds))
-                      .Append("｜").Append(seg.Role).Append('｜').Append(patternOf(seg))
-                      .Append("｜").Append(seg.Evaluation)
+                      .Append("｜").Append(seg.Role).Append('｜').Append(patternName(seg))
+                      .Append("｜").Append(demandOf(seg))
                       .Append('\n');
                 }
 
@@ -233,7 +238,7 @@ namespace SwaetPet
                 if (seg == null)
                     return "";
 
-                return "现在这段：" + patternOf(seg) + "——" + seg.Evaluation;
+                return "现在这段：" + commentPattern(seg);
             }
 
             /// <summary>
@@ -253,7 +258,7 @@ namespace SwaetPet
                 if (next.StartMs - timeMs > withinSeconds * 1000)
                     return "";
 
-                return "接下来这段：" + patternOf(next) + "——" + next.Evaluation;
+                return "接下来这段：" + commentPattern(next);
             }
 
             /// <summary>当前段之后的那一段（没有就 null）。</summary>
@@ -298,9 +303,9 @@ namespace SwaetPet
                         continue;
 
                     if (!includeData)
-                        return $"（现在这段：{seg.Pattern}，{seg.Evaluation}）";
+                        return $"（现在这段：{patternName(seg)}，{demandOf(seg)}）";
 
-                    return $"（现在这段：{seg.Pattern}（{seg.PatternPlain}），{seg.Evaluation}；"
+                    return $"（现在这段：{patternName(seg)}，{demandOf(seg)}；"
                            + (seg.DanLabel.Length > 0 ? $"单独定级 ≈ {seg.DanLabel}，" : "")
                            + $"段星 {seg.Star.ToString("F2", CultureInfo.InvariantCulture)}"
                            + $"（整图 {MapStar.ToString("F2", CultureInfo.InvariantCulture)}，{DeltaText(seg.DeltaFromMap)}）"
@@ -339,15 +344,7 @@ namespace SwaetPet
 
                 var sb = new StringBuilder();
                 sb.Append($"第 {seg.Index}/{Segments.Count} 段（{Clock(seg.StartSeconds)} 起）：")
-                  .Append(seg.Pattern);
-
-                if (seg.English.Length > 0 && !seg.Pattern.Contains(seg.English, StringComparison.Ordinal))
-                    sb.Append("（").Append(seg.English).Append("）");
-
-                sb.Append("——").Append(seg.Evaluation);
-
-                if (seg.DanLabel.Length > 0)
-                    sb.Append("；这一段单独算 ≈ ").Append(seg.DanLabel);
+                  .Append(commentPattern(seg));
 
                 return sb.ToString();
             }
@@ -472,7 +469,7 @@ namespace SwaetPet
             private string describeCurrent(Segment seg, bool includeData, bool justNow)
             {
                 string s = (justNow ? "刚刚这段" : "现在这段")
-                           + "是" + patternOf(seg) + "，" + seg.Feel;
+                           + "是" + commentPattern(seg);
 
                 if (includeData)
                     s += "；单独算大概 " + seg.Star.ToString("F2", CultureInfo.InvariantCulture) + " 星";
@@ -500,33 +497,37 @@ namespace SwaetPet
             private string describeShape()
             {
                 if (Segments.Count == 1)
-                    return trimSentence("这张图基本就一段，" + patternOf(Segments[0]) + "，" + Segments[0].Feel);
+                    return trimSentence("这张图基本就一段，" + commentPattern(Segments[0]));
 
                 string shape = string.IsNullOrWhiteSpace(Shape) ? "段落起伏不算大" : Shape.Trim().TrimEnd('。');
 
                 return "这张图大概分 " + Segments.Count + " 段，" + shape + "。你想问哪段？";
             }
 
-            /// <summary>社区术语 + 大白话（两者相同就只留一个）。</summary>
-            private static string patternOf(Segment seg)
+            /// <summary>
+            /// **只要键型名**（评论 / 分段备查用）—— 后面不跟「三押连成一片」这种科普。
+            /// 用户 2026-12-13：玩家知道什么是强切、纵连，不用她解释。
+            /// </summary>
+            private static string patternName(Segment seg) =>
+                string.IsNullOrWhiteSpace(seg.Pattern) ? (seg.PatternPlain.Length > 0 ? seg.PatternPlain : "说不清") : seg.Pattern;
+
+            /// <summary>「键型名，吃玩家什么」——评论里的「这段是 X，怎么样」。</summary>
+            private static string commentPattern(Segment seg)
             {
-                string pattern = string.IsNullOrWhiteSpace(seg.Pattern) ? seg.PatternPlain : seg.Pattern;
+                string name = patternName(seg);
+                string demand = demandOf(seg);
 
-                if (string.IsNullOrWhiteSpace(pattern))
-                    return "说不清";
-
-                if (string.IsNullOrWhiteSpace(seg.PatternPlain)
-                    || seg.PatternPlain == seg.Pattern
-                    || pattern.Contains(seg.PatternPlain, StringComparison.Ordinal))
-                    return pattern;
-
-                return pattern + "（" + seg.PatternPlain + "）";
+                return string.IsNullOrWhiteSpace(demand) ? name : name + "，" + demand;
             }
+
+            /// <summary>这一段吃玩家什么（没有就用旧手感句兜底）。</summary>
+            private static string demandOf(Segment seg) =>
+                string.IsNullOrWhiteSpace(seg.Demand) ? seg.Feel : seg.Demand;
 
             private string describeOne(Segment seg, string prefix, bool includeData)
             {
                 string s = $"{prefix}第 {seg.Index} 段（{Clock(seg.StartSeconds)}–{Clock(seg.EndSeconds)}）："
-                           + $"{seg.Role}，{patternOf(seg)}，{seg.Feel}";
+                           + $"{seg.Role}，{commentPattern(seg)}";
 
                 if (includeData)
                     s += "；单独算大概 " + seg.Star.ToString("F2", CultureInfo.InvariantCulture)
@@ -571,7 +572,7 @@ namespace SwaetPet
 
             private string backgroundFeel(Segment seg)
             {
-                string feel = seg.Feel;
+                string feel = demandOf(seg);
 
                 if (seg.Role.Contains("高压", StringComparison.Ordinal))
                     feel += "，这一段最吃手";
@@ -1418,6 +1419,7 @@ namespace SwaetPet
             seg.Pattern = PatternNames.Label(info);
             seg.PatternPlain = info.Plain;
             seg.Evaluation = info.Eval;
+            seg.Demand = PatternNames.DemandOf(info);
             seg.Feel = info.Eval;
         }
 
@@ -1574,7 +1576,9 @@ namespace SwaetPet
                 return "";
 
             if (segments.Count == 1)
-                return $"整张都是{segments[0].PatternPlain}，{segments[0].Feel}。";
+                return $"整张都是{nameOf(segments[0])}，{segments[0].Demand}。";
+
+            static string nameOf(Segment s) => string.IsNullOrWhiteSpace(s.Pattern) ? s.PatternPlain : s.Pattern;
 
             var max = segments.OrderByDescending(s => s.Star).First();
             var first = segments[0];
@@ -1586,22 +1590,22 @@ namespace SwaetPet
                               : "难度起伏不算大";
 
             var sb = new StringBuilder();
-            sb.Append("开头").Append(first.PatternPlain);
+            sb.Append("开头").Append(nameOf(first));
 
             if (max.Index == last.Index)
             {
                 // 收尾就是最凶的一段：不要再在后面重复一遍「收尾…」。
-                sb.Append("，").Append(last.Role).Append("（").Append(last.PatternPlain).Append("）最吃力");
+                sb.Append("，").Append(last.Role).Append("（").Append(nameOf(last)).Append("）最吃力");
             }
             else if (max.Index == first.Index)
             {
                 sb.Append("，最吃力的就是开头这一段");
-                sb.Append("，收尾").Append(last.PatternPlain);
+                sb.Append("，收尾").Append(nameOf(last));
             }
             else
             {
-                sb.Append("，").Append(max.Role).Append("（").Append(max.PatternPlain).Append("）最吃力");
-                sb.Append("，收尾").Append(last.PatternPlain);
+                sb.Append("，").Append(max.Role).Append("（").Append(nameOf(max)).Append("）最吃力");
+                sb.Append("，收尾").Append(nameOf(last));
             }
 
             sb.Append("；").Append(trendText).Append("。");

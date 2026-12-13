@@ -614,8 +614,9 @@ namespace SwaetPet
             if (r.Segments != null && r.Segments.Segments.Count > 0)
                 sb.Append('\n').Append(r.Segments.DescribeBackground());
 
-            sb.Append("。他问难度/段位/键型时，上面这几项**全都要报**（**原样报**：数字照抄、档位名照抄、键型照抄），"
+            sb.Append("。他问**难度/段位**时，上面这几项**全都要报**（**原样报**：数字照抄、档位名照抄、键型照抄），"
                       + "不许修饰、不许凑整、不许只报一项；"
+                      + "他**只问键型**时，就只报键型那一项（`PatternTags`），别顺带念难度 / 占比；"
                       + "他追问某种键型（「有没有 trill / jumpstream 多少」）就**照着键型明细里的数字答**，"
                       + "明细里没有的项目就说没有/没算出来，**不许自己加**；"
                       // ⚠️ 实测（2026-10-02 离线聊天）：问「jumpstream 占多少」，她拿近似的 **Jumptrill 13.6%** 顶了
@@ -672,7 +673,8 @@ namespace SwaetPet
                     line = r.Segments.DescribeAt(nowMs.Value);
 
                 sb.Append(line).Append('\n');
-                sb.Append("（回答形状：先说「这段是……（键型）」，再补一句「……（具体难在哪）」。")
+                sb.Append("（回答形状：先说「这段是……（键型）」，再补一句**你的判断**（手型 / 耐力 / 换手 / 读谱）。")
+                  .Append("**不要解释这个键型是什么，也不要拆成「三押 / 双押」**；")
                   .Append("**不要**报段号、时间、难度数字，也别把整张分段表念一遍；")
                   .Append("他问的是眼前这段，就只说这一段。1~2 句。）");
             }
@@ -872,6 +874,20 @@ namespace SwaetPet
         }
 
         /// <summary>
+        /// 他问**整图键型**（「这张图什么键型」）时的代码兜底：只报键型标签，不报难度。
+        /// 用户 2026-12-13：「说键型怎么还要解释」——这里连解释都不给，只给分类名。
+        /// </summary>
+        public static string SpeakPatternSummary(MapDifficultyReport r)
+        {
+            string tags = r.PatternTags?.Trim() ?? "";
+
+            if (tags.Length == 0)
+                return "（凑近屏幕）这张图的键型我这边还没算出来，等它算完再说。";
+
+            return $"（凑近屏幕）这张图的键型是 {tags}。";
+        }
+
+        /// <summary>
         /// 他问某个键型时，代码给出的确定性回答（从**和卡片同源**的键型明细里把那一项抄出来）。
         /// 明细里没有他问的那个 → 返回 null。
         /// </summary>
@@ -999,6 +1015,11 @@ namespace SwaetPet
             //   （除非他同时明说要难度/段位 —— 那种情况按数据问句处理）
             if (SwaetRemarkGate.AsksJudgement(userText) && !fullReport)
                 return PlayerLevel.AnswerJudgement(report, self);
+
+            // ★ 他问的是整图键型（不是难度）→ 只报键型标签，别把五项报告倒出来。
+            //   （分段问句在上面已经被 `Segments.Answer` 接走了。）
+            if (!fullReport && report != null && SwaetRemarkGate.AsksPatternOnly(userText))
+                return SpeakPatternSummary(report);
 
             // ★ 他问的是某个具体键型 → 照卡片同源的明细报那一项（别用"挺多的"糊过去）
             if (!fullReport && report != null && AsksAboutPattern(userText, report))

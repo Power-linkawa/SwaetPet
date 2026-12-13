@@ -578,12 +578,12 @@ class TestMain
         var patternScene = Persona.BuildScene(new SwaetScene
         {
             Type = "pattern", Song = "xi - Freedom Dive", Stars = 6.4, Bpm = 222, Mode = "mania", Mods = "4K",
-            SegmentLine = "第 2/8 段（1:12 起）：强切 Handstream——三押连着来，一只手要同时管两列。",
+            SegmentLine = "第 2/8 段（1:12 起）：强切 Handstream，手型容易卡。",
             HasJudged = false
         });
-        Check("键型段落下：prompt 带「这段是什么键型 + 难在哪」，且不评价未落键的成绩",
+        Check("键型段落下：prompt 带「这段是什么键型 + 一句判断」，且不评价未落键的成绩",
               patternScene.Contains("强切", StringComparison.Ordinal)
-              && patternScene.Contains("三押连着来", StringComparison.Ordinal)
+              && patternScene.Contains("手型容易卡", StringComparison.Ordinal)
               && patternScene.Contains("别评价 acc", StringComparison.Ordinal),
               patternScene);
 
@@ -1167,10 +1167,11 @@ class TestMain
               segResult != null && segResult.Segments.All(s =>
                   PatternNames.Families.Contains(s.Family) && s.Sub.Length > 0 && s.Evaluation.Length > 0),
               segResult == null ? "null" : string.Join(" / ", segResult.Segments.Select(s => $"{s.Family}:{s.Sub}")));
-        Check("分段：键型落下时能给出「第几段 + 键型 + 评价」的材料",
+        Check("分段：键型落下时能给出「第几段 + 键型 + 一句判断」的材料",
               segResult != null
               && segResult.DescribeArrival(segResult.Segments[0].StartMs + 1000).Contains("段", StringComparison.Ordinal)
-              && segResult.DescribeArrival(segResult.Segments[0].StartMs + 1000).Contains("——", StringComparison.Ordinal),
+              && segResult.DescribeArrival(segResult.Segments[0].StartMs + 1000).Contains(segResult.Segments[0].Pattern, StringComparison.Ordinal)
+              && segResult.DescribeArrival(segResult.Segments[0].StartMs + 1000).Contains("，", StringComparison.Ordinal),
               segResult?.DescribeArrival(segResult.Segments[0].StartMs + 1000) ?? "null");
         Check("分段：双押 / 叠段能标成社区说法（轻切 / 中切 / 叠 / 切叠）",
               segResult != null && segResult.Segments.Any(s =>

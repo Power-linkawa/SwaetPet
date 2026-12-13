@@ -12,13 +12,20 @@ namespace SwaetPet
     ///   • **中文名**：按 mania 社区习惯收的口语叫法（切 / 叠 / 面 / 交互 / 对拍 / 楼梯…），
     ///     同一种键型在不同地区叫法不统一的地方，用图里给的那个写法。
     ///
-    /// 每个键型带一句 <see cref="Info.Eval"/>：**这一段具体难在哪**。
-    /// 这是给她「这段（键型）（评价）」用的材料，不是台词模板 —— 她可以只说半句，也可以不说。
+    /// 每个键型带一句 <see cref="Info.Demand"/>（这段吃手型 / 耐力 / 换手 / 读谱）。
+    /// 评论只用这一句当「怎么样」；<see cref="Info.Eval"/> 是键型解释，只留给数据表，
+    /// 不许念给玩家听（用户 2026-12-13：「说键型怎么还要解释」）。
     /// </summary>
     public static class PatternNames
     {
         /// <summary>一个键型的中文名、英文名、大白话和手感句。</summary>
-        public readonly record struct Info(string Family, string Sub, string English, string Plain, string Eval);
+        /// <remarks>
+        /// <c>Eval</c> 是「这个键型是什么」的解释（给数据表用）；
+        /// <c>Demand</c> 是**玩家层面的判断**（手型 / 耐力 / 换手 / 读谱），评论里只准用 Demand，
+        /// 不然听起来像在给玩家科普键型（用户 2026-12-13：「说键型怎么还要解释」）。
+        /// </remarks>
+        public readonly record struct Info(string Family, string Sub, string English, string Plain, string Eval,
+                                           string Demand = "");
 
         /// <summary>大类（用户口径）：切 / 叠 / 技 / 乱 / HB / 面 / 综合。</summary>
         public static readonly string[] Families = { "切", "叠", "技", "乱", "HB", "面", "综合" };
@@ -93,6 +100,32 @@ namespace SwaetPet
                 Plain = density4K >= 11 ? "双押更密的切" : "双押夹在单点里的切",
                 Eval = density4K >= 11 ? "双押更密，手要一直提着" : "双押夹在单点里，手要提前抬",
             };
+
+        /// <summary>
+        /// 这一段**吃玩家什么**（评论里当「怎么样」用，不是键型解释）。
+        ///
+        /// 用户 2026-12-13：「说键型怎么还要解释啊，好像玩家不知道一样」——
+        /// 所以评论只用这句判断，不再把「三押连着来 / 一只手要同时管两列」这种科普念出来。
+        /// </summary>
+        public static string DemandOf(Info info)
+        {
+            if (!string.IsNullOrWhiteSpace(info.Demand))
+                return info.Demand;
+
+            return info.Sub switch
+            {
+                "强切" or "叠" or "切叠" or "密叠" or "轻叠" or "括号" or "算叠" => "手型容易卡",
+                "纵连" or "小纵连" or "乱纵" => "手指耐力吃紧",
+                "轻切" or "中切" or "对切" or "分切" or "交互" or "对拍" or "双散" or "叠滚" => "换手要快",
+                "散点" or "乱" => "手速吃紧",
+                "面" or "面纵" or "面切" or "面强切" or "面双散" or "面密叠" or "面轻叠"
+                    or "反键" or "松键" or "锁列" or "HB" => "松手时机要准",
+                "技" => "读谱吃紧",
+                "锚键" => "那根手指最累",
+                "楼梯" => "眼睛要跟住",
+                _ => "读谱吃紧",
+            };
+        }
 
         /// <summary>把一段的英文名 + 中文名拼成给模型看的标签（英文去重）。</summary>
         public static string Label(Info info)

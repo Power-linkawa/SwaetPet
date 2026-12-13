@@ -33,7 +33,7 @@ dotnet build .\测试\SwaetTest.csproj -c Debug
 .\测试\bin\Debug\net10.0\SwaetTest.exe
 ```
 
-- 无参数跑完整逻辑测试；当前基线 **1063 / 1063**。
+- 无参数跑完整逻辑测试；当前基线 **1070 / 1070**。
 - 调试入口：`prompt` / `sim` / `human` / `quality` / `chat` / `agent` / `live` / `think` / `map`（见 `测试/TestMain.cs`）。
 - `agent "问题"` 不启动游戏，直接跑她自己的工具循环（真实模型 + 真实搜索 + 网页）。
 - 改行为 / 预算 / 提示词时，必须补或改对应 `Check(...)`，并跑完整测试。
@@ -74,6 +74,11 @@ AGENTS.md                 本文件
   出口由 `SwaetRemarkGate.DumpsNumbers` 兜底。
 - 干净局（miss ≤ 1 / acc 高）走 `aim`「抓准」场景：评的是**下一段区域键型**（`DescribeUpcoming`），
   不是「双押 / 三押 / 纵连」这种没指向的词；`SwaetMind.Salience("aim")` 比普通 `pattern` 高。
+- 说话出口不许带括号：`SwaetVoiceGate.StripBrackets` + `PetOverlay.Say` 兜底；提示词也写死。
+- 少解释：`SwaetToneGate.FindExplanation` 抓「也就是说 / 指的是 / 相当于 / 原因是」这类科普句；
+  风格示例统一经 `SwaetVoiceGate.StripBrackets`，不许再教括号。
+- 休息段：`ChartSegments.Segment.IsRest`（段星远低于整图 + ≥12 秒 + 密度 ≤6）；有休息段时
+  `GameplayWatcher` 走 `rest` 场景，约 22 秒一次机会、偏日常；普通打图日常 100 秒。
 - 分段键型的英文名 / 分支名必须来自 `PatternDiff`；中文映射和“这段难在哪”在 `PatternNames`，不要手写新分类法。
 - 段位：整图档位按「段星 − 整图星」平移（`ChartSegments.segmentDanLabel`），面 / HB 段不查米表；
   不许拿段星直接查 4K 表，也不许把段位说成整图档位。

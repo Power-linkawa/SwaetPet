@@ -109,6 +109,39 @@ namespace SwaetPet
                + "**不许用比喻、不许当教练**（不要「别急着」「跟节拍」「散了」「攒了」这类词）。"
                + "1 句、不超过 40 字。）";
 
+        /// <summary>
+        /// 打图评价里的**解释腔**（2026-12-13 用户：「说话别那么多解释」）。
+        /// 只抓「也就是说 / 指的是 / 相当于 / 原因是 / 简单来说」这种明显的科普句，
+        /// 不抓普通的「因为刚才断了」——那是正常说话。
+        /// </summary>
+        private static readonly string[] explanationMarks =
+        {
+            "也就是说", "换句话说", "指的是", "意思是", "相当于", "简单来说",
+            "原因是", "这是因为", "解释一下", "科普一下", "说明一下", "它的原理",
+        };
+
+        /// <summary>命中就返回那个说法；没有返回 null。</summary>
+        public static string? FindExplanation(string? reply)
+        {
+            if (string.IsNullOrWhiteSpace(reply))
+                return null;
+
+            foreach (string w in explanationMarks)
+            {
+                if (reply!.Contains(w, StringComparison.Ordinal))
+                    return w;
+            }
+
+            return null;
+        }
+
+        /// <summary>解释腔被抓到后的重说提醒。</summary>
+        public static string ExplanationWarning(string phrase)
+            => $"\n\n（⚠️ 你上一句用了「{phrase}」这种**解释 / 科普**的说法。他不爱听讲道理，"
+               + "也不想被当成不懂键型的人。\n"
+               + "**重说一句**：直接说你的判断 / 感受 / 吐槽（哪一段、哪个动作、哪里没接上），"
+               + "不要讲原因、不要解释键型、不要总结。1 句、不超过 40 字。）";
+
         /// <summary>被禁说法抓到后的重说提醒（模型自己重写，不用罐头台词）。</summary>
         public static string ForbiddenWarning(string phrase)
             => $"\n\n（⚠️ 你上一句说了「{phrase}」。他明确说过：打图时**不许**说「你能收 / 该收 / 平时该收 / 收歌」"

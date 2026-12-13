@@ -99,6 +99,8 @@ namespace SwaetPet
             // ★ 2026-12-13：干净局没有 miss / 断连，以前她几乎不开口。
             //   「抓准」本身是值得说的事（比普通换段重，但不如断连）。
             "aim" => 0.60,
+            // ★ 2026-12-13：休息段偏日常，比普通段落值得开口，但不如断连 / 结算。
+            "rest" => 0.45,
             "combo" => 0.30,
             "select" => 0.28,
             "idle" => 0.18,
@@ -296,6 +298,11 @@ namespace SwaetPet
                 case "aim":
                     if (canBump) Remember("这局他打得很干净");
                     state.Doing = "看他抓准";
+                    break;
+
+                case "rest":
+                    if (canBump) Remember("这局到休息段了");
+                    state.Doing = "陪他歇一会儿";
                     break;
 
                 case "select":
@@ -517,6 +524,10 @@ namespace SwaetPet
             if (scene?.Type == "aim")
                 sb.AppendLine("（这次你手里有具体的东西：他这局很干净，接下来那段也有明确的难点 —— "
                               + "把这一件说出来，别回 [安静]。）");
+
+            // ★ 2026-12-13：休息段不用等「特别值得说」的事，日常本身就是内容。
+            if (scene?.Type == "rest")
+                sb.AppendLine("（这一小段是休息段，不用等什么大事：聊一句具体的日常就行，别回 [安静]。）");
 
             return sb.ToString();
         }

@@ -687,6 +687,31 @@ namespace SwaetPet
                         }
                     }
 
+                    // ★ 2026-12-13（用户：「说话别那么多解释」）：冒出「也就是说 / 指的是 /
+                    //   相当于 / 原因是」这种科普句 → 让她直接说判断，重说还犯这条就不说。
+                    if (SwaetToneGate.FindExplanation(reply.Text) is { } explanation)
+                    {
+                        SwaetLog.Log($"[评论] 她在解释「{explanation}」→ 让她直接说判断");
+
+                        var explainRetry = await client.AskAsync(
+                                system + "\n\n" + SwaetToneGate.ExplanationWarning(explanation),
+                                history, user, token, sceneTemperature, imageDataUrl,
+                                origin: "打图评价·别解释", maxTokens: commentMaxTokens, thinking: commentThinking)
+                            .ConfigureAwait(false);
+
+                        if (explainRetry != null && !string.IsNullOrWhiteSpace(explainRetry.Text))
+                            reply = explainRetry;
+
+                        reply.Text = SwaetRequest.Soften(reply.Text);
+
+                        if (SwaetToneGate.FindExplanation(reply.Text) is { } stillExplain)
+                        {
+                            SwaetLog.Log($"[评论] 重说还在解释「{stillExplain}」→ 这条不说了");
+                            post(() => Busy = false);
+                            return;
+                        }
+                    }
+
                     // ★ 2026-11-21（用户：「打图的评价没必要把信息都完整复制念出来」）：
                     //   一句里报了 acc / 连 / miss / FC 两类以上 → 让她只挑一个在意的点说。
                     int metricKinds = SwaetToneGate.CountMetrics(reply.Text);

@@ -78,6 +78,18 @@ namespace SwaetTest
                         SegmentLine = "现在这段：强切 Handstream，手型容易卡",
                         UpcomingLine = "接下来这段：纵连 Longjacks，手指耐力吃紧",
                     },
+                    // ★ 2026-12-13：休息段 —— 验证她是不是聊日常，而不是评成绩 / 报键型。
+                    "rest" => new SwaetScene
+                    {
+                        Type = "rest",
+                        Song = "mustie=DC - Merry Snowy Fantasy feat. Hanon",
+                        Difficulty = "HowToPlayLN's Shiawase",
+                        Stars = 4.25,
+                        Combo = 210,
+                        Acc = 98.4,
+                        Miss = 0,
+                        HasJudged = true,
+                    },
                     _ => new SwaetScene
                     {
                         Type = "finish",

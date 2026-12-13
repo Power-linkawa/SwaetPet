@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace SwaetPet
 {
@@ -203,7 +204,7 @@ namespace SwaetPet
                 : IdlePool(favor);
 
             if (pool.Count <= count)
-                return string.Join("／", pool);
+                return string.Join("／", pool.Select(SwaetVoiceGate.StripBrackets));
 
             var picked = new List<string>();
             var used = new HashSet<int>();
@@ -216,7 +217,7 @@ namespace SwaetPet
                     picked.Add(pool[i]);
             }
 
-            return string.Join("／", picked);
+            return string.Join("／", picked.Select(SwaetVoiceGate.StripBrackets));
         }
 
         /// <summary>调试用：打印所有档位的键（测试里核对覆盖度）。</summary>
@@ -251,7 +252,9 @@ namespace SwaetPet
                 _ => "close",
             };
 
-            return exchanges.TryGetValue(group, out var list) ? list : exchanges["fam"];
+            return exchanges.TryGetValue(group, out var list)
+                ? list.Select(e => (User: e.Item1, Char: SwaetVoiceGate.StripBrackets(e.Item2))).ToList()
+                : exchanges["fam"].Select(e => (User: e.Item1, Char: SwaetVoiceGate.StripBrackets(e.Item2))).ToList();
         }
 
         /// <summary>
@@ -262,7 +265,8 @@ namespace SwaetPet
         ///
         /// ⚠️ 同样不许出现阿拉伯数字（她照着抄即变成"编数据"）。
         /// </summary>
-        public static IReadOnlyList<(string User, string Char)> AnswerExchanges() => answerExchanges;
+        public static IReadOnlyList<(string User, string Char)> AnswerExchanges() =>
+            answerExchanges.Select(e => (User: e.Item1, Char: SwaetVoiceGate.StripBrackets(e.Item2))).ToList();
 
         /// <summary>
         /// 打图评论的短句示例（2026-11-08，用户给的对话模板）。

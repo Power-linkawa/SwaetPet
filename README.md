@@ -6,7 +6,7 @@
 
 ![打图时](docs/screenshots/gameplay.png)
 
-当前版本 `0.7.3`，只支持 **osu!lazer + mania**（Windows）。
+当前版本 `0.7.4`，只支持 **osu!lazer + mania**（Windows）。
 
 ## 主要功能
 

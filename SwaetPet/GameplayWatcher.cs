@@ -243,7 +243,7 @@ namespace SwaetPet
         /// <summary>只有打图中的实时事件才需要刷新；结算 / 摸头 / 选歌不属于这一类。</summary>
         private static bool NeedsLiveRefresh(string type)
             => type is "break" or "miss" or "accdrop" or "accrise" or "lowhp" or "section" or "daily"
-                or "pattern" or "aim";
+                or "pattern" or "aim" or "rest";
 
         /// <summary>
         /// 给聊天 / 评论的「当前实时数据」块。它排在活动记录之后，明确告诉模型：
@@ -614,6 +614,10 @@ namespace SwaetPet
         //   以前没有断连 / miss 事件，她几乎整局沉默；现在按「下一段键型」主动评价抓准。
         private long lastAimComment;
         private long lastAimTry;
+
+        // ★ 2026-12-13：休息段（break / breakdown）——说话密度更高，内容偏日常。
+        private long lastRestComment;
+        private long lastRestTry;
 
         /// <summary>这一局有没有真的判定过音符（没落键前不许评价 acc / combo）。</summary>
         public bool Judged => judgedSeen || maxComboSeen > 0 || lastMiss > 0;
@@ -1060,6 +1064,8 @@ namespace SwaetPet
             lastPatternSub = "";
             lastAimComment = 0;
             lastAimTry = 0;
+            lastRestComment = 0;
+            lastRestTry = 0;
             SwaetCommentDirector.Reset();
             difficultyTried = false;
             report = null;
@@ -1415,13 +1421,17 @@ namespace SwaetPet
             bool canComment = SwaetTopic.GameTalkAllowed && !SwaetRequest.BlocksComments
                               && !SwaetRules.SilencesGameplayComments;
 
+            // ★ 2026-12-13：现在是不是休息段。休息段由 ChartSegments 按键型 / 段星标出来，
+            //   谱面可以没有；没有就是普通的 false。
+            bool restNow = report?.Segments?.IsRestAt(LivePlaySeconds * 1000.0) == true;
+
             // 段落评论：换段时优先；同一段超过一分钟也允许再挑一次（45 秒频控 + 概率）。
             // ★ 2026-12-12：**一个键都没判定过**时不许发段落评论 —— 那时候 acc 是 100、连击是 0，
             //   全是假数据，她会照着念「acc 满分、连击挂零」。
             bool sectionDue = judgedSeen && section >= 0
                               && (section != lastSection || nowTick - lastSectionComment > 60_000);
 
-            if (canComment && sectionDue && nowTick - lastSectionTry > 45_000)
+            if (canComment && !restNow && sectionDue && nowTick - lastSectionTry > 45_000)
             {
                 lastSectionTry = nowTick;
 
@@ -1456,7 +1466,7 @@ namespace SwaetPet
                         bool changed = currentSegment.Family != lastPatternFamily
                                        || currentSegment.Sub != lastPatternSub;
 
-                        if (changed && judgedSeen && canComment
+                        if (changed && judgedSeen && canComment && !currentSegment.IsRest
                             && nowTick - lastPatternComment > 20_000
                             && chance(0.55))
                         {
@@ -1476,11 +1486,25 @@ namespace SwaetPet
                 // 分段报告还没到 / 换图 → 下一轮再同步
             }
 
+            // ★ 2026-12-13：休息段（break / breakdown）—— 说话密度比平时高，内容偏日常。
+            //   22 秒冷却 / 10 秒尝试；比普通日常（100 秒）密，但不会一直刷。
+            if (canComment && judgedSeen && restNow
+                && nowTick - lastRestComment > 22_000 && nowTick - lastRestTry > 10_000)
+            {
+                lastRestTry = nowTick;
+
+                if (chance(0.65))
+                {
+                    lastRestComment = nowTick;
+                    brain?.Consider(buildScene("rest", combo: combo, acc: acc, miss: miss));
+                }
+            }
+
             // ★ 2026-12-13：干净局的中段也要有「抓准」评价 —— 不是只在换段时。
             //   有「接下来这段」的材料就更容易开口；没有就拿现在这段。
             //   ⚠️ chance 不能每个 poll 都掷：条件会持续为真，10Hz 下必中；
             //      所以先按 15 秒试一次，真正说出口后 50 秒内不再提。
-            if (canComment && cleanRun && (report?.Segments?.Segments.Count ?? 0) > 0
+            if (canComment && cleanRun && !restNow && (report?.Segments?.Segments.Count ?? 0) > 0
                 && progress > 0.12 && progress < 0.93
                 && nowTick - lastAimComment > 50_000 && nowTick - lastAimTry > 15_000)
             {
@@ -1503,15 +1527,15 @@ namespace SwaetPet
                 brain?.Consider(buildScene("accrise", combo: combo, acc: acc, miss: miss, valueBefore: lastAcc));
             }
 
-            // 打图途中也可以聊一句日常（概率很低、至少隔两分半；不抢成绩评）。
+            // 打图途中也可以聊一句日常（休息段之外至少隔 100 秒；休息段另有更高密度）。
             // ⚠️ chance 不能每个 poll 都掷：这个条件会持续为真，10Hz 下几乎必中。
-            //    所以先按 30 秒频控，再掷一次 35% —— 实际大约两三分钟才有一次。
-            if (canComment && combo > 0 && hp >= 0.3 && nowTick - lastDailyComment > 150_000
+            //    所以先按 30 秒频控，再掷一次 40% —— 实际大约两分钟内有一次。
+            if (canComment && !restNow && combo > 0 && hp >= 0.3 && nowTick - lastDailyComment > 100_000
                 && nowTick - lastDailyTry > 30_000)
             {
                 lastDailyTry = nowTick;
 
-                if (chance(0.35))
+                if (chance(0.40))
                 {
                     lastDailyComment = nowTick;
                     brain?.Consider(buildScene("daily", combo: combo, acc: acc, miss: miss));

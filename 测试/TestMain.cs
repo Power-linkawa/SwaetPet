@@ -2024,9 +2024,9 @@ class TestMain
         Check("「现在」用中文写，不把阿拉伯数字塞进 system（免得数字闸门放行）",
               nowLine.Length > 0 && !nowLine.Any(char.IsDigit), nowLine.Split('\n')[0]);
 
-        Check("闲聊 system 有「像真人聊天」这一节（先接话 / 别每句拐回游戏 / 少写括号动作）",
+        Check("闲聊 system 有「像真人聊天」这一节（先接话 / 别每句拐回游戏 / 说话不带括号）",
               sysCasual.Contains("【像真人聊天") && sysCasual.Contains("不要每句都提游戏")
-              && sysCasual.Contains("括号动作是调味"));
+              && sysCasual.Contains("说话一律不用括号"));
         Check("人设：按用户对话模板写死「先反应、短句、站队、具体关心」，但不给现成句子",
               sysCasual.Contains("【照这种对话的感觉说", StringComparison.Ordinal)
               && sysCasual.Contains("先给一个当下反应", StringComparison.Ordinal)
@@ -2423,14 +2423,13 @@ class TestMain
               SwaetVoiceGate.Clean("（凑近屏幕）官方星数 7.44 星") == "官方星数 7.44 星",
               SwaetVoiceGate.Clean("（凑近屏幕）官方星数 7.44 星"));
 
-        // 2026-11-07 用户：最近几个版本她的性格被洗掉了。
-        // 旧出口闸门把「别过脸 / 小声 / 撇嘴」也当舞台说明删，傲娇全没了。
-        Check("人设：情绪动作（别过脸 / 小声 / 撇嘴）不会被出口闸门洗掉",
-              SwaetVoiceGate.Find("（别过脸）……谁要你夸了。") == null
-              && SwaetVoiceGate.Clean("（别过脸）……谁要你夸了。") == "（别过脸）……谁要你夸了。"
-              && SwaetVoiceGate.Clean("（小声）再说一遍。") == "（小声）再说一遍。");
-        Check("人设：亲近档示例恢复「嘴硬但没躲」的动作，而不是普通朋友腔",
-              SwaetLines.ExampleExchanges(1000).Any(e => e.Char.Contains("（别过脸）"))
+        // 2026-12-13 用户：说话别带括号 —— 情绪动作也一起清掉，示例也不许再教括号。
+        Check("人设：说话不带括号（别过脸 / 小声也清掉）",
+              SwaetVoiceGate.Find("（别过脸）……谁要你夸了。") == "括号"
+              && SwaetVoiceGate.Clean("（别过脸）……谁要你夸了。") == "……谁要你夸了。"
+              && SwaetVoiceGate.Clean("（小声）再说一遍。") == "再说一遍。");
+        Check("人设：示例保留嘴硬，但不再带括号动作",
+              SwaetLines.ExampleExchanges(1000).All(e => !e.Char.Contains('（') && !e.Char.Contains('('))
               && SwaetLines.ExampleExchanges(1000).Any(e => e.Char.Contains("讨厌")),
               string.Join(" | ", SwaetLines.ExampleExchanges(1000).Select(e => e.Char)));
         Check("人设：system 里有「性格底线（不是客服）」且写死会嘴硬 / 会委屈",

@@ -34,13 +34,27 @@ namespace SwaetPet
             //   这里是**「虚」的商汤话**（不是自我机制那类 —— 那类由 SwaetCritic 判，别在这儿先洗掉）。
             "情绪价值", "底层逻辑", "赋能", "颗粒度", "闭环",
             "这很正常", "我明白你的意思", "你的感受是合理的",
-            "有什么可以帮到你", "有什么可以帮你", "还有什么可以帮",
+            "有哪些可以帮到你", "有什么可以帮你", "还有什么可以帮",
+            // ★ 2026-12-13（用户：「说话别那么多解释」）：明显的科普 / 解释腔。
+            "也就是说", "换句话说", "指的是", "意思是", "相当于", "简单来说",
+            "原因是", "这是因为", "解释一下", "科普一下",
         };
 
         private static readonly Regex sentence_split = new(@"(?<=[。！？!?])", RegexOptions.Compiled);
 
         /// <summary>开头的小括号动作，例如「（凑近屏幕）官方星数…」。</summary>
         private static readonly Regex leading_action = new(@"^\s*[（(]([^）)]{1,16})[）)]\s*", RegexOptions.Compiled);
+
+        /// <summary>
+        /// 成对的括号补充 / 动作，例如「（小声）」「（强切）」。
+        /// 用户 2026-12-13：「让她说话别带括号」——出口统一清掉。
+        ///
+        /// ⚠️ 只认**全角括号**，以及**里面有中文的半角括号**；英文歌名里的 `(TV Size)` 要保住。
+        /// </summary>
+        private static readonly Regex bracket_span = new(@"[（][^（）]{0,120}[）]", RegexOptions.Compiled);
+
+        /// <summary>半角括号但里面有中文：`(小声)` / `(笑)` —— 这也是动作旁白，要清。</summary>
+        private static readonly Regex ascii_cn_bracket = new(@"\([^()]*[\u4e00-\u9fff][^()]*\)", RegexOptions.Compiled);
 
         /// <summary>
         /// **只删「对着屏幕 / 面板 / 数据」的舞台说明**。
@@ -73,6 +87,11 @@ namespace SwaetPet
                 if (text!.Contains(mark, StringComparison.Ordinal))
                     return mark;
             }
+
+            // ★ 2026-12-13：说话一律不许带括号（动作 / 补充说明都不行）。
+            //   半角括号只拦「里面有中文」的，英文歌名 `(TV Size)` 不算。
+            if (text!.Contains('（') || text.Contains('）') || ascii_cn_bracket.IsMatch(text))
+                return "括号";
 
             // ★ 2026-11-07：模型会把「（凑近屏幕）」当口头禅挂在数据回答前面。
             //   用户要的是「直接说」，不是每句先演一下。
@@ -121,7 +140,8 @@ namespace SwaetPet
 
         /// <summary>让她把「客服腔」改回熟人发消息的提醒。</summary>
         public static string HumanizeReminder =>
-            "\n\n（⚠️ 刚才那句像客服 / 总结。别用「建议你 / 我理解 / 总的来说 / 希望 / 注意休息」这些词；"
+            "\n\n（⚠️ 刚才那句像客服 / 总结 / 科普。别用「建议你 / 我理解 / 总的来说 / 希望 / 注意休息」这些词；"
+            + "少解释，不要讲原因、不要科普键型或机制。"
             + "像发微信一样：先给一个**具体反应**（可以只有半句），再说你真正想说的；"
             + "不要列建议、不要总结、不要升华。）";
 
@@ -134,6 +154,24 @@ namespace SwaetPet
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// 去掉成对括号里的内容；没配对的括号也直接删掉，保证气泡里一个括号都没有。
+        /// 这是**显示层兜底**（<see cref="PetOverlay.Say"/> 也会调），不负责改写内容。
+        /// </summary>
+        public static string StripBrackets(string? text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return text ?? "";
+
+            string t = bracket_span.Replace(text!, "");
+            t = ascii_cn_bracket.Replace(t, "");
+            t = t.Replace("（", "", StringComparison.Ordinal)
+                 .Replace("）", "", StringComparison.Ordinal);
+            t = Regex.Replace(t, @"[ \t]{2,}", " ").Trim();
+
+            return t;
         }
 
         public static string Clean(string? text)
@@ -153,6 +191,9 @@ namespace SwaetPet
 
                 t = leading_action.Replace(t, "", 1);
             }
+
+            // ★ 2026-12-13：所有括号都清掉（含情绪动作 / 补充说明），用户要求说话别带括号。
+            t = StripBrackets(t);
 
             t = t.Replace("⚠️", "", StringComparison.Ordinal)
                  .Replace("⚠", "", StringComparison.Ordinal)

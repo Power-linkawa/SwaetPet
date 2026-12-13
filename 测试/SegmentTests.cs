@@ -251,6 +251,63 @@ namespace SwaetTest
                   && !scene.Contains("段星", StringComparison.Ordinal),
                   scene.Replace("\n", " / "));
 
+            // 7.5) 休息段：难度远低于整图的段 → 直接标「休息段」，不硬报键型。
+            var restResult = new ChartSegments.Result { MapStar = 5.2, Shape = "中段有一段能喘口气" };
+            restResult.Segments.Add(new ChartSegments.Segment
+            {
+                Index = 1, StartMs = 0, EndMs = 20_000, Role = "开场常规",
+                Pattern = "轻切 Jumpstream", Demand = "换手要快",
+                Star = 5.0, Nps = 9.0,
+            });
+            restResult.Segments.Add(new ChartSegments.Segment
+            {
+                Index = 2, StartMs = 20_000, EndMs = 42_000, Role = "中段缓",
+                Pattern = "散点", Demand = "手速吃紧", IsRest = true,
+                Star = 1.8, Nps = 2.5,
+            });
+
+            Check("休息段：标出来后直接叫「休息段」，不硬报键型",
+                  restResult.HasRest && restResult.IsRestAt(30_000)
+                  && restResult.DescribeNow(30_000).Contains("休息段")
+                  && !restResult.DescribeNow(30_000).Contains("散点"),
+                  restResult.DescribeNow(30_000));
+
+            Check("休息段：问「这段什么键型」也只答休息段，不报数字",
+                  restResult.Answer("这段什么键型", 30_000) is { } restAnswer
+                  && restAnswer.Contains("休息段")
+                  && !restAnswer.Contains("rework", StringComparison.OrdinalIgnoreCase)
+                  && !restAnswer.Contains('%'),
+                  restResult.Answer("这段什么键型", 30_000) ?? "(null)");
+
+            Check("休息段：权重高于普通段落，评论角度偏日常",
+                  SwaetMind.Salience("rest") > SwaetMind.Salience("section")
+                  && (SwaetCommentDirector.Choose(new SwaetScene { Type = "rest" }, 0.02).Contains("日常")
+                      || SwaetCommentDirector.Choose(new SwaetScene { Type = "rest" }, 0.02).Contains("喝水")),
+                  SwaetCommentDirector.Choose(new SwaetScene { Type = "rest" }, 0.02));
+
+            string restScene = Persona.BuildScene(new SwaetScene
+            {
+                Type = "rest", Song = "测试曲", Stars = 5.2, Combo = 210, Acc = 98.4, HasJudged = true,
+            });
+
+            Check("休息段：场景让她聊日常，而不是评成绩 / 报键型",
+                  restScene.Contains("休息段") && restScene.Contains("日常")
+                  && restScene.Contains("别评价成绩"),
+                  restScene.Replace("\n", " / "));
+
+            // 7.6) 说话不带括号 / 少解释。
+            Check("说话：括号动作一律清掉，不念出来",
+                  SwaetVoiceGate.Find("（别过脸）谁要你夸了。") == "括号"
+                  && SwaetVoiceGate.Clean("（别过脸）谁要你夸了。") == "谁要你夸了。"
+                  && SwaetVoiceGate.StripBrackets("（笑）你好") == "你好"
+                  && SwaetVoiceGate.StripBrackets("BlackY - Mirrorwall (TV Size)") == "BlackY - Mirrorwall (TV Size)",
+                  SwaetVoiceGate.Clean("（别过脸）谁要你夸了。"));
+
+            Check("说话：解释腔会被抓出来，不再科普",
+                  SwaetToneGate.FindExplanation("也就是说，这段是强切。") != null
+                  && SwaetToneGate.FindExplanation("这段强切 Handstream，手型容易卡。") == null,
+                  SwaetToneGate.FindExplanation("也就是说，这段是强切。") ?? "null");
+
             // 8) 接线：干净局真的会触发 aim，并且聊天路由真的避开数字。
             string? src = FindSourceDir();
 
@@ -286,6 +343,12 @@ namespace SwaetTest
                       watcher.Contains("private void applyPatternMaterial")
                       && watcher.Split("applyPatternMaterial(scene)").Length - 1 >= 2,
                       "GameplayWatcher.applyPatternMaterial");
+
+                Check("休息段：局内真的会触发，且密度高于普通日常",
+                      watcher.Contains("bool restNow")
+                      && watcher.Contains("buildScene(\"rest\"")
+                      && watcher.Contains("lastRestComment > 22_000"),
+                      "GameplayWatcher.poll");
 
                 Check("聊天：分段材料分「键型 / 数字」两种口径",
                       map.Contains("DescribeSegmentsForData(MapDifficultyReport r, bool includeNumbers")

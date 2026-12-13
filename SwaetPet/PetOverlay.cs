@@ -1358,6 +1358,12 @@ namespace SwaetPet
             if (string.IsNullOrWhiteSpace(text))
                 return false;
 
+            // ★ 2026-12-13：用户要求说话别带括号 —— 所有出口最后再清一次。
+            text = SwaetVoiceGate.StripBrackets(text);
+
+            if (string.IsNullOrWhiteSpace(text))
+                return false;
+
             bool sidebarOpen = SwaetPlugin.Instance.Sidebar?.IsOpen == true;
 
             // 气泡关掉时，主侧边栏仍然可以聊天。

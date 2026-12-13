@@ -93,6 +93,12 @@ namespace SwaetPet
             public string Demand = "";
 
             /// <summary>
+            /// 是不是**休息段**：难度远低于整图、持续够长（一般是 break / breakdown）。
+            /// 谱面可以没有休息段。
+            /// </summary>
+            public bool IsRest;
+
+            /// <summary>
             /// 这一段单独的近似档位：整图档位按「段星 − 整图星」平移得到（不是拿段星直接查表）。
             /// 面 / HB 段留空（不查米表）。
             /// </summary>
@@ -114,6 +120,12 @@ namespace SwaetPet
 
             public bool IsEmpty => Segments.Count == 0;
 
+            /// <summary>这张图有没有休息段（没有很正常）。</summary>
+            public bool HasRest => Segments.Exists(s => s.IsRest);
+
+            /// <summary>当前毫秒是不是落在休息段里。</summary>
+            public bool IsRestAt(double timeMs) => At(timeMs)?.IsRest == true;
+
             /// <summary>整张图的走向（不带数字）。</summary>
             public string Shape = "";
 
@@ -131,7 +143,7 @@ namespace SwaetPet
 
                 foreach (var seg in Segments)
                     sb.Append("- 第").Append(seg.Index).Append("段（").Append(Clock(seg.StartSeconds))
-                      .Append(" 左右）：").Append(patternName(seg)).Append('，')
+                      .Append(" 左右）：").Append(patternDisplay(seg)).Append('，')
                       .Append(backgroundFeel(seg)).Append('\n');
 
                 if (Shape.Length > 0)
@@ -159,7 +171,7 @@ namespace SwaetPet
                 {
                     sb.Append("第").Append(seg.Index).Append("段 ")
                       .Append(Clock(seg.StartSeconds)).Append('–').Append(Clock(seg.EndSeconds))
-                      .Append("｜").Append(seg.Role).Append('｜').Append(patternName(seg))
+                      .Append("｜").Append(seg.Role).Append('｜').Append(patternDisplay(seg))
                       .Append(seg.DanLabel.Length > 0 ? "｜≈" + seg.DanLabel : "")
                       .Append("｜").Append(demandOf(seg))
                       .Append("｜rework ").Append(seg.Star.ToString("F3", CultureInfo.InvariantCulture))
@@ -211,7 +223,7 @@ namespace SwaetPet
                 {
                     sb.Append("第").Append(seg.Index).Append("段 ")
                       .Append(Clock(seg.StartSeconds)).Append('–').Append(Clock(seg.EndSeconds))
-                      .Append("｜").Append(seg.Role).Append('｜').Append(patternName(seg))
+                      .Append("｜").Append(seg.Role).Append('｜').Append(patternDisplay(seg))
                       .Append("｜").Append(demandOf(seg))
                       .Append('\n');
                 }
@@ -303,9 +315,9 @@ namespace SwaetPet
                         continue;
 
                     if (!includeData)
-                        return $"（现在这段：{patternName(seg)}，{demandOf(seg)}）";
+                        return $"（现在这段：{patternDisplay(seg)}，{demandOf(seg)}）";
 
-                    return $"（现在这段：{patternName(seg)}，{demandOf(seg)}；"
+                    return $"（现在这段：{patternDisplay(seg)}，{demandOf(seg)}；"
                            + (seg.DanLabel.Length > 0 ? $"单独定级 ≈ {seg.DanLabel}，" : "")
                            + $"段星 {seg.Star.ToString("F2", CultureInfo.InvariantCulture)}"
                            + $"（整图 {MapStar.ToString("F2", CultureInfo.InvariantCulture)}，{DeltaText(seg.DeltaFromMap)}）"
@@ -481,8 +493,7 @@ namespace SwaetPet
             {
                 var parts = Segments.Select(s =>
                 {
-                    string line = "第" + s.Index + "段 "
-                                  + (string.IsNullOrWhiteSpace(s.Pattern) ? s.PatternPlain : s.Pattern);
+                    string line = "第" + s.Index + "段 " + patternDisplay(s);
 
                     if (includeData)
                         line += "（约 " + s.Star.ToString("F2", CultureInfo.InvariantCulture) + " 星）";
@@ -511,18 +522,22 @@ namespace SwaetPet
             private static string patternName(Segment seg) =>
                 string.IsNullOrWhiteSpace(seg.Pattern) ? (seg.PatternPlain.Length > 0 ? seg.PatternPlain : "说不清") : seg.Pattern;
 
+            /// <summary>给聊天 / 评论看的区域名：休息段就直说休息段，不硬报键型。</summary>
+            private static string patternDisplay(Segment seg) => seg.IsRest ? "休息段" : patternName(seg);
+
             /// <summary>「键型名，吃玩家什么」——评论里的「这段是 X，怎么样」。</summary>
             private static string commentPattern(Segment seg)
             {
-                string name = patternName(seg);
+                string name = patternDisplay(seg);
                 string demand = demandOf(seg);
 
                 return string.IsNullOrWhiteSpace(demand) ? name : name + "，" + demand;
             }
 
-            /// <summary>这一段吃玩家什么（没有就用旧手感句兜底）。</summary>
+            /// <summary>这一段吃玩家什么（没有就用旧手感句兜底；休息段就是能喘口气）。</summary>
             private static string demandOf(Segment seg) =>
-                string.IsNullOrWhiteSpace(seg.Demand) ? seg.Feel : seg.Demand;
+                seg.IsRest ? "能喘口气"
+                : string.IsNullOrWhiteSpace(seg.Demand) ? seg.Feel : seg.Demand;
 
             private string describeOne(Segment seg, string prefix, bool includeData)
             {
@@ -703,6 +718,7 @@ namespace SwaetPet
 
                 double median = medianStar(pending);
                 assignRoles(pending, median);
+                markRestSegments(pending, mapStar);
 
                 result.Segments = pending;
                 result.Shape = buildShape(pending);
@@ -1570,15 +1586,48 @@ namespace SwaetPet
             }
         }
 
+        /// <summary>
+        /// 标出**休息段**：难度远低于整图、持续够长（一般就是 break / breakdown）。
+        ///
+        /// 用户 2026-12-13：休息段可以增大说话密度、更偏日常；谱面可以没有休息段。
+        /// 判据故意简单可解释，不训练模型：
+        ///   • 至少 12 秒；
+        ///   • 段星 ≤ 整图星 × 0.65，且（整图 ≥ 2 星时）比整图低至少 1 星；
+        ///   • 密度 ≤ 6 键/秒，避免把「慢但很吃读谱」的段误判成休息。
+        /// </summary>
+        private static void markRestSegments(List<Segment> segments, double mapStar)
+        {
+            if (mapStar <= 0)
+                return;
+
+            foreach (var seg in segments)
+            {
+                if (seg.DurationSeconds < 12 || seg.Star <= 0)
+                    continue;
+
+                double threshold = mapStar * 0.65;
+
+                if (mapStar >= 2.0)
+                    threshold = Math.Min(threshold, mapStar - 1.0);
+
+                seg.IsRest = seg.Star <= threshold && seg.Nps <= 6.0;
+            }
+        }
+
         private static string buildShape(List<Segment> segments)
         {
             if (segments.Count == 0)
                 return "";
 
             if (segments.Count == 1)
-                return $"整张都是{nameOf(segments[0])}，{segments[0].Demand}。";
+            {
+                string demand = segments[0].IsRest ? "能喘口气" : segments[0].Demand;
 
-            static string nameOf(Segment s) => string.IsNullOrWhiteSpace(s.Pattern) ? s.PatternPlain : s.Pattern;
+                return $"整张都是{nameOf(segments[0])}，{demand}。";
+            }
+
+            static string nameOf(Segment s) => s.IsRest ? "休息段"
+                : string.IsNullOrWhiteSpace(s.Pattern) ? s.PatternPlain : s.Pattern;
 
             var max = segments.OrderByDescending(s => s.Star).First();
             var first = segments[0];

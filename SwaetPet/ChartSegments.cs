@@ -1220,7 +1220,7 @@ namespace SwaetPet
         /// 给一段定键型。
         ///
         /// 2026-12-12 用户要求：**不能只停在「开头 / 中段 / 尾杀」**，要能说出
-        /// 「这段是强切（handstream），三押连着来」这种具体的话。所以这里分三层：
+        /// 「这段是强切 Handstream，手型容易卡」这种具体的话。所以这里分三层：
         ///   1. 把这一段单独合成一份 .osu 文本，丢给 <see cref="PatternDiff"/>（= ManiaMapAnalyser
         ///      / ManiaLiveDan 同一套 patterns）拿 specific type（Jumpstream / Handstream / Chordjacks…）；
         ///   2. 用段内比例兜底（长条覆盖、纵连、密度、切分度）；

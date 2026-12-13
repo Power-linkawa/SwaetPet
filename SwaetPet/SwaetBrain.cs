@@ -1414,6 +1414,12 @@ namespace SwaetPet
                 bool reportDumped = !dataAsked && !judgement && report != null
                                     && MapDifficulty.MissingItems(reply?.Text, report).Count <= 2;
 
+                // ★ 「他问这段什么键型，她却把 rework 数据念了一遍」（用户 2026-12-13 实锤）——
+                //   键型问句要的是「这段是 X，难在哪」，不是段星 / NPS / 百分比。
+                bool patternDumped = !string.IsNullOrEmpty(rawUserText)
+                                     && SwaetRemarkGate.AsksPatternOnly(rawUserText)
+                                     && SwaetRemarkGate.DumpsNumbers(reply?.Text);
+
                 // ★ 「他让你推荐一张图，你却没说候选里的任何一张」（用户 2026-10-03：
                 //   「我让她给我推荐一张图打时，她直接按照当前选的谱难度来推荐了，不像真人的回复」）。
                 bool recommendMissed = cand.Count > 0
@@ -1463,7 +1469,8 @@ namespace SwaetPet
                 if (bad.Count == 0 && foreign.Count == 0 && foreignTier.Count == 0 && staleUsed.Count == 0
                     && offTopic.Count == 0 && contradict.Count == 0 && meta.Count == 0 && !fakeSearch
                     && !unsolicited && !missed && !dumpedOnJudgement && missingItems.Count == 0
-                    && !patternMissing && !noDataMissed && !reportDumped && !recommendMissed && !starMissed)
+                    && !patternMissing && !noDataMissed && !reportDumped && !recommendMissed && !starMissed
+                    && !patternDumped)
                     return reply;
 
                 if (bad.Count > 0)
@@ -1509,6 +1516,9 @@ namespace SwaetPet
                 if (reportDumped)
                     SwaetLog.Log($"[闸门] 主人没问难度数据（「{rawUserText}」），她却贴了整份 rework 报告 → 让她先答问题");
 
+                if (patternDumped)
+                    SwaetLog.Log($"[闸门] 主人问的是键型（「{rawUserText}」），她却念了 rework / 段星 / 百分比 → 让她只说这一段");
+
                 if (recommendMissed)
                     SwaetLog.Log($"[闸门] 主人让她推荐一张图，她没点名候选里的任何一张 → 让她从候选里挑");
 
@@ -1542,6 +1552,7 @@ namespace SwaetPet
                                      + "**不许**用「挺多的 / 百分之十出头」这种不给数的说法。）" : "")
                                  + (noDataMissed ? SwaetRemarkGate.BuildNoDataWarning(currentMapName) : "")
                                  + (reportDumped ? SwaetRemarkGate.BuildFocusWarning(rawUserText) : "")
+                                 + (patternDumped ? SwaetRemarkGate.BuildPatternOnlyWarning() : "")
                                  + (recommendMissed ? MapLibrary.BuildMissedWarning(cand) : "")
                                  + (starMissed
                                      ? $"\n\n（⚠️ 主人问的是**多少星** —— 报**官方星数 {report!.OfficialStar:F2} 星**"
@@ -1599,6 +1610,10 @@ namespace SwaetPet
                 bool reportDumpedAgain = !dataAskedAgain && !judgement && report != null
                                          && MapDifficulty.MissingItems(retry?.Text, report).Count <= 2;
 
+                bool patternDumpedAgain = !string.IsNullOrEmpty(rawUserText)
+                                          && SwaetRemarkGate.AsksPatternOnly(rawUserText)
+                                          && SwaetRemarkGate.DumpsNumbers(retry?.Text);
+
                 bool recommendMissedAgain = cand.Count > 0
                                             && !MapLibrary.MentionsAny(retry?.Text, cand);
 
@@ -1621,7 +1636,7 @@ namespace SwaetPet
                     && contradictAgain.Count == 0
                     && !unsolicitedAgain && !missedAgain && !dumpedOnJudgementAgain && missingAgain.Count == 0
                     && !patternMissingAgain && !noDataMissedAgain && !reportDumpedAgain && !recommendMissedAgain
-                    && !starMissedAgain)
+                    && !starMissedAgain && !patternDumpedAgain)
                     return retry;
 
                 SwaetLog.Log($"[闸门] 重说还是编（数字 {string.Join("、", badAgain)}"
@@ -1634,6 +1649,7 @@ namespace SwaetPet
                              + (unsolicitedAgain ? " / 又念了数据" : "")
                              + (dumpedOnJudgementAgain ? " / 问能不能打还是念报告" : "")
                              + (reportDumpedAgain ? " / 没问数据还是贴报告" : "")
+                              + (patternDumpedAgain ? " / 问键型还是念数字" : "")
                              + (recommendMissedAgain ? " / 还是没点名候选" : "")
                              + (starMissedAgain ? " / 还是没报星数" : "")
                              + (missedAgain ? " / 又没给数据" : "")
@@ -2270,9 +2286,17 @@ namespace SwaetPet
             //   主人问「我在打的这张图是什么键型」时她只能打岔（实测踩到）。
             bool asksSegments = SwaetRemarkGate.AsksAboutSegments(text);
 
+            // ★ 2026-12-13：问「这段什么键型」时**只给键型**，不给难度数字。
+            //   以前这里一问分段就把带段星/NPS/LN% 的详细表塞进去，还写死「逐段报键型 + 段难度」，
+            //   她自然把整份 rework 数据念出来（用户实锤）。
+            bool asksPatternOnly = asksSegments && SwaetRemarkGate.AsksPatternOnly(text);
+
             string context = includeMapContext
                 ? SwaetPlugin.Instance.Watcher?.DescribeCurrentContext(includeKeyTerms: true,
-                                                                       includeSegmentData: asksSegments) ?? ""
+                                                                       includeSegmentData: asksSegments && !asksPatternOnly,
+                                                                       includeDifficulty: !asksPatternOnly,
+                                                                       currentSegmentOnly: asksPatternOnly
+                                                                                           && ChartSegments.AsksCurrentSegment(text)) ?? ""
                 : "";
 
             // ★ 2026-11-14 真机：「现在放的什么歌」被拿去联网搜「现在放的 出处 原曲」，
@@ -2321,7 +2345,9 @@ namespace SwaetPet
 
             // ★ 不在打图时（选歌界面）也要答得出「这张图的数据 / 什么键型」——
             //   以前这段上下文只有 Player 里才有，在选歌界面问数据她手上是空的，只能打岔或瞎编。
-            string selected = includeMapContext
+            // ★ 2026-12-13：打图时**不要**再叠一份「选中的这张图」——那份带整行难度数据，
+            //   问「这段什么键型」时会把 rework 数字又塞回上下文里。
+            string selected = includeMapContext && SwaetPlugin.Instance.Watcher?.InGameplay != true
                 ? SwaetPlugin.Instance.Idle?.DescribeSelectedMap() ?? ""
                 : "";
 
@@ -2390,10 +2416,16 @@ namespace SwaetPet
                     context = context.Length > 0 ? context + "\n" + segmentIndex : segmentIndex;
             }
 
-            // 他明确问「分段 / 哪段难 / 第几段」时，再补更细的逐段表（比例 / 双押 / 纵连）。
+            // 他明确问「分段 / 哪段难 / 第几段」时，再补分段材料：
+            //   • 问的是键型 → 只给这一段（或整张分段）的键型 + 手感，**不带数字**；
+            //   • 问的是难度 / 星数 / 分段 rework → 才给带段星 / NPS / 占比的详细表。
             if (includeMapContext && mapReport != null && asksSegments)
             {
-                string segmented = MapDifficulty.DescribeSegmentsForData(mapReport);
+                double? gameplayMs = watcher?.InGameplay == true ? watcher.LivePlaySeconds * 1000.0 : null;
+                string segmented = MapDifficulty.DescribeSegmentsForData(mapReport,
+                                                                        includeNumbers: !asksPatternOnly,
+                                                                        nowMs: gameplayMs,
+                                                                        userText: text);
 
                 if (segmented.Length > 0)
                     context = context.Length > 0 ? context + "\n" + segmented : segmented;
@@ -2401,7 +2433,9 @@ namespace SwaetPet
 
             var levelSelf = PlayerLevel.FromConfig(config);
 
-            string levelBlock = includeMapContext
+            // ★ 他问键型 / 这段怎么打时，别把「这张图的 rework 难度」也摆在她面前 ——
+            //   数据在手她就会顺手报（用户 2026-12-13 实锤）。
+            string levelBlock = includeMapContext && !asksPatternOnly
                 ? PlayerLevel.DescribeForChat(mapReport, levelSelf)
                 : "";
 

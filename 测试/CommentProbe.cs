@@ -63,6 +63,21 @@ namespace SwaetTest
                 var scene = kind switch
                 {
                     "pet" => new SwaetScene { Type = "pet", Part = "肩膀", Count = 3 + i },
+                    // ★ 2026-12-13：干净局（抓准）—— 验证她会不会只说「双押多」，
+                    //   以及有没有真的用「接下来这段」的区域键型。
+                    "aim" => new SwaetScene
+                    {
+                        Type = "aim",
+                        Song = "mustie=DC - Merry Snowy Fantasy feat. Hanon",
+                        Difficulty = "HowToPlayLN's Shiawase",
+                        Stars = 4.25,
+                        Combo = 620,
+                        Acc = 99.12,
+                        Miss = 0,
+                        HasJudged = true,
+                        SegmentLine = "现在这段：强切 Handstream——三押连着来，一只手要同时管两列",
+                        UpcomingLine = "接下来这段：纵连 Longjacks——同列连着敲，手指会僵",
+                    },
                     _ => new SwaetScene
                     {
                         Type = "finish",

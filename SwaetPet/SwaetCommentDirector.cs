@@ -116,6 +116,16 @@ namespace SwaetPet
                     sb.AppendLine("- 手里能用的材料：" + material);
             }
 
+            // ★ 2026-12-13：干净局本来就没什么事件，这一条不是「要不要说」而是「说这段的什么」。
+            if (scene.Type == "aim")
+            {
+                sb.Append("⚠️ 这一条不用再判断「值不值得开口」—— 你确实看见了他在抓准。")
+                  .Append("把**这一段 / 接下来这段**的键型名和难点说清楚（用上面给你的那两行），")
+                  .Append("先说是哪一段，再说难在哪；**不要**只丢「双押 / 三押 / 纵连」这种没指向的词，")
+                  .Append("也不要报整份成绩。最多提一个数（miss 或 acc），1~2 句。");
+                return sb.ToString();
+            }
+
             sb.Append("⚠️ 先说一句判断：**这一刻真的值得开口吗？**"
                       + "先在脑子里把这一局过一遍（成绩 / 段落 / 他的状态 / 这首歌），再**只挑一件**最值得说的；"
                       + "如果只是把成绩 / acc / 段落再报一遍，就别说。"
@@ -152,6 +162,9 @@ namespace SwaetPet
 
             if (scene.SegmentLine.Length > 0)
                 parts.Add(scene.SegmentLine);
+
+            if (scene.UpcomingLine.Length > 0)
+                parts.Add(scene.UpcomingLine);
 
             if (scene.DailyNote.Length > 0)
                 parts.Add(scene.DailyNote);
@@ -216,6 +229,15 @@ namespace SwaetPet
                     pool.Add(("这种键型最吃哪一样：手速 / 体力 / 读谱 / 准度", 0.9));
                     pool.Add(("和前面那段比，这一段哪里更容易乱", 0.8));
                     pool.Add(("顺口聊一句日常（别抢比赛评）", 0.4));
+                    break;
+
+                // ★ 2026-12-13：干净局（miss 很少 / acc 很高）也要有角度 ——
+                //   以前只在断连 / miss 时才有话说，没 miss 的局她几乎整局沉默。
+                case "aim":
+                    pool.Add(("他这局在抓准：说一句你看出来的、和「准」有关的具体的事", 1.0));
+                    pool.Add(("接下来这段具体难在哪（用「接下来这段」那行，说清是哪里容易乱）", 1.0));
+                    pool.Add(("抓准的局最容易在哪一下破功（用给你的键型材料，别说空话）", 0.8));
+                    pool.Add(("顺口聊一句日常（别抢比赛评）", 0.3));
                     break;
 
                 case "accrise":

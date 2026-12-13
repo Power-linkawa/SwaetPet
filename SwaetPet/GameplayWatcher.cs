@@ -206,12 +206,20 @@ namespace SwaetPet
                     }
                 }
 
-                if (scene.Type == "pattern")
+                if (scene.Type is "pattern" or "aim")
                 {
                     try
                     {
+                        double nowMs = LivePlaySeconds * 1000.0;
                         scene.PatternNow = "";
-                        scene.SegmentLine = report?.Segments?.DescribeArrival(LivePlaySeconds * 1000.0) ?? scene.SegmentLine;
+
+                        if (scene.Type == "pattern")
+                            scene.SegmentLine = report?.Segments?.DescribeArrival(nowMs) ?? scene.SegmentLine;
+                        else
+                        {
+                            scene.SegmentLine = report?.Segments?.DescribeNow(nowMs) ?? scene.SegmentLine;
+                            scene.UpcomingLine = report?.Segments?.DescribeUpcoming(nowMs) ?? scene.UpcomingLine;
+                        }
                     }
                     catch
                     {
@@ -250,7 +258,8 @@ namespace SwaetPet
 
         /// <summary>只有打图中的实时事件才需要刷新；结算 / 摸头 / 选歌不属于这一类。</summary>
         private static bool NeedsLiveRefresh(string type)
-            => type is "break" or "miss" or "accdrop" or "accrise" or "lowhp" or "section" or "daily" or "pattern";
+            => type is "break" or "miss" or "accdrop" or "accrise" or "lowhp" or "section" or "daily"
+                or "pattern" or "aim";
 
         /// <summary>
         /// 给聊天 / 评论的「当前实时数据」块。它排在活动记录之后，明确告诉模型：
@@ -298,7 +307,8 @@ namespace SwaetPet
         /// 实测踩到的坑：键型以前只挂在打图评论的 scene 上，聊天路径完全拿不到，
         /// 于是主人问「我现在在打的这张图是什么键型」时她只能打岔。
         /// </summary>
-        public string DescribeCurrentContext(bool includeKeyTerms = false, bool includeSegmentData = false)
+        public string DescribeCurrentContext(bool includeKeyTerms = false, bool includeSegmentData = false,
+                                             bool includeDifficulty = true, bool currentSegmentOnly = false)
         {
             if (!inGameplay || beatmapInfo == null)
                 return "";
@@ -320,7 +330,7 @@ namespace SwaetPet
                 // 用本局 gameplay clock，不用 `player.Time`（后者是进程时间，见 LivePlaySeconds 的注释）。
                 double now = LivePlaySeconds * 1000.0;
 
-                if (pattern != null)
+                if (pattern != null && !currentSegmentOnly)
                 {
                     sb.AppendLine(pattern.Describe(includeKeyTerms));
 
@@ -329,7 +339,13 @@ namespace SwaetPet
                     if (current.Length > 0)
                         sb.AppendLine(current);
                 }
-                else
+                else if (pattern != null)
+                {
+                    // 他问的是眼前这一段：整张图的「双押多 / 纵连多」不算答案，
+                    // 让他看下面那行区域键型（2026-12-13 用户要求：不要没指向性的键型）。
+                    sb.AppendLine("（他问的是眼前这一段，别拿整张图的「双押多 / 纵连多」顶；按下面这段说。）");
+                }
+                else if (report?.Segments == null || report.Segments.Segments.Count == 0)
                 {
                     sb.AppendLine("（这张图的键型还在后台分析，暂时不知道）");
                 }
@@ -344,7 +360,8 @@ namespace SwaetPet
 
                 // ★ 本地难度（rework 刻度）—— 用户要求问难度时如实报，所以打图这条上下文也必须带上。
                 //   （实测：以前只有选歌那条路才算，于是暂停时问她难度，她念完官方星数就开始编数字。）
-                if (sunnyText.Length > 0)
+                // ★ 2026-12-13：他问的是「这段什么键型」时**别把难度数字摆出来** —— 摆了她就顺手报。
+                if (includeDifficulty && sunnyText.Length > 0)
                     sb.AppendLine(sunnyText);
 
                 try
@@ -608,6 +625,11 @@ namespace SwaetPet
         private long lastPatternComment;
         private string lastPatternFamily = "";
         private string lastPatternSub = "";
+
+        // ★ 2026-12-13：干净局（miss 很少 / acc 很高）也要有话说 ——
+        //   以前没有断连 / miss 事件，她几乎整局沉默；现在按「下一段键型」主动评价抓准。
+        private long lastAimComment;
+        private long lastAimTry;
 
         /// <summary>这一局有没有真的判定过音符（没落键前不许评价 acc / combo）。</summary>
         public bool Judged => judgedSeen || maxComboSeen > 0 || lastMiss > 0;
@@ -1052,6 +1074,8 @@ namespace SwaetPet
             lastPatternComment = 0;
             lastPatternFamily = "";
             lastPatternSub = "";
+            lastAimComment = 0;
+            lastAimTry = 0;
             SwaetCommentDirector.Reset();
             difficultyTried = false;
             report = null;
@@ -1358,6 +1382,11 @@ namespace SwaetPet
             //   所以这三道门槛不再是写死的常数，而是每局按「这张图对他难不难」算一次（见 PlayerLevel.SensitivityFor）。
             var sens = sensitivityNow();
 
+            // ★ 2026-12-13：干净局（miss 很少 / acc 很高）也是「有东西可说」的 ——
+            //   以前只有断连 / miss 才触发，一旦这局没 miss，她整局几乎不吭声。
+            //   现在把这种局判成「抓准」，让她看**下一段的键型**来评价。
+            bool cleanRun = judgedSeen && miss <= 1 && acc >= 96.0 && combo >= 20 && hp >= 0.35;
+
             // ⚠️ 用户要求：断连 / 掉准度这类「数落」**只在本来打得不错的时候**才说 ——
             //    连击很高或准度很高（说明他本来状态好，这一下才值得提）。
             // ★ 2026-11-22（用户：「去除触发式的定式回答」）：这里不再掷骰子决定说不说 ——
@@ -1448,7 +1477,9 @@ namespace SwaetPet
                             && chance(0.55))
                         {
                             lastPatternComment = nowTick;
-                            brain?.Consider(buildScene("pattern", combo: combo, acc: acc, miss: miss));
+                            lastAimComment = cleanRun ? nowTick : lastAimComment;
+                            brain?.Consider(buildScene(cleanRun ? "aim" : "pattern",
+                                                       combo: combo, acc: acc, miss: miss));
                         }
 
                         lastPatternFamily = currentSegment.Family;
@@ -1459,6 +1490,26 @@ namespace SwaetPet
             catch
             {
                 // 分段报告还没到 / 换图 → 下一轮再同步
+            }
+
+            // ★ 2026-12-13：干净局的中段也要有「抓准」评价 —— 不是只在换段时。
+            //   有「接下来这段」的材料就更容易开口；没有就拿现在这段。
+            //   ⚠️ chance 不能每个 poll 都掷：条件会持续为真，10Hz 下必中；
+            //      所以先按 15 秒试一次，真正说出口后 50 秒内不再提。
+            if (canComment && cleanRun && (report?.Segments?.Segments.Count ?? 0) > 0
+                && progress > 0.12 && progress < 0.93
+                && nowTick - lastAimComment > 50_000 && nowTick - lastAimTry > 15_000)
+            {
+                lastAimTry = nowTick;
+
+                string upcoming = report?.Segments?.DescribeUpcoming(LivePlaySeconds * 1000.0) ?? "";
+                bool hasNext = upcoming.Length > 0;
+
+                if (chance(hasNext ? 0.65 : 0.45))
+                {
+                    lastAimComment = nowTick;
+                    brain?.Consider(buildScene("aim", combo: combo, acc: acc, miss: miss));
+                }
             }
 
             if (canComment && acc - lastAcc >= 0.35 && acc >= 97 && lastAcc < 99
@@ -1653,6 +1704,16 @@ namespace SwaetPet
                 if (type == "pattern")
                 {
                     scene.SegmentLine = report?.Segments?.DescribeArrival(LivePlaySeconds * 1000.0) ?? "";
+                    scene.PatternNow = "";
+                }
+
+                // ★ 2026-12-13：抓准局 —— 给「现在这段」+「接下来这段」的键型和难点，
+                //   她照着说这一局具体难在哪，而不是泛泛一句「双押多」。
+                if (type == "aim")
+                {
+                    double nowMs = LivePlaySeconds * 1000.0;
+                    scene.SegmentLine = report?.Segments?.DescribeNow(nowMs) ?? "";
+                    scene.UpcomingLine = report?.Segments?.DescribeUpcoming(nowMs) ?? "";
                     scene.PatternNow = "";
                 }
             }

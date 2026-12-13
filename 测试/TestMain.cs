@@ -1277,7 +1277,9 @@ class TestMain
               segIndex.Contains("分段备查", StringComparison.Ordinal)
               && segIndex.Contains("第1段", StringComparison.Ordinal)
               && segIndex.Contains("不是屏幕", StringComparison.Ordinal)
-              && segIndex.Contains("rework", StringComparison.OrdinalIgnoreCase),
+              // ★ 2026-12-13：问键型时她照念 rework 数据 → 常驻备查表里**不带数字**，
+              //   数字只在明确问难度时走 DescribeDetailed。
+              && !segIndex.Contains("rework", StringComparison.OrdinalIgnoreCase),
               segIndex.Split('\n')[0]);
         Check("报告：问分段时由代码兜底回答，不抢整图难度",
               segResult != null
@@ -6287,6 +6289,10 @@ class TestMain
         var panelResult = SwaetTest.PanelTests.Run();
         pass += panelResult.Pass;
         fail += panelResult.Fail;
+
+        var segmentResult = SwaetTest.SegmentTests.Run();
+        pass += segmentResult.Pass;
+        fail += segmentResult.Fail;
 
         await RunAgentTests();
 

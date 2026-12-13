@@ -179,16 +179,18 @@ namespace SwaetPet
             }
 
             /// <summary>
-            /// **随时可查的分段备查表**（2026-11-07 用户反馈）。
+            /// **随时可查的分段键型备查**（2026-11-07 用户反馈；2026-12-13 收紧）。
             ///
             /// 用户实锤：他先问「刚刚那坨是啥配置」，她答「看不全，不敢瞎说」；
             /// 后面问「你的分段 rework 呢」，她又把整段数据报了出来 —— 同一份数据，
             /// 只有命中特定问法才进上下文，看起来就像「接收到特定问题才产生特定回答」。
             ///
-            /// 所以这份表**只要当前有谱面报告就进聊天上下文**，不再等 `asksSegments`：
-            ///   • 每段都有键型 + 段星数 + NPS + LN 占比；
-            ///   • 明确写死「来自本地谱面分析，不是屏幕」——暂停、遮挡、没截图都不影响；
-            ///   • 仍然写死「他没问就别主动背数字」，避免她变成报点机器。
+            /// 所以这份表**只要当前有谱面报告就进聊天上下文**：
+            ///   • 每段只有「段号 + 时间 + 角色 + 键型 + 这段难在哪」；
+            ///   • **不带**段星数 / NPS / LN% / 档位 —— 他问的是「这段什么键型」，
+            ///     以前把这些数字一起塞进来，她就整段 rework 数据照念（2026-12-13 实锤）；
+            ///   • 数字另走 <see cref="DescribeDetailed"/>，只在他明确问难度/星数时才给；
+            ///   • 明确写死「来自本地谱面分析，不是屏幕」——暂停、遮挡、没截图都不影响。
             ///
             /// ⚠️ 这是**给模型看的备查表**，不是台词；出口有 <see cref="SwaetLeakGate"/> 兜底。
             /// </summary>
@@ -198,28 +200,77 @@ namespace SwaetPet
                     return "";
 
                 var sb = new StringBuilder();
-                sb.AppendLine("【分段备查（本地谱面分析，不是屏幕；暂停/遮挡不影响；他没问就别主动背数字）】");
+                sb.AppendLine("【分段备查（只有键型 / 手感，不是屏幕；暂停/遮挡不影响；他没问就别主动背）】");
 
                 foreach (var seg in Segments)
                 {
                     sb.Append("第").Append(seg.Index).Append("段 ")
                       .Append(Clock(seg.StartSeconds)).Append('–').Append(Clock(seg.EndSeconds))
                       .Append("｜").Append(seg.Role).Append('｜').Append(patternOf(seg))
-                      .Append(seg.DanLabel.Length > 0 ? "｜≈" + seg.DanLabel : "")
                       .Append("｜").Append(seg.Evaluation)
-                      .Append("｜rework ").Append(seg.Star.ToString("F2", CultureInfo.InvariantCulture))
-                      .Append("｜NPS ").Append(seg.Nps.ToString("F1", CultureInfo.InvariantCulture))
-                      .Append("｜LN ").Append((seg.LnRatio * 100).ToString("F0", CultureInfo.InvariantCulture)).Append('%')
                       .Append('\n');
                 }
 
                 if (Shape.Length > 0)
                     sb.Append("整体：").Append(Shape).Append('\n');
 
-                sb.Append("（他问「刚刚那段 / 什么配置 / 哪段难 / 分段 rework」时，直接从这份查；")
-                  .Append("**不许**说看不见、被挡住、没截图。段星数只用于段间比较，不是整图星数。）");
+                sb.Append("（他问「这段 / 刚刚那段 / 什么配置 / 哪段难」时，直接从这份查**键型和手感**；")
+                  .Append("**不许**说看不见、被挡住、没截图。")
+                  .Append("他问的是键型时，**别**顺带报难度数字 —— 那些不在这份里，")
+                  .Append("他明确问难度 / 星数时才会另外给。）");
 
                 return sb.ToString();
+            }
+
+            /// <summary>
+            /// 当前这一段的**键型 + 这段难在哪**（不带数字、不带段号时间）。
+            /// 用于「这段什么键型」这类问句，以及干净局的「抓准」评论。
+            /// </summary>
+            public string DescribeNow(double timeMs)
+            {
+                var seg = At(timeMs);
+
+                if (seg == null)
+                    return "";
+
+                return "现在这段：" + patternOf(seg) + "——" + seg.Evaluation;
+            }
+
+            /// <summary>
+            /// **接下来那一段**的键型 + 难点（只在离得够近时给）。
+            ///
+            /// 用户 2026-12-13：「如果 miss 很少，她应该判定这张要『抓准』，
+            /// 识别接下来的键型……来为抓准的这把做评价」——
+            /// 所以这里给的是**区域**（接下来这段）而不是「双押 / 纵连」这种没指向的词。
+            /// </summary>
+            public string DescribeUpcoming(double timeMs, double withinSeconds = 35)
+            {
+                Segment? next = Next(timeMs);
+
+                if (next == null)
+                    return "";
+
+                if (next.StartMs - timeMs > withinSeconds * 1000)
+                    return "";
+
+                return "接下来这段：" + patternOf(next) + "——" + next.Evaluation;
+            }
+
+            /// <summary>当前段之后的那一段（没有就 null）。</summary>
+            public Segment? Next(double timeMs)
+            {
+                var cur = At(timeMs);
+
+                if (cur == null)
+                    return null;
+
+                foreach (var seg in Segments)
+                {
+                    if (seg.Index == cur.Index + 1)
+                        return seg;
+                }
+
+                return null;
             }
 
             /// <summary>给主动评论 / 场景用的一句极短走向，不带任何数字。</summary>
@@ -333,7 +384,7 @@ namespace SwaetPet
                 }
 
                 // 2) 「刚刚那段 / 现在这段」——打图时必须答当前这一段，不能拿整张表糊过去。
-                if (nowMs.HasValue && asksCurrent(text))
+                if (nowMs.HasValue && AsksCurrentSegment(text))
                 {
                     bool justNow = text.Contains("刚刚", StringComparison.Ordinal)
                                    || text.Contains("刚才", StringComparison.Ordinal);
@@ -494,19 +545,6 @@ namespace SwaetPet
                 || text.Contains("rework", StringComparison.OrdinalIgnoreCase)
                 || text.Contains("难打", StringComparison.Ordinal);
 
-            private static bool asksCurrent(string text) =>
-                text.Contains("这段", StringComparison.Ordinal)
-                || text.Contains("这一段", StringComparison.Ordinal)
-                || text.Contains("当前段", StringComparison.Ordinal)
-                || text.Contains("这节", StringComparison.Ordinal)
-                || text.Contains("这一节", StringComparison.Ordinal)
-                || text.Contains("那坨", StringComparison.Ordinal)
-                || text.Contains("那块", StringComparison.Ordinal)
-                || text.Contains("这部分", StringComparison.Ordinal)
-                || ((text.Contains("刚刚", StringComparison.Ordinal) || text.Contains("刚才", StringComparison.Ordinal))
-                    && (text.Contains("段", StringComparison.Ordinal)
-                        || text.Contains("那", StringComparison.Ordinal)));
-
             private static bool asksAll(string text) =>
                 text.Contains("各个部分", StringComparison.Ordinal)
                 || text.Contains("每个部分", StringComparison.Ordinal)
@@ -554,6 +592,29 @@ namespace SwaetPet
                 Math.Abs(delta) < 0.05 ? "差不多"
                 : delta > 0 ? "高 " + delta.ToString("F2", CultureInfo.InvariantCulture)
                 : "低 " + Math.Abs(delta).ToString("F2", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>
+        /// 他问的是不是**眼前这一段**（「这段 / 刚刚那段 / 那坨」）。
+        /// 给聊天路由用：问眼前这段就只答这一段，不许把整张分段表倒出来。
+        /// </summary>
+        public static bool AsksCurrentSegment(string? text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return false;
+
+            string t = text!;
+
+            return t.Contains("这段", StringComparison.Ordinal)
+                   || t.Contains("这一段", StringComparison.Ordinal)
+                   || t.Contains("当前段", StringComparison.Ordinal)
+                   || t.Contains("这节", StringComparison.Ordinal)
+                   || t.Contains("这一节", StringComparison.Ordinal)
+                   || t.Contains("那坨", StringComparison.Ordinal)
+                   || t.Contains("那块", StringComparison.Ordinal)
+                   || t.Contains("这部分", StringComparison.Ordinal)
+                   || ((t.Contains("刚刚", StringComparison.Ordinal) || t.Contains("刚才", StringComparison.Ordinal))
+                       && (t.Contains("段", StringComparison.Ordinal) || t.Contains("那", StringComparison.Ordinal)));
         }
 
         // ==================== 分段 ====================

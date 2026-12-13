@@ -96,6 +96,9 @@ namespace SwaetPet
             "accrise" => 0.30,
             "section" => 0.25,
             "pattern" => 0.38,
+            // ★ 2026-12-13：干净局没有 miss / 断连，以前她几乎不开口。
+            //   「抓准」本身是值得说的事（比普通换段重，但不如断连）。
+            "aim" => 0.60,
             "combo" => 0.30,
             "select" => 0.28,
             "idle" => 0.18,
@@ -290,6 +293,11 @@ namespace SwaetPet
                     state.Doing = "看他打图";
                     break;
 
+                case "aim":
+                    if (canBump) Remember("这局他打得很干净");
+                    state.Doing = "看他抓准";
+                    break;
+
                 case "select":
                     state.Doing = "陪他挑图";
                     if (canBump) state.Appetite = Math.Clamp(state.Appetite + 0.04, 0, 1);
@@ -370,9 +378,10 @@ namespace SwaetPet
             want += pleasure * 0.08;
 
             // ★ 2026-11-22：同一类事刚说过（两分钟内），就别再说一遍 —— 真人不会每断一次都点评。
+            // ★ 2026-12-13：干净局的「抓准」本来就少，折扣别和断连一样狠，不然又变成整局沉默。
             if (scene != null && state.LastSpokeType == scene.Type && state.LastSpokeTypeAtMs > 0
                 && (nowMs - state.LastSpokeTypeAtMs) < 120_000)
-                want *= 0.35;
+                want *= scene.Type == "aim" ? 0.70 : 0.35;
 
             // 精力低的时候懒得开口（困 / 累）
             want -= (1 - state.Energy / 100.0) * 0.28;
@@ -502,6 +511,13 @@ namespace SwaetPet
                 ? "（这次是**你自己想开口**，不是他问你。想说什么就说什么，一句话也行，半句也行。）"
                 : "（他刚经历了这件事，你在旁边看着。想说就接一句，没感觉就别硬说。）");
             sb.AppendLine("（没话可说的时候，只回一行 `[安静]` —— 那就是这次不说话，不算你没接住。）");
+
+            // ★ 2026-12-13：干净局本来就没几个事件，她再回 [安静]，用户就觉得「没 miss 就不说话」。
+            //   这一条不是规定台词，只是提醒她：手里确实有具体的材料（他在抓准 + 下一段难在哪）。
+            if (scene?.Type == "aim")
+                sb.AppendLine("（这次你手里有具体的东西：他这局很干净，接下来那段也有明确的难点 —— "
+                              + "把这一件说出来，别回 [安静]。）");
+
             return sb.ToString();
         }
 

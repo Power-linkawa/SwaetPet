@@ -632,19 +632,58 @@ namespace SwaetPet
         }
 
         /// <summary>
-        /// 他**明确问分段 / 哪段难 / 第几段**时，才把这行详细分段数据塞进上下文。
-        /// 平时聊天不要调用它（<see cref="DescribeForChat"/> 里已经有不带数字的分段手感）。
+        /// 他**明确问分段 / 哪段难 / 第几段**时，才把这行分段材料塞进上下文。
+        ///
+        /// ★ 2026-12-13 拆成两种口径：
+        ///   • 只问「这段什么键型 / 什么配置」→ 只给**当前段的键型 + 手感**，
+        ///     并且写死回答形状；**不给**段星数 / rework / NPS / 百分比
+        ///     （用户实锤：问她这段什么键型，她把整份 rework 数据念了出来）；
+        ///   • 问难度 / 星数 / 占比 / 分段 rework → 才走 <see cref="ChartSegments.Result.DescribeDetailed"/>。
         /// </summary>
-        public static string DescribeSegmentsForData(MapDifficultyReport r)
+        /// <param name="includeNumbers">他这次是不是真的要数字。</param>
+        /// <param name="nowMs">打图时的当前毫秒；用来答「这段 / 刚刚那段」。</param>
+        /// <param name="userText">他的原话（判断问的是眼前这段还是整张分段）。</param>
+        public static string DescribeSegmentsForData(MapDifficultyReport r, bool includeNumbers = true,
+                                                     double? nowMs = null, string? userText = null)
         {
             if (r.Segments == null || r.Segments.Segments.Count == 0)
                 return "";
 
-            return r.Segments.DescribeDetailed()
-                   + "\n（⚠️ 他问「各个部分 / 什么配置 / 分段」时：**按段号逐段报键型 + 段难度**，"
-                   + "至少把前 4 段说清楚，别只概括成一句「长条加多押」；"
-                   + "社区术语（散点 / 轻切 / 中切 / 强切 / 算叠 / 碎切 / 小纵连 / 纵连 / 切叠 / 叠 / 交互 / 面 / 面纵…）照抄，不要改写成大白话。"
-                   + "他点名第几段就只答那一段；他问「这段」时只答当前正在打的那一段。）";
+            if (includeNumbers)
+            {
+                return r.Segments.DescribeDetailed()
+                       + "\n（⚠️ 他问「各个部分 / 什么配置 / 分段」时：**按段号逐段报键型 + 段难度**，"
+                       + "至少把前 4 段说清楚，别只概括成一句「长条加多押」；"
+                       + "社区术语（散点 / 轻切 / 中切 / 强切 / 算叠 / 碎切 / 小纵连 / 纵连 / 切叠 / 叠 / 交互 / 面 / 面纵…）照抄，不要改写成大白话。"
+                       + "他点名第几段就只答那一段；他问「这段」时只答当前正在打的那一段。）";
+            }
+
+            // ---- 只问键型：给区域（眼前这段 / 整张分段），不给数字 ----
+            var sb = new StringBuilder();
+            sb.Append("【他问的是**键型 / 这段怎么打**，不是难度数据】\n");
+
+            bool current = nowMs.HasValue && ChartSegments.AsksCurrentSegment(userText);
+
+            if (current)
+            {
+                string line = r.Segments.DescribeNow(nowMs!.Value);
+
+                if (line.Length == 0)
+                    line = r.Segments.DescribeAt(nowMs.Value);
+
+                sb.Append(line).Append('\n');
+                sb.Append("（回答形状：先说「这段是……（键型）」，再补一句「……（具体难在哪）」。")
+                  .Append("**不要**报段号、时间、难度数字，也别把整张分段表念一遍；")
+                  .Append("他问的是眼前这段，就只说这一段。1~2 句。）");
+            }
+            else
+            {
+                sb.Append(r.Segments.DescribeForPrompt()).Append('\n');
+                sb.Append("（他问「各个部分 / 每段」时，才按段号逐段说键型；每段一句「第几段是……（键型），……（难在哪）」；")
+                  .Append("**不要**报难度数字 —— 他没问难度。他点名第几段就只答那一段。）");
+            }
+
+            return sb.ToString();
         }
 
         /// <summary>

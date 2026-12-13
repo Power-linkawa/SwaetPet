@@ -198,6 +198,82 @@ namespace SwaetPet
                    || text.Contains("数据", StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// 他问的是不是**「这段什么键型 / 这段怎么打」**（没要数字）。
+        ///
+        /// 2026-12-13 用户实锤：问她「这段什么键型」，她把整份 rework 数据贴了出来。
+        /// 原因是当时只要命中 <see cref="AsksAboutSegments"/> 就把详细分段表（带段星/NPS/LN%）
+        /// 塞进上下文，还写死「逐段报键型 + 段难度」—— 她当然照表念。
+        ///
+        /// 这里把「问键型」和「问难度数据」分开：前者只给键型 + 手感，出口也不许带数字。
+        /// </summary>
+        public static bool AsksPatternOnly(string? userText)
+        {
+            if (string.IsNullOrWhiteSpace(userText))
+                return false;
+
+            string t = userText!;
+
+            bool patternWord = t.Contains("键型", StringComparison.Ordinal)
+                               || t.Contains("配置", StringComparison.Ordinal)
+                               || t.Contains("排法", StringComparison.Ordinal)
+                               || t.Contains("结构", StringComparison.Ordinal)
+                               || t.Contains("这段", StringComparison.Ordinal)
+                               || t.Contains("这一段", StringComparison.Ordinal)
+                               || t.Contains("那坨", StringComparison.Ordinal)
+                               || t.Contains("那块", StringComparison.Ordinal);
+
+            if (!patternWord)
+                return false;
+
+            // 只要沾了这些词，就是真的在要数字（难度 / 星数 / rework / 占比 / 档位）。
+            bool wantsNumbers = t.Contains("难度", StringComparison.Ordinal)
+                                || t.Contains("多难", StringComparison.Ordinal)
+                                || t.Contains("星", StringComparison.Ordinal)
+                                || t.Contains("rework", StringComparison.OrdinalIgnoreCase)
+                                || t.Contains("占比", StringComparison.Ordinal)
+                                || t.Contains("数据", StringComparison.Ordinal)
+                                || t.Contains("档位", StringComparison.Ordinal)
+                                || t.Contains("段位", StringComparison.Ordinal)
+                                || t.Contains("多少", StringComparison.Ordinal)
+                                || t.Contains("几段", StringComparison.Ordinal)
+                                || t.Contains("几星", StringComparison.Ordinal)
+                                || t.Contains("几级", StringComparison.Ordinal)
+                                || t.Contains("几k", StringComparison.OrdinalIgnoreCase);
+
+            return !wantsNumbers;
+        }
+
+        /// <summary>「念数字」的标记 —— 只用来拦「问键型却报难度数据」。</summary>
+        private static readonly string[] number_dump_marks =
+        {
+            "rework", "段星", "NPS", "nps", "占比", "档位", "段位", "星数", "多少星", "整图",
+        };
+
+        /// <summary>她这句是不是在念难度数字（不是键型手感）。</summary>
+        public static bool DumpsNumbers(string? reply)
+        {
+            if (string.IsNullOrEmpty(reply))
+                return false;
+
+            foreach (string mark in number_dump_marks)
+            {
+                if (reply!.Contains(mark, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>「他问键型，你却报了难度数据」时让她重说的提醒。</summary>
+        public static string BuildPatternOnlyWarning()
+        {
+            return "\n\n（⚠️ 主人问的是**这段是什么键型、打起来怎么样**，不是难度数据。\n"
+                   + "照上面「现在这段」那一行，用「这段是……（键型），……（具体难在哪）」回答；\n"
+                   + "**不许**报 rework / 段星 / NPS / 百分比 / 段号，也别把整张分段表念一遍。"
+                   + "1~2 句，说清这一段就行。）";
+        }
+
         /// <summary>主人这句是不是"只是在评价/感慨"（不是问数据）。</summary>
         public static bool IsBareRemark(string? userText)
         {

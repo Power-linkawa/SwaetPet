@@ -33,7 +33,7 @@ dotnet build .\测试\SwaetTest.csproj -c Debug
 .\测试\bin\Debug\net10.0\SwaetTest.exe
 ```
 
-- 无参数跑完整逻辑测试；当前基线 **1070 / 1070**。
+- 无参数跑完整逻辑测试；当前基线 **1073 / 1073**。
 - 调试入口：`prompt` / `sim` / `human` / `quality` / `chat` / `agent` / `live` / `think` / `map`（见 `测试/TestMain.cs`）。
 - `agent "问题"` 不启动游戏，直接跑她自己的工具循环（真实模型 + 真实搜索 + 网页）。
 - 改行为 / 预算 / 提示词时，必须补或改对应 `Check(...)`，并跑完整测试。
@@ -77,8 +77,11 @@ AGENTS.md                 本文件
 - 说话出口不许带括号：`SwaetVoiceGate.StripBrackets` + `PetOverlay.Say` 兜底；提示词也写死。
 - 少解释：`SwaetToneGate.FindExplanation` 抓「也就是说 / 指的是 / 相当于 / 原因是」这类科普句；
   风格示例统一经 `SwaetVoiceGate.StripBrackets`，不许再教括号。
-- 休息段：`ChartSegments.Segment.IsRest`（段星远低于整图 + ≥12 秒 + 密度 ≤6）；有休息段时
-  `GameplayWatcher` 走 `rest` 场景，约 22 秒一次机会、偏日常；普通打图日常 100 秒。
+- 休息段：`ChartSegments.Segment.IsRest`（6 秒起；6~10 秒要求段星 ≤0.55 且密度 ≤5；
+  ≥10 秒 ≤0.65 且 ≤6）；有休息段时 `GameplayWatcher` 走 `rest` 场景，约 18 秒一次机会、偏日常；
+  普通打图日常 100 秒。
+- 说话概率在 `SwaetMind`：基础 `0.10 + want×0.95`；今天说满 100 句才 ×0.7（以前 40 句就 ×0.5）。
+- 接口 5xx（含 522）在 `DeepSeekClient` 等 1 秒重试一次；4xx 不重试。
 - 分段键型的英文名 / 分支名必须来自 `PatternDiff`；中文映射和“这段难在哪”在 `PatternNames`，不要手写新分类法。
 - 段位：整图档位按「段星 − 整图星」平移（`ChartSegments.segmentDanLabel`），面 / HB 段不查米表；
   不许拿段星直接查 4K 表，也不许把段位说成整图档位。

@@ -347,7 +347,7 @@ namespace SwaetTest
                 Check("休息段：局内真的会触发，且密度高于普通日常",
                       watcher.Contains("bool restNow")
                       && watcher.Contains("buildScene(\"rest\"")
-                      && watcher.Contains("lastRestComment > 22_000"),
+                      && watcher.Contains("lastRestComment > 18_000"),
                       "GameplayWatcher.poll");
 
                 Check("聊天：分段材料分「键型 / 数字」两种口径",
@@ -356,11 +356,32 @@ namespace SwaetTest
                       "MapDifficulty.DescribeSegmentsForData");
 
                 string idle = File.ReadAllText(Path.Combine(src, "SwaetIdle.cs"));
+                string segments = File.ReadAllText(Path.Combine(src, "ChartSegments.cs"));
+                string client = File.ReadAllText(Path.Combine(src, "DeepSeekClient.cs"));
+                string mind = File.ReadAllText(Path.Combine(src, "SwaetMind.cs"));
 
                 Check("选歌：问键型时不再把整行难度数据摆给她",
                       idle.Contains("DescribeSelectedMap(bool includeDifficulty")
                       && brain.Contains("DescribeSelectedMap(includeDifficulty: !asksPatternOnly"),
                       "SwaetIdle.DescribeSelectedMap");
+
+                Check("休息段：6 秒的短 break 也开始认，不用等 15 秒",
+                      segments.Contains("DurationSeconds < 6")
+                      && segments.Contains("ratio <= 0.55")
+                      && segments.Contains("DurationSeconds >= 10"),
+                      "ChartSegments.markRestSegments");
+
+                Check("说话：不再因为今天说了 40 句就砍半；概率下限也提高了",
+                      mind.Contains("SpokeToday >= 100")
+                      && !mind.Contains("SpokeToday >= 40")
+                      && mind.Contains("0.10 + want * 0.95"),
+                      "SwaetMind.WantsToSpeak");
+
+                Check("说话：服务端 5xx（如 522）会重试一次，不直接吞掉评论",
+                      client.Contains("first.Status >= 500")
+                      && client.Contains("Task.Delay(1000")
+                      && client.Contains("重试一次"),
+                      "DeepSeekClient.AskAsync");
             }
 
             return (pass, fail);

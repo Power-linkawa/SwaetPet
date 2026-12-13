@@ -19,7 +19,7 @@ namespace SwaetPet
         private static bool loggedOnce;
 
         /// <summary>面板版本（和 SwaetPet.csproj 的 &lt;Version&gt; 同步，见 AGENTS.md）。</summary>
-        public const string Version = "0.7.4";
+        public const string Version = "0.7.5";
 
         private static readonly string[] Keywords =
         {

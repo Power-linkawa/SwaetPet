@@ -1592,9 +1592,9 @@ namespace SwaetPet
         ///
         /// 用户 2026-12-13：休息段可以增大说话密度、更偏日常；谱面可以没有休息段。
         /// 判据故意简单可解释，不训练模型：
-        ///   • 至少 12 秒；
-        ///   • 段星 ≤ 整图星 × 0.65，且（整图 ≥ 2 星时）比整图低至少 1 星；
-        ///   • 密度 ≤ 6 键/秒，避免把「慢但很吃读谱」的段误判成休息。
+        ///   • 至少 6 秒；
+        ///   • 6~10 秒的短段：段星 ≤ 整图星 × 0.55 且密度 ≤ 5 键/秒；
+        ///   • ≥10 秒的段：段星 ≤ 整图星 × 0.65 且密度 ≤ 6 键/秒。
         /// </summary>
         private static void markRestSegments(List<Segment> segments, double mapStar)
         {
@@ -1603,15 +1603,17 @@ namespace SwaetPet
 
             foreach (var seg in segments)
             {
-                if (seg.DurationSeconds < 12 || seg.Star <= 0)
+                if (seg.DurationSeconds < 6 || seg.Star <= 0)
                     continue;
 
-                double threshold = mapStar * 0.65;
+                double ratio = seg.Star / mapStar;
 
-                if (mapStar >= 2.0)
-                    threshold = Math.Min(threshold, mapStar - 1.0);
+                // 很短的 break（6~10 秒）只有在**明显低**且**不密**时才算；
+                // 长一点的缓段用宽松一档的阈值。用户 2026-12-13：15 秒才认太长了。
+                bool veryLow = ratio <= 0.55 && seg.Nps <= 5.0;
+                bool longLow = seg.DurationSeconds >= 10 && ratio <= 0.65 && seg.Nps <= 6.0;
 
-                seg.IsRest = seg.Star <= threshold && seg.Nps <= 6.0;
+                seg.IsRest = veryLow || longLow;
             }
         }
 

@@ -48,13 +48,13 @@ namespace SwaetTest
             Console.WriteLine();
             Console.WriteLine("[面板] 她得知道自己面板上有什么");
 
-            Check("面板：版本和 csproj 一致", SwaetPanelFacts.Version == "0.7.4", SwaetPanelFacts.Version);
+            Check("面板：版本和 csproj 一致", SwaetPanelFacts.Version == "0.7.5", SwaetPanelFacts.Version);
 
             var cfg = new SwaetConfig();
             string block = SwaetPanelFacts.BuildPromptBlock(null, cfg, isOpen: true, settingsOpen: false, musicTitle: null, playing: false);
 
             Check("面板：块里有分区 + 当前值",
-                  block.Contains("【你的面板】") && block.Contains("版本 v0.7.4") && block.Contains("在线状态 未连接") && block.Contains("心情「")
+                  block.Contains("【你的面板】") && block.Contains("版本 v0.7.5") && block.Contains("在线状态 未连接") && block.Contains("心情「")
                   && block.Contains("吸附在右侧") && block.Contains("播放器没在放"),
                   block.Length + " 字");
 
@@ -98,7 +98,7 @@ namespace SwaetTest
                       "SwaetBrain.BuildMemoryBlock");
 
                 Check("面板：版本胶囊和常量同源",
-                      sidebar.Contains("\"v\" + SwaetPanelFacts.Version") && !sidebar.Contains("\"v0.7.4\""),
+                      sidebar.Contains("\"v\" + SwaetPanelFacts.Version") && !sidebar.Contains("\"v0.7.5\""),
                       "SwaetSidebar 顶栏");
             }
 

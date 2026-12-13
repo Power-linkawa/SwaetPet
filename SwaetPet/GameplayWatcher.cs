@@ -1487,13 +1487,13 @@ namespace SwaetPet
             }
 
             // ★ 2026-12-13：休息段（break / breakdown）—— 说话密度比平时高，内容偏日常。
-            //   22 秒冷却 / 10 秒尝试；比普通日常（100 秒）密，但不会一直刷。
+            //   18 秒冷却 / 5 秒尝试；6 秒的短 break 也能赶上一次机会。
             if (canComment && judgedSeen && restNow
-                && nowTick - lastRestComment > 22_000 && nowTick - lastRestTry > 10_000)
+                && nowTick - lastRestComment > 18_000 && nowTick - lastRestTry > 5_000)
             {
                 lastRestTry = nowTick;
 
-                if (chance(0.65))
+                if (chance(0.75))
                 {
                     lastRestComment = nowTick;
                     brain?.Consider(buildScene("rest", combo: combo, acc: acc, miss: miss));

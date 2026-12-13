@@ -222,7 +222,7 @@ namespace SwaetPet
 
                 // 发一次；失败 / 空正文 / 截断都由下面统一重试。抽成局部函数，
                 // 重试时只改 payload 里的 thinking / max_tokens，不再复制一遍 HTTP 代码。
-                async Task<(string? Content, string Finish, bool HasReasoning, bool Failed)> sendAsync(
+                async Task<(string? Content, string Finish, bool HasReasoning, bool Failed, int Status)> sendAsync(
                     Dictionary<string, object?> bodyPayload)
                 {
                     using var request = new HttpRequestMessage(HttpMethod.Post, config.ApiBaseUrl);
@@ -243,7 +243,7 @@ namespace SwaetPet
                             SwaetLog.Warn($"[感官] 带图的请求失败了 —— 当前模型 {config.EffectiveModel} 可能不识图"
                                           + "（可以把「聊天时允许她看一眼屏幕」关掉，或换回 deepseek-flash）");
 
-                        return (null, "", false, true);
+                        return (null, "", false, true, (int)response.StatusCode);
                     }
 
                     using var doc = JsonDocument.Parse(body);
@@ -254,10 +254,19 @@ namespace SwaetPet
                     bool hasReasoning = message.TryGetProperty("reasoning_content", out var rc)
                                         && !string.IsNullOrWhiteSpace(rc.GetString());
 
-                    return (content, finishReason, hasReasoning, false);
+                    return (content, finishReason, hasReasoning, false, (int)response.StatusCode);
                 }
 
                 var first = await sendAsync(payload);
+
+                // ★ 2026-12-13：真机出现 522（服务端临时错误）→ 一条评论直接没了。
+                //   5xx 只重试一次；4xx（Key / 参数）不重试，免得白花钱。
+                if (first.Failed && first.Status >= 500)
+                {
+                    SwaetLog.Warn($"接口 {first.Status}（服务端临时错误）→ 1 秒后重试一次");
+                    await Task.Delay(1000, token).ConfigureAwait(false);
+                    first = await sendAsync(payload);
+                }
 
                 if (first.Failed)
                     return null;

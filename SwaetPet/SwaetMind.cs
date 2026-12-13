@@ -93,18 +93,17 @@ namespace SwaetPet
             "lowhp" => 0.60,
             "accdrop" => 0.40,
             "miss" => 0.35,
-            "accrise" => 0.30,
-            "section" => 0.25,
-            "pattern" => 0.38,
+            "accrise" => 0.40,
+            "section" => 0.32,
+            "pattern" => 0.45,
             // ★ 2026-12-13：干净局没有 miss / 断连，以前她几乎不开口。
             //   「抓准」本身是值得说的事（比普通换段重，但不如断连）。
-            "aim" => 0.60,
-            // ★ 2026-12-13：休息段偏日常，比普通段落值得开口，但不如断连 / 结算。
-            "rest" => 0.45,
+            "aim" => 0.75,
+            "rest" => 0.62,
             "combo" => 0.30,
             "select" => 0.28,
             "idle" => 0.18,
-            "daily" => 0.22,
+            "daily" => 0.30,
             "look" => 0.35,
             "pet" => 1.00,
             "pet_refuse" => 1.00,
@@ -384,14 +383,13 @@ namespace SwaetPet
             want += arousal * 0.16;
             want += pleasure * 0.08;
 
-            // ★ 2026-11-22：同一类事刚说过（两分钟内），就别再说一遍 —— 真人不会每断一次都点评。
-            // ★ 2026-12-13：干净局的「抓准」本来就少，折扣别和断连一样狠，不然又变成整局沉默。
+            // ★ 2026-12-13：同一类事刚说过（两分钟内）降权；抓准 / 休息段本来就少，别压太狠。
             if (scene != null && state.LastSpokeType == scene.Type && state.LastSpokeTypeAtMs > 0
                 && (nowMs - state.LastSpokeTypeAtMs) < 120_000)
-                want *= scene.Type == "aim" ? 0.70 : 0.35;
+                want *= scene.Type is "aim" or "rest" ? 0.80 : 0.55;
 
-            // 精力低的时候懒得开口（困 / 累）
-            want -= (1 - state.Energy / 100.0) * 0.28;
+            // 精力低的时候懒得开口（困 / 累）—— 但别把她压成哑巴。
+            want -= (1 - state.Energy / 100.0) * 0.20;
 
             return want;
         }
@@ -426,13 +424,13 @@ namespace SwaetPet
 
             // 刚说完就再说，像复读机 —— 除非这件事真的很重（结算）
             if (sinceSpoke < 25 && Salience(scene.Type) < 0.8)
-                want *= 0.15;
+                want *= 0.30;
 
-            // 今天已经说了很多句，就收着点（她不是弹幕机）
-            if (state.SpokeToday >= 40)
-                want *= 0.5;
+            // 今天已经说了很多句，就收着点（她不是弹幕机）；别像以前 40 句就直接砍半。
+            if (state.SpokeToday >= 100)
+                want *= 0.7;
 
-            double p = Math.Clamp(0.06 + want * 0.85, 0.03, 0.96);
+            double p = Math.Clamp(0.10 + want * 0.95, 0.05, 0.97);
             double r = Roll();
 
             why = $"想说 {want:F2} / 概率 {p:F2} / 掷到 {r:F2}"
